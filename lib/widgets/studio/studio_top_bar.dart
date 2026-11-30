@@ -53,8 +53,7 @@ class StudioTopBar extends StatelessWidget implements PreferredSizeWidget {
   double get _toolbarHeight => toolbarHeightFor(textScaler, title);
 
   @override
-  Size get preferredSize =>
-      Size.fromHeight(_toolbarHeight + (bottom?.preferredSize.height ?? 0));
+  Size get preferredSize => Size.fromHeight(_toolbarHeight + (bottom?.preferredSize.height ?? 0));
 
   @override
   Widget build(BuildContext context) {
@@ -74,32 +73,37 @@ class StudioTopBar extends StatelessWidget implements PreferredSizeWidget {
       leadingWidth: 0,
       title: const SizedBox.shrink(),
       bottom: bottom,
-      flexibleSpace: Align(
-        alignment: Alignment.bottomCenter,
-        child: SizedBox(
-          height: toolbar,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(8, 12, 8, 0),
-            child: Row(
-              children: [
-                if (leading != null)
-                  leading!
-                else if (showBack)
-                  _BackButton(onPressed: onBack ?? () => Navigator.maybePop(context))
-                else
-                  const SizedBox(width: StudioSize.tapTarget),
-                Expanded(
-                  child: Text(
-                    title,
-                    textAlign: TextAlign.center,
-                    style: StudioType.header17(color: c.textPrimary),
+      // The flexible space covers the whole bar, [bottom] included: sit the row above the
+      // tabs, not on them (FollowList, 30 Nov 2026: the handle was drawn over the tabs).
+      flexibleSpace: Padding(
+        padding: EdgeInsets.only(bottom: bottom?.preferredSize.height ?? 0),
+        child: Align(
+          alignment: Alignment.bottomCenter,
+          child: SizedBox(
+            height: toolbar,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(8, 12, 8, 0),
+              child: Row(
+                children: [
+                  if (leading != null)
+                    leading!
+                  else if (showBack)
+                    _BackButton(onPressed: onBack ?? () => Navigator.maybePop(context))
+                  else
+                    const SizedBox(width: StudioSize.tapTarget),
+                  Expanded(
+                    child: Text(
+                      title,
+                      textAlign: TextAlign.center,
+                      style: StudioType.header17(color: c.textPrimary),
+                    ),
                   ),
-                ),
-                if (actions != null && actions!.isNotEmpty)
-                  Row(mainAxisSize: MainAxisSize.min, children: actions!)
-                else
-                  const SizedBox(width: StudioSize.tapTarget),
-              ],
+                  if (actions != null && actions!.isNotEmpty)
+                    Row(mainAxisSize: MainAxisSize.min, children: actions!)
+                  else
+                    const SizedBox(width: StudioSize.tapTarget),
+                ],
+              ),
             ),
           ),
         ),
@@ -125,11 +129,7 @@ class _BackButton extends StatelessWidget {
         padding: EdgeInsets.zero,
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
       ),
-      icon: StudioIcon(
-        StudioIcons.backBold,
-        size: 22,
-        color: context.studio.textPrimary,
-      ),
+      icon: StudioIcon(StudioIcons.backBold, size: 22, color: context.studio.textPrimary),
     );
   }
 }
