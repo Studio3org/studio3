@@ -189,4 +189,12 @@ void main() {
       expectAnchored(args);
     });
   });
+
+  // The name under the icon is the same on both phones (30 Nov 2026: Android showed "studio3").
+  test('the app is called Studio3 under its icon on iPhone and Android', () {
+    final plist = File('ios/Runner/Info.plist').readAsStringSync();
+    final manifest = File('android/app/src/main/AndroidManifest.xml').readAsStringSync();
+    expect(RegExp(r'<key>CFBundleDisplayName</key>\s*<string>([^<]*)</string>').firstMatch(plist)?.group(1), 'Studio3');
+    expect(RegExp(r'<application[^>]*android:label="([^"]*)"').firstMatch(manifest)?.group(1), 'Studio3');
+  });
 }
