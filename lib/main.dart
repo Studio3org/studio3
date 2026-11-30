@@ -65,6 +65,7 @@ import 'utils/scrolls_to_top_on_double_tap.dart';
 import 'utils/shell_back.dart';
 import 'utils/snappy_page_physics.dart';
 import 'utils/require_login.dart';
+import 'widgets/keep_alive_tab.dart';
 import 'widgets/terms_acceptance_dialog.dart';
 import 'widgets/wide_screen_column.dart';
 
@@ -253,6 +254,13 @@ class _AuthGateState extends State<AuthGate> {
 
   void _onSessionChanged() => _checkAuth();
 
+  Future<void> _startPush() async {
+    await PermissionService.instance.requestNotifications().catchError((_) => false);
+    if (!mounted) return;
+    await PushRouterService.instance.start(context);
+    await DeviceService.instance.registerCurrentDevice();
+  }
+
   void _checkAuth() {
     if (!mounted) return;
     final session = AuthSession.instance;
@@ -260,11 +268,9 @@ class _AuthGateState extends State<AuthGate> {
       _deviceRegistered = true;
       // Permission first, registration second — on iOS, asking APNs for a token before
       // the user allows notifications returns null, so the device stayed unregistered
-      // until the second launch.
-      PermissionService.instance.requestNotifications().whenComplete(() {
-        DeviceService.instance.registerCurrentDevice();
-      });
-      PushRouterService.instance.start(context);
+      // until the second launch. Firebase's own permission call (in PushRouterService.start)
+      // is the one that registers with APNs, so registration waits for it too.
+      _startPush();
       ChatSocketService.instance.connect();
       ConnectivityService.instance.addReconnectHook(() async {
         ChatSocketService.instance.connect();
@@ -396,18 +402,26 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
 
   // Built once — every page widget is `const` where possible so this list
   // never needs to be reconstructed.
+  //
+  // Each tab loads the first time it's opened, not before (the PageView only builds the page
+  // on screen), and then stays as it was (KeepAliveTab), as on Instagram: coming back shows
+  // it at once instead of rebuilding it and loading it again, which flashed the old content
+  // away. Reels isn't kept: its video player is let go when you leave it.
   late final List<Widget> _pages = [
-    HomePage(key: _homeKey, store: _homeFeedStore),
-    ExplorePage(key: _exploreKey),
+    KeepAliveTab(child: HomePage(key: _homeKey, store: _homeFeedStore)),
+    KeepAliveTab(child: ExplorePage(key: _exploreKey)),
     ReelsPage(
       key: _reelsKey,
       activeListenable: _reelsActive,
       jumpRequests: _reelsJumpRequest,
       onBack: _leaveReels,
     ),
-    SavedPage(key: _savedKey),
-    EventPage(key: _eventKey),
+    KeepAliveTab(child: SavedPage(key: _savedKey)),
+    KeepAliveTab(child: EventPage(key: _eventKey)),
   ];
+
+  /// Profile is built the first time it's opened, then kept (see `_showProfile`).
+  bool _profileOpened = false;
 
   @override
   void initState() {
@@ -617,6 +631,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
         );
         return;
       }
+      _profileOpened = true;
       _showProfile.value = true;
       _selectedNavIndex.value = BottomNavIndex.profile;
       AppStateStore.instance.saveNavIndex(navIndex);
@@ -695,20 +710,17 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
             onPageChanged: _onPageChanged,
             children: _pages,
           ),
-          // Offstage (not a conditional widget swap) so ProfilePage stays
-          // mounted the whole session — its own data/scroll state survives
-          // being hidden, same as it did as an IndexedStack child before.
-          // Guests have no own profile to keep mounted (tapping the avatar
-          // asks them to log in instead), and signing in replaces this whole
-          // shell, so it's safe to decide this once per build.
+          // Built on the first visit (not at launch, so it doesn't load alongside Home),
+          // then kept in an Offstage so its data and scroll position survive being hidden.
+          // Guests have no own profile (tapping the avatar asks them to log in instead), and
+          // signing in replaces this whole shell, so it's safe to decide this once per build.
           if (AuthSession.instance.isLoggedIn)
             Positioned.fill(
               child: ValueListenableBuilder<bool>(
                 valueListenable: _showProfile,
-                builder: (context, show, child) => Offstage(
-                  offstage: !show,
-                  child: child,
-                ),
+                builder: (context, show, child) => !_profileOpened
+                    ? const SizedBox.shrink()
+                    : Offstage(offstage: !show, child: child),
                 child: ProfilePage(key: _profileKey),
               ),
             ),

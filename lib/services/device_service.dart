@@ -28,8 +28,14 @@ class DeviceService {
 
   Future<void> registerCurrentDevice() async {
     try {
+      // iOS hands out a push token only once Apple's (APNs) token has arrived, a moment after
+      // permission is granted; asking sooner throws, and the device went unregistered until
+      // the next launch. Wait for it briefly.
+      if (!kIsWeb && Platform.isIOS && !await _waitForApnsToken()) return;
       final token = await FirebaseMessaging.instance.getToken();
       if (token == null) return;
+      // Debug builds only: the token for Firebase console → Messaging → "Send test message".
+      if (kDebugMode) debugPrint('Studio3 FCM token: $token');
       await _api.post(
         '/api/user/me/devices',
         body: {'platform': _platform, 'pushToken': token},
@@ -41,6 +47,21 @@ class DeviceService {
     } catch (_) {
       // Push registration is best-effort — never block the caller.
     }
+  }
+
+  /// Waits up to about [tries] × [gap] for the APNs token. False if it never came (no
+  /// permission, or no network): the token-refresh listener registers it when it does.
+  Future<bool> _waitForApnsToken({int tries = 10, Duration gap = const Duration(milliseconds: 500)}) async {
+    for (var i = 0; i < tries; i++) {
+      try {
+        if (await FirebaseMessaging.instance.getAPNSToken() != null) return true;
+      } catch (_) {
+        // Not ready yet.
+      }
+      await Future<void>.delayed(gap);
+    }
+    _listenForTokenRefresh();
+    return false;
   }
 
   Future<void> unregisterCurrentDevice() async {

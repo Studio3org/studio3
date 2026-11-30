@@ -1,9 +1,11 @@
 import 'dart:async';
 
 import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../utils/app_destination.dart';
+import '../widgets/studio/studio.dart';
 
 /// Turning a tapped push notification into a screen.
 ///
@@ -22,14 +24,17 @@ import '../utils/app_destination.dart';
 ///   delivered this way never appears on the stream above — miss it and tapping a push on a
 ///   closed app silently does nothing, which is the state most people's phone is in.
 ///
-/// A foreground message is deliberately *not* routed. Yanking someone out of what they are
-/// doing because a notification arrived is hostile; the in-app list and the live socket
-/// already surface it.
+/// A foreground message (the app open when it arrives) is never routed on its own: yanking
+/// someone out of what they are doing is hostile. It is *shown*, though, as Instagram does:
+/// on iOS as the system banner ([FirebaseMessaging.setForegroundNotificationPresentationOptions];
+/// without it iOS shows nothing while the app is open), on Android as an in-app banner with
+/// View (Android never shows a push itself while the app is open). Tapping either opens it.
 class PushRouterService {
   PushRouterService._();
   static final PushRouterService instance = PushRouterService._();
 
   StreamSubscription<RemoteMessage>? _subscription;
+  StreamSubscription<RemoteMessage>? _foreground;
   bool _handledInitial = false;
 
   /// Start listening for taps, and make sure this device is registered with APNs.
@@ -52,6 +57,16 @@ class PushRouterService {
       );
     } catch (_) {
       // Firebase not configured in this build, or the platform channel isn't up yet.
+    }
+    try {
+      // iOS: show the banner, sound and badge for a push that arrives while the app is open.
+      await FirebaseMessaging.instance.setForegroundNotificationPresentationOptions(
+        alert: true,
+        badge: true,
+        sound: true,
+      );
+    } catch (_) {
+      // Not on iOS, or messaging unavailable.
     }
 
     if (!context.mounted) return;
@@ -83,6 +98,12 @@ class PushRouterService {
       _subscription = FirebaseMessaging.onMessageOpenedApp.listen((message) {
         if (context.mounted) _route(context, message);
       });
+      // iOS already shows a foreground push as the system banner (above).
+      if (defaultTargetPlatform != TargetPlatform.iOS) {
+        _foreground = FirebaseMessaging.onMessage.listen((message) {
+          if (context.mounted) showForeground(context, message);
+        });
+      }
     } catch (_) {
       // Messaging unavailable — the in-app list still works.
     }
@@ -91,6 +112,31 @@ class PushRouterService {
   void dispose() {
     _subscription?.cancel();
     _subscription = null;
+    _foreground?.cancel();
+    _foreground = null;
+  }
+
+  /// A push that arrived with the app open, as an in-app banner: its title and text, and View
+  /// when it leads somewhere. [open] stands in for [openDestination] in tests.
+  @visibleForTesting
+  static void showForeground(
+    BuildContext context,
+    RemoteMessage message, {
+    void Function(BuildContext context, AppDestination destination)? open,
+  }) {
+    final title = message.notification?.title?.trim() ?? '';
+    final body = message.notification?.body?.trim() ?? '';
+    final text = [title, body].where((t) => t.isNotEmpty).join(': ');
+    if (text.isEmpty) return;
+    final destination = destinationFor(message.data);
+    showStudioToast(
+      context,
+      text,
+      icon: null,
+      duration: const Duration(seconds: 4),
+      actionLabel: destination.isKnown ? 'View' : null,
+      onAction: destination.isKnown ? () => (open ?? openDestination)(context, destination) : null,
+    );
   }
 
   void _route(BuildContext context, RemoteMessage message) {
