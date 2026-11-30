@@ -65,6 +65,7 @@ app can ship before the backend.
 | [x] | B36 | A private profile's header for someone who doesn't follow (built 2026-11-08, not committed) | `ProfilePrivate`, `ProfileRequested` | none |
 | [x] | B37 | A profile's Collection: the pieces someone bought (built 2026-11-08, not committed) | `ProfileCollector`, `HandoffProfiles` (the user's call) | none |
 | [x] | B38 | The artist's own auction: the bids as Bidder N, and the run that ended (built 2026-11-09, not committed) | `ArtistAuctionLive`, `ArtistAuctionEnd`, `ArtistAuctionPayment`, `ArtistAuctionUnsold` (the user's call) | none |
+| [ ] | B39 | Push messages: sound on iPhone, an Android channel, and dropping dead device tokens (found 2026-11-30) | Notifications (no board) | none |
 | [ ] | — | [Server bugs found while building auctions](#server-bugs-found-while-building-auctions) (6 besides B16) | Bidding | — |
 
 The server has to be redeployed for B3–B5 to be live.
@@ -1087,6 +1088,30 @@ stored on the server.
 **Deploy.** Migration `050_scene_extras`.
 
 ---
+
+## B39. Push messages: sound, Android channel, dead tokens — Not started (found 2026-11-30)
+
+**Why.** Testing notifications on 30 Nov. `src/shared/notification/push_service.py` sends every
+push as `messaging.Message(notification=Notification(title, body), data=..., token=...)` and
+nothing else, so:
+
+- [ ] **No sound on iPhone.** Without an `apns` block with `aps.sound = "default"`, iOS delivers
+      the push silently (banner only, no sound or vibration). Add
+      `apns=messaging.APNSConfig(payload=messaging.APNSPayload(aps=messaging.Aps(sound="default")))`.
+      A badge count (`aps.badge`, the unread count) would show the number on the app icon.
+- [ ] **Android channel.** With no `android.notification.channel_id`, Android files every push
+      under Firebase's catch-all "Miscellaneous" channel, at default importance (no heads-up
+      banner). Send `android=messaging.AndroidConfig(priority="high",
+      notification=messaging.AndroidNotification(channel_id="studio3_default", sound="default"))`
+      once the app creates that channel (app work, then this).
+- [ ] **Dead tokens.** A token Firebase rejects as unregistered (app uninstalled, data cleared)
+      is logged and kept, so every later push to that person tries it again. On
+      `messaging.UnregisteredError` (and `SenderIdMismatchError`), delete that `Device` row.
+- [ ] Tests: a unit test that the built `Message` carries the sound and channel, and one that an
+      unregistered token's row is deleted.
+
+App side done the same day: a push that arrives while the app is open now shows (iOS system
+banner, Android in-app banner with View), and an iPhone registers its token on the first launch.
 
 ## B38. The artist's own auction — Done 2026-11-09 (not committed yet)
 

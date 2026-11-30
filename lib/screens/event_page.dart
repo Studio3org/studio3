@@ -53,8 +53,12 @@ class _EventPageState extends State<EventPage> with ScrollsToTopOnDoubleTap<Even
 
   EventBrowse? _browse;
 
-  /// Browse narrowed on the server to the range, place and search shown (B23).
+  /// Browse narrowed on the server to the range, place and search shown (B23), and the view
+  /// it was asked for ([_viewKey] when it was asked). It is only used while that view is still
+  /// the one on screen; otherwise [_browse], narrowed here by the same rules, stands in, so a
+  /// range or place change never shows another range's list (which blanked the page).
   EventBrowse? _refined;
+  String? _refinedFor;
   Timer? _searchDebounce;
   int _refineCalls = 0;
   bool _loading = true;
@@ -84,31 +88,76 @@ class _EventPageState extends State<EventPage> with ScrollsToTopOnDoubleTap<Even
     }
     _browse = EventService.instance.peekBrowseCached();
     _startRange();
+    // Today's narrowed view as it was last seen, so the first paint already matches what
+    // the server will send (the Featured pick, the categories) instead of changing under the
+    // user a moment later.
+    _adoptKeptView(rebuild: false);
     _load();
     _refine();
   }
 
+  /// The view on screen: range, place and search.
+  String get _viewKey => '${_range.name}|$_place|${_search.text.trim()}';
+
+  /// Where that view is kept between visits: Near me or a place, without a search.
+  String? get _cacheKey => _search.text.trim().isNotEmpty
+      ? null
+      : EventService.browseViewKey(_range.name, _place == 'Near me' ? null : _place);
+
+  /// The narrowed browse, when it belongs to the view on screen.
+  EventBrowse? get _refinedHere => _refinedFor == _viewKey ? _refined : null;
+
   /// Ask the server for the range, place and search shown (B23). A later call wins; a
-  /// failure keeps what is on screen, which the same rules already narrow here.
+  /// failure keeps what is on screen, which the same rules already narrow here. Today's kept
+  /// copy of the view, if any, paints first.
   Future<void> _refine() async {
-    final refine = widget.debugRefine ??
-        (widget.debugBrowse != null
-            ? null
-            : (DateTime from, DateTime to, String? city, String? q) =>
-                EventService.instance.browse(from: from, to: to, city: city, q: q, limit: 50));
-    if (refine == null) return;
+    final debug = widget.debugRefine;
+    if (debug == null && widget.debugBrowse != null) return;
+    _adoptKeptView();
     final call = ++_refineCalls;
     final q = _search.text.trim();
+    final view = _viewKey;
+    final from = _now;
+    final to = _range.endFrom(_now);
+    final city = _place == 'Near me' ? null : _place;
     try {
-      final next = await refine(
-        _now,
-        _range.endFrom(_now),
-        _place == 'Near me' ? null : _place,
-        q.isEmpty ? null : q,
-      );
-      if (mounted && call == _refineCalls) setState(() => _refined = next);
+      final next = debug != null
+          ? await debug(from, to, city, q.isEmpty ? null : q)
+          : await EventService.instance.browse(
+              from: from,
+              to: to,
+              city: city,
+              q: q.isEmpty ? null : q,
+              limit: 50,
+              cacheAs: _cacheKey,
+            );
+      if (mounted && call == _refineCalls) {
+        setState(() {
+          _refined = next;
+          _refinedFor = view;
+        });
+      }
     } catch (_) {
       // Keep the cached tab.
+    }
+  }
+
+  /// Puts today's kept copy of the view on screen while its fresh copy loads, when the
+  /// narrowed browse on screen is for another view. [rebuild] is false from initState.
+  void _adoptKeptView({bool rebuild = true}) {
+    if (widget.debugBrowse != null || widget.debugRefine != null) return;
+    if (_refinedFor == _viewKey) return;
+    final key = _cacheKey;
+    final kept = key == null ? null : EventService.instance.peekBrowseView(key, now: _now);
+    if (kept == null) return;
+    void adopt() {
+      _refined = kept;
+      _refinedFor = _viewKey;
+    }
+    if (rebuild && mounted) {
+      setState(adopt);
+    } else {
+      adopt();
     }
   }
 
@@ -221,7 +270,7 @@ class _EventPageState extends State<EventPage> with ScrollsToTopOnDoubleTap<Even
   }
 
   List<StudioEvent> get _all {
-    final browse = _refined ?? _browse;
+    final browse = _refinedHere ?? _browse;
     if (browse == null) return const [];
     final seen = <String>{};
     return [
@@ -314,12 +363,12 @@ class _EventPageState extends State<EventPage> with ScrollsToTopOnDoubleTap<Even
   @override
   Widget build(BuildContext context) {
     final c = context.studio;
-    final browse = _refined ?? _browse;
+    final browse = _refinedHere ?? _browse;
     final shown = _all.where(_shows).toList();
     // The team's pick in this range and place (B23); else the soonest event that starts from
     // today on (a run that is already open is not "featured" news), or any event in range.
     final dayStart = DateTime(_now.year, _now.month, _now.day);
-    final picked = _refined?.featured;
+    final picked = _refinedHere?.featured;
     final featured = picked != null && _shows(picked)
         ? picked
         : shown.isEmpty

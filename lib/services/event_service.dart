@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_stripe/flutter_stripe.dart';
 
@@ -32,13 +34,45 @@ class EventService {
 
   /// The Events tab, narrowed to a range ([from] to [to]), a [city] and a search [q] on the
   /// server (BACKEND_CHANGES B23). With none of them, everything coming up.
-  Future<EventBrowse> browse({DateTime? from, DateTime? to, String? city, String? q, int? limit}) async {
+  ///
+  /// With [cacheAs], the answer is also kept under that key (see [browseViewKey]), so the tab
+  /// can paint the same narrowed view next time before the network answers.
+  Future<EventBrowse> browse({
+    DateTime? from,
+    DateTime? to,
+    String? city,
+    String? q,
+    int? limit,
+    String? cacheAs,
+  }) async {
     final json = await _api.get(
       '/api/events/browse',
       query: eventFilterQuery(from: from, to: to, city: city, q: q, limit: limit),
       auth: true,
     );
-    return EventBrowse.fromJson(_api.extractData(json) as Map<String, dynamic>);
+    final browse = EventBrowse.fromJson(_api.extractData(json) as Map<String, dynamic>);
+    // Kept for next time; the tab doesn't wait for the disk.
+    if (cacheAs != null) unawaited(CacheService.instance.write(cacheAs, json));
+    return browse;
+  }
+
+  /// The cache key for the Events tab's narrowed view of a range ([range] is its name, e.g.
+  /// `today`) and a place (null for Near me). Searches aren't kept.
+  static String browseViewKey(String range, String? city) =>
+      'events.browse.view.$range.${city ?? 'near'}';
+
+  /// The narrowed view kept under [key], only if it was saved today: a range such as
+  /// "today" counts from the day it was asked, so yesterday's answer would be wrong.
+  EventBrowse? peekBrowseView(String key, {DateTime? now}) {
+    final saved = CacheService.instance.savedAt(key);
+    final today = now ?? DateTime.now();
+    if (saved == null || saved.year != today.year || saved.month != today.month || saved.day != today.day) {
+      return null;
+    }
+    return CacheService.instance.peekCache<EventBrowse>(
+      key: key,
+      parse: (json) => EventBrowse.fromJson(_api.extractData(json) as Map<String, dynamic>),
+    );
   }
 
   /// The Near me sheet's places: cities with something coming up (B23).

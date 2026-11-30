@@ -1,0 +1,151 @@
+import 'dart:convert';
+
+import 'package:dio/dio.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:studio3/main.dart' show MainShell;
+import 'package:studio3/models/auth_user.dart';
+import 'package:studio3/screens/event_page.dart';
+import 'package:studio3/screens/explore_page.dart';
+import 'package:studio3/screens/home_feed_page.dart';
+import 'package:studio3/screens/profile_page.dart';
+import 'package:studio3/screens/saved_page.dart';
+import 'package:studio3/services/api_client.dart';
+import 'package:studio3/services/auth_session.dart';
+import 'package:studio3/theme/app_theme.dart';
+
+import 'golden_harness.dart';
+
+/// The shell's tabs load the way Instagram's do (the user's call, 30 Nov 2026): a tab loads
+/// the first time it's opened, not at launch and not in a fixed order, and once opened it stays
+/// as it was, so coming back shows it at once instead of loading it again (which flashed the
+/// Events tab's old content away).
+class _Fake implements HttpClientAdapter {
+  final paths = <String>[];
+
+  @override
+  Future<ResponseBody> fetch(RequestOptions options, Stream<List<int>>? requestStream, Future<void>? cancelFuture) async {
+    paths.add(options.uri.path);
+    return ResponseBody.fromString(
+      jsonEncode({'success': true, 'data': {'items': <Object>[], 'nextCursor': null}}),
+      200,
+      headers: {
+        Headers.contentTypeHeader: ['application/json'],
+      },
+    );
+  }
+
+  @override
+  void close({bool force = false}) {}
+}
+
+void main() {
+  late _Fake server;
+  AuthUser? wasUser;
+  String? wasToken;
+
+  setUpAll(() async {
+    dotenv.loadFromString(envString: '', isOptional: true);
+    await loadStudioFonts();
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel('plugins.flutter.io/path_provider'),
+      (call) async => '.',
+    );
+  });
+
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    server = _Fake();
+    ApiClient.instance.debugUseAdapter(server);
+    wasUser = AuthSession.instance.user;
+    wasToken = AuthSession.instance.accessToken;
+    AuthSession.instance.user = const AuthUser(username: 'amara', name: 'Amara Osei', email: 'amara@email.com');
+    AuthSession.instance.accessToken = 'token';
+  });
+  tearDown(() {
+    AuthSession.instance.user = wasUser;
+    AuthSession.instance.accessToken = wasToken;
+  });
+
+  Future<void> settle(WidgetTester tester) async {
+    for (var i = 0; i < 6; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 60)));
+      await tester.pump();
+    }
+    await tester.pump(const Duration(milliseconds: 500));
+  }
+
+  Finder built(Type type) => find.byType(type, skipOffstage: false);
+
+  Future<void> launch(WidgetTester tester) async {
+    setBoardViewport(tester);
+    await tester.pumpWidget(MaterialApp(theme: AppTheme.light, home: const MainShell()));
+    await settle(tester);
+  }
+
+  testWidgets('at launch only Home loads: Explore, Events, Saved and Profile wait to be opened', (tester) async {
+    await launch(tester);
+    expect(find.byType(HomePage), findsOneWidget);
+    for (final type in [ExplorePage, EventPage, SavedPage, ProfilePage]) {
+      expect(built(type), findsNothing, reason: '$type should not load before it is opened');
+    }
+    await tester.pump(const Duration(seconds: 11));
+  });
+
+  testWidgets('any tab can load first: Events straight from launch, then Profile', (tester) async {
+    await launch(tester);
+    await tester.tap(find.bySemanticsLabel('Events').first);
+    await settle(tester);
+    expect(find.byType(EventPage), findsOneWidget);
+    expect(built(ExplorePage), findsNothing, reason: 'Explore is not loaded on the way to Events');
+
+    await tester.tap(find.bySemanticsLabel('Profile').first);
+    await settle(tester);
+    expect(find.byType(ProfilePage), findsOneWidget);
+    expect(built(ExplorePage), findsNothing);
+    await tester.pump(const Duration(seconds: 11));
+  });
+
+  for (final (label, type) in [('Explore', ExplorePage), ('Events', EventPage)]) {
+    testWidgets('$label, once opened, stays as it was: no rebuild, no second load', (tester) async {
+      await launch(tester);
+      await tester.tap(find.bySemanticsLabel(label).first);
+      await settle(tester);
+      final first = tester.state(find.byType(type));
+      final asked = server.paths.toSet();
+
+      await tester.tap(find.bySemanticsLabel('Home').first);
+      await settle(tester);
+      expect(tester.getRect(find.byType(HomePage)).left, 0);
+      expect(built(type), findsOneWidget, reason: '$label is kept while away');
+
+      final before = server.paths.length;
+      await tester.tap(find.bySemanticsLabel(label).first);
+      await settle(tester);
+      expect(tester.state(find.byType(type)), same(first), reason: '$label was rebuilt');
+      final again = server.paths.sublist(before).where(asked.contains).toList();
+      expect(again, isEmpty, reason: '$label loaded again on the way back: $again');
+      await tester.pump(const Duration(seconds: 11));
+    });
+  }
+
+  testWidgets('Profile loads on its first visit and is kept after', (tester) async {
+    await launch(tester);
+    await tester.tap(find.bySemanticsLabel('Profile').first);
+    await settle(tester);
+    final first = tester.state(find.byType(ProfilePage));
+
+    await tester.tap(find.bySemanticsLabel('Home').first);
+    await settle(tester);
+    expect(find.byType(ProfilePage), findsNothing, reason: 'hidden');
+    expect(built(ProfilePage), findsOneWidget, reason: 'but kept');
+
+    await tester.tap(find.bySemanticsLabel('Profile').first);
+    await settle(tester);
+    expect(tester.state(find.byType(ProfilePage)), same(first));
+    await tester.pump(const Duration(seconds: 11));
+  });
+}
