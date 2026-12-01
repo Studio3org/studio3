@@ -1,0 +1,477 @@
+# Studio 3: app testing fixes checklist
+
+The 32 fixes from "Studio 3 Discover: App testing fixes checklist" (the shared doc), checked
+against this repo on 1 Dec 2026. Each item has what the code does today, the steps to fix it,
+the backend part (if any), and the tests to add or change.
+
+How to use it:
+
+- Work in priority order. Tick a step when it is built and its test passes; tick the item's
+  **Device** box only once it is checked on both an iPhone and an Android phone (the doc's rule).
+- **Backend** steps go into `BACKEND_CHANGES.md` as new B entries (the backend repo is not
+  edited here unless the entry is named). Payment and shipping backend work stays on hold.
+- Any difference from the design canvas goes in plan 0.3.
+- Paths are under `lib/` unless they start with `test/`, `ios/`, `android/` or `backend:`
+  (`D:\Studio3_backend\src`). Line numbers are approximate.
+
+## Decisions needed first
+
+These block part of an item; the rest of the item can go ahead.
+
+- [ ] **#2 Photo access, when access was refused before.** iOS and Android show their own
+      prompt only once; after a "Don't allow", only the phone's Settings can turn it on. With our
+      popup gone, what should the picker show then? Suggested: an empty grid with one line,
+      "Allow photo access in Settings", as a link.
+- [ ] **#7 Free events: 2 or 4 per person.** A free RSVP is one person, with no quantity on the
+      server. Allowing 2 or 4 needs a backend change (or the free event becomes a free ticket
+      type). Paid ticket types already support a per-order limit.
+- [ ] **#15 Several answers to "What brings you".** The server stores one role. Several answers
+      need a new list field. Which answer decides what the profile shows (the profile treats
+      `collector` differently today)?
+- [ ] **#25 Which "pinned banner"?** The profile page draws no banner. The only pinned card on a
+      profile is "UPCOMING SHOW" (`ProfileUpcomingShow`). Edit profile has a "Pinned banner"
+      section. Confirm which one to remove (probably both).
+- [ ] **#29 Map provider.** Google Maps on Android needs an API key (billing on Google Cloud).
+      Apple Maps needs no key. Or a static map image from one provider on both phones.
+- [ ] **#30 "Doors" time.** Events have no doors time; the server needs a new field. Until
+      then, show the start time?
+- [ ] **#32 Icon swap scope.** 157 SVG files, about 136 `StudioIcon` uses, 47 direct
+      `SvgPicture` and 51 Material `Icons.*`. Every golden image changes. Plan it as its own
+      release, not mixed with the fixes above.
+
+---
+
+## Priority 1: broken or blocking
+
+### 1. Paste the whole sign-in code (Sign in)
+Today: the input is a hidden 0×0 `TextField` under the six boxes (`widgets/auth_ui.dart`
+`StudioOtpSlots` ~1088, field ~1178–1194), with a tap catcher over the boxes. There is no
+paste menu and nothing to paste into; iOS's code suggestion over a hidden field is unreliable.
+The formatter would already fill all six boxes once text arrives.
+- [ ] Give the field a real size laid over the six boxes (transparent text and cursor), so
+      long-press shows Paste and the keyboard's code suggestion fills it.
+- [ ] Paste of a code with spaces or a dash ("123 456", "123-456") keeps the digits only.
+- [ ] Same widget on sign up, log in and change email (`change_email_page.dart:151`).
+- [ ] Tests: paste "123456" and "123 456" fill all six boxes (new, in
+      `test/new_ui/sign_in_test.dart`).
+- [ ] Device: paste from email, and the iPhone keyboard suggestion. iPhone [ ] Android [ ]
+
+### 2. Photo access when posting (Posting)
+Today: `services/permission_service.dart` asks through permission_handler; Scenes ask for photos
+**and** videos and pass only if both are granted (`requestMixedGalleryAccess` ~40). Our own
+popups: `_PermissionFallback` in `widgets/post_gallery/post_gallery_picker.dart` (~345) and
+`widgets/permission_denied_sheet.dart` (from `post_page.dart:288`, `scene_post_page.dart:170`,
+`onboarding_page.dart:149`, `scene_set_cover_page.dart:96`, `utils/profile_photo_upload.dart:24`,
+`host_flyer_page.dart:139`).
+Likely cause of "asks again": `ios/Podfile` sets none of permission_handler's
+`PERMISSION_*` switches, and without `PERMISSION_PHOTOS=1` the plugin never reports Photos as
+granted on iPhone. "Back to Home" is probably iOS restarting the app after access is changed in
+Settings (where our sheet sends people); nothing in the app goes Home.
+- [ ] `ios/Podfile` `post_install`: add `PERMISSION_PHOTOS=1` (and `PERMISSION_CAMERA=1`,
+      `PERMISSION_NOTIFICATIONS=1`, `PERMISSION_LOCATION_WHENINUSE=1`, `PERMISSION_CALENDAR`
+      as used) to `GCC_PREPROCESSOR_DEFINITIONS`; `pod install`.
+- [ ] Check the phone's status first; ask only when not yet decided. Count "Limited" (iPhone
+      "Selected photos") as granted.
+- [ ] Scenes: one request for photos and videos; on iPhone, Photos covers both.
+- [ ] Remove `_PermissionFallback` and the "Photo access needed" sheet; only the system prompt
+      remains (plus decision #2 for an earlier "Don't allow").
+- [ ] After access is given, reload the picker in place; the person stays on the screen.
+- [ ] If iOS restarts the app after a Settings change, reopen on the tab they were on (the
+      saved tab index in `main.dart` ~511) and keep the post draft.
+- [ ] Tests: granted → no prompt and no popup; not decided → system prompt once; Limited counts
+      as granted (permission_handler mocked).
+- [ ] Device, pieces and Scenes: first ask, already granted, Limited. iPhone [ ] Android [ ]
+
+### 3. Only 1 of several photos shows on the piece (Posting)
+Today: upload and server are fine: every photo is sent (`services/post_publish_service.dart`
+~171–186) and returned as `images` (backend: `pieces_dao.piece_to_dict`). The bug is the piece
+page: `widgets/piece_detail/detail_hero_image.dart` uses the carousel only when there is **no**
+`heroImageUrl`, and `models/feed_preview_item.dart` ~374 always sets it, so `galleryImageUrls`
+is never shown. The choice is also made once in `initState`.
+- [ ] Use the carousel whenever there is more than one image (first = the cover), in the order
+      posted.
+- [ ] Rebuild it when the full piece arrives after the first paint (`didUpdateWidget`).
+- [ ] Tests: a piece with 3 images shows "1 of 3" and swipes to all 3 in order (new widget
+      test); the existing upload test (`post_flow_e2e_test.dart` ~338) stays.
+- [ ] Device: post 3 photos, open the piece from Home, profile and Saved. iPhone [ ] Android [ ]
+
+### 4. Review details shows everything (Posting)
+Today: the review (`screens/post_create_page.dart` `_buildReview` ~665 →
+`widgets/create_flow/post_review_step.dart`) shows Selling, Price, You receive, auction rows,
+Size, Weight, Framing, Location, Medium, Series. Missing: Description, Style, Materials and
+tools, Related Scenes, Year, Edition, Signed, Handling notes, Provenance, Made with AI tools,
+Packed size, Packing, Item type, shipping materials; Medium shows one even when several are
+picked.
+- [ ] Add every missing field that was filled in; leave out empty ones (no "Not set" rows).
+- [ ] Medium lists all picked.
+- [ ] Each row opens its step to edit (as rows do today, if they do).
+- [ ] Log in plan 0.3 if the canvas review board shows fewer rows.
+- [ ] Tests: fill every field, the review shows each value (`post_details_test.dart`).
+- [ ] Device: for sale, auction and not for sale. iPhone [ ] Android [ ]
+
+### 5. Photos load slowly, scrolling stops (Browsing)
+Today: feeds already use `CachedNetworkImage` with `memCacheWidth`. Causes found:
+- every post photo is uploaded as a full-size lossless PNG (`post_publish_service.dart`
+  ~278, `utils/post_image_renderer.dart` ~139), and the server keeps only the original (no
+  small versions);
+- nothing loads the next posts' images ahead;
+- "scrolling stops": one failed "load more" sets `appendFailed` (`screens/home_feed_page.dart`
+  ~198) and `_canLoadMore` (~418) then stays false until pull-to-refresh; a background refresh
+  (`_mergeBackgroundPage` ~209) replaces the list with page 1, so a scrolled list can shrink or
+  jump.
+- [ ] Upload JPEG (quality ~85, long edge ≤ 2048) instead of PNG; keep the 3:4 crop as is.
+- [ ] Backend: make small versions on upload (e.g. 480 and 1080 wide) and return them with each
+      image; the feed and grids use the small one, the piece page the full one. (New B entry.)
+- [ ] Until then: `memCacheWidth` sized to the tile on every grid (profile, Explore, Saved).
+- [ ] Prefetch the images of the next ~6 posts (`precacheImage` with the cached provider).
+- [ ] A failed "load more" retries (on the next scroll, plus a "Try again" row), never stops.
+- [ ] A background refresh adds new posts on top without dropping what is loaded below.
+- [ ] Same check for Explore, Reels and profile grids.
+- [ ] Tests: a failed page then a good one keeps loading on scroll; a background refresh keeps
+      the scrolled items (`home_feed_flow_test.dart`).
+- [ ] Device: scroll 100+ posts on mobile data. iPhone [ ] Android [ ]
+
+### 6. Hosted events show, as "My events" (Events)
+Today: hosted events are not on the Events tab itself, only a link row inside "Your events"
+(`screens/event_page.dart` `_yourEvents` ~261), hidden when empty; a failed request is
+swallowed (`screens/my_events_page.dart` ~70), so the row vanishes. Label "Events you host" at
+`my_events_page.dart` ~214 and title ~356. Server `scope=hosting` looks right (drafts
+included; co-hosted events are not).
+- [ ] Rename to **"My events"** (row, page title, comments).
+- [ ] Show the person's hosted events on the Events tab (upcoming first, drafts marked), and
+      check the canvas for where they belong.
+- [ ] A failed request shows an error with Try again, not nothing.
+- [ ] Ask whether co-hosted events count; if so, backend: include them in `scope=hosting`.
+- [ ] Tests: update `ev_my_tickets_test.dart` (~131, ~162–174) for "My events"; hosted list
+      shows after a failed then good request.
+- [ ] Device: host account with a draft, a published and a past event. iPhone [ ] Android [ ]
+
+### 7. Ticket limit per person (Events)
+Today: free RSVP shows a fixed "One per person" (`screens/host/host_event_page.dart` ~845) and
+its editor has no limit. Paid ticket types have a free-text "Max per order"
+(`host_ticket_page.dart` ~327 → `perOrderLimit`), which the server already stores
+(`TicketType.max_per_order`, 1–50, empty = no limit).
+- [ ] Ticket type editor: choices **1, 2, 4, No limit** (chips) in place of the text field;
+      saved as `perOrderLimit` (null for No limit).
+- [ ] The row on the event's ticket list shows the chosen limit, not "One per person".
+- [ ] Free events: per decision #7 (backend change for an RSVP quantity, or a free ticket type).
+- [ ] Checkout never lets a buyer pick more than the limit (check `ev_choose_tickets`).
+- [ ] Tests: each choice saves the right value; the summary text (`ticketing_phase3_test.dart`,
+      `host_test.dart`).
+- [ ] Device. iPhone [ ] Android [ ]
+
+### 8. Full event location (Events)
+Today: the host's Location row shows the venue name only, on one line with "…"
+(`host_event_page.dart` ~567 → `widgets/host/host_widgets.dart` ~217). The event page shows
+the address only (`screens/event_detail_page.dart` ~738), the venue name only in the header.
+The host's review card already wraps.
+- [ ] Event page Location: venue name, then the full address, wrapping (no maxLines).
+- [ ] Host Location row and publish page: venue name and address, wrapping onto a second line.
+- [ ] Tests: a long venue and address are shown in full, no ellipsis (`ev_detail_test.dart`,
+      `host_test.dart`).
+- [ ] Device, with a long address at the largest text size. iPhone [ ] Android [ ]
+
+### 9. Cover photo reverts in sign up (Sign in)
+Today: the server saves every cover to the same file name (backend:
+`shared/storage/s3_paths.py` ~37–45), so the second upload returns the same URL and the cached
+image keeps the first photo. `utils/profile_photo_upload.dart` ~46 clears only the plain image
+cache, so Edit profile likely has the same bug (and the profile photo too).
+- [ ] After each upload, add `?v=<time>` to the returned URL (the server accepts it) and clear
+      the cached image for the old URL.
+- [ ] Show the picked file at once while it uploads.
+- [ ] Same for profile photo and cover, in sign up and Edit profile.
+- [ ] Backend (optional, new B entry): a new file name per upload.
+- [ ] Tests: two picks in a row show the second (upload mocked).
+- [ ] Device. iPhone [ ] Android [ ]
+
+### 10. Swipe back from a piece page (Browsing)
+Today: pieces open with `SlideUpPageRoute` (`utils/slide_up_page_route.dart`, via
+`utils/explore_detail_route.dart` ~24), a vertical slide with no back swipe. Also used by
+`profile_masonry_grid.dart` ~417, `auction_flow.dart` ~170, `my_sales_page.dart` ~125,
+`shipping_quote_ready.dart` ~43.
+- [ ] Open the piece page with the normal page route (slide from the right, edge swipe back on
+      iPhone; system back on Android), or add an edge-swipe-to-pop to `SlideUpPageRoute`.
+- [ ] Same for the other places that use it, unless the canvas shows a slide-up there (log in
+      0.3 if the transition changes).
+- [ ] Tests: update `flow_discover_test.dart` ~488 (expects `SlideUpPageRoute`); add an edge
+      drag that pops back to Home.
+- [ ] Device: swipe back from a piece opened from Home, Explore, a profile. iPhone [ ] Android [ ]
+
+### 11. "Done" on the keyboard (Posting)
+Today: no posting field sets a keyboard action (`widgets/create_flow/listing_details_form.dart`:
+Year ~462, Edition ~477, Weight ~253, dimensions ~601). Number keyboards on iPhone have no
+return key, so the "Continue" seen is most likely the page's own button riding on top of the
+keyboard (`listing_details_form.dart` ~352).
+- [ ] Every posting text field: keyboard action **Done**, which only closes the keyboard.
+- [ ] Number fields on iPhone: a small "Done" bar above the keyboard.
+- [ ] The page's Continue stays under the content, not lifted above the keyboard, while typing
+      (or confirm with the canvas where it sits).
+- [ ] Same check for Scene caption, sign up, Edit profile, host event fields.
+- [ ] Tests: submitting Year closes the keyboard and stays on the step.
+- [ ] Device: every field in Additional details. iPhone [ ] Android [ ]
+
+## Priority 2: flow changes
+
+### 12. No auto-advance on the code screen (Sign in)
+Today: the sixth digit submits at once (`widgets/auth_ui.dart` ~642 → `email_code_page.dart`
+~166, `signup_page.dart` ~439). The button says "Verify" and is already grey until six digits.
+- [ ] Remove the submit on the sixth digit (typed or pasted); the button submits.
+- [ ] Button label **Continue** (check the canvas `SignIn` code boards).
+- [ ] Hint text: drop "we'll keep going as soon as it's in" (`auth_ui.dart` ~1330).
+- [ ] Tests: six digits do not submit; Continue does. Update `flow_sign_in_b30_test.dart`
+      (~172 helper, ~297) and `flow_sign_up_test.dart` (~222).
+- [ ] Device. iPhone [ ] Android [ ]
+
+### 13. "Create your account" title for a new email (Sign in)
+Today: always "Enter your code" (`auth_ui.dart` ~1271). The app already knows: the email check
+(`login_page.dart` ~53, `POST /api/auth/email/check`) sends a new email to `SignUpPage`, an
+existing one to log in.
+- [ ] Title parameter on `AuthCodeStepBody`: "Create your account" from `SignUpPage`, "Enter
+      your code" from `EmailCodePage`.
+- [ ] Tests: both titles.
+- [ ] Device. iPhone [ ] Android [ ]
+
+### 14. Remove the taste profile step (Sign in)
+Today: step 1 of `screens/onboarding/onboarding_page.dart` (`_buildPreferencesStep` ~244,
+`_ChipSection` ~398, `_themeOptions` ~49, the step-1 branch of `_next` ~81, step numbering);
+`UserService.setOnboardingPreferences` (~253). **The server refuses to finish onboarding
+without it** (backend: `modules/user/user_controller.py` ~326).
+- [ ] Backend first (new B entry): `onboarding/complete` no longer requires
+      `taste_preferences`. Keep the field (the feed and profile use it).
+- [ ] Remove the step, its widgets and `setOnboardingPreferences`; renumber the steps.
+- [ ] Keep `PostMediumOptions` / `PostStyleOptions` (posting uses them).
+- [ ] "Skip for now" on the role step: the server also requires a role; check skipping still
+      finishes (or remove Skip).
+- [ ] Tests: update `flow_sign_up_test.dart` (~283–300, ~327), `sign_in_test.dart` (~392),
+      `fixtures/component_boards.dart`.
+- [ ] Device: a new account finishes sign up. iPhone [ ] Android [ ]
+
+### 15. "What brings you to Studio 3?" with several answers (Sign in)
+Today: one `_role` (`onboarding_page.dart` `_buildRoleStep` ~220), sent as
+`PATCH /api/user/me/role {role}`; the server stores one string (artist, collector, enthusiast).
+- [ ] Decision #15 first.
+- [ ] Backend (new B entry): a list field (e.g. `roles`), the endpoint accepts a list; keep
+      `role` as the main one for older apps.
+- [ ] App: options toggle; each shows selected; Continue enabled with at least one.
+- [ ] Readers of `role` (`profile_page.dart` ~221 and ~747, `auth_session.dart` ~111,
+      `models/auth_user.dart`) use the list.
+- [ ] Tests: pick two, both sent; Continue grey with none (`flow_sign_up_test.dart` ~277).
+- [ ] Device. iPhone [ ] Android [ ]
+
+### 16. Resend after 30 seconds (Sign in)
+Today: 120 s in both places (`email_code_page.dart:43`, `signup_page.dart:92`); the countdown
+text already exists. The server allows a resend after 30 s (3 a minute).
+- [ ] Both constants to 30.
+- [ ] Tests: update `flow_sign_up_test.dart` ~221 and `sign_in_test.dart` ~304; link unlocks at
+      30 s.
+- [ ] Device. iPhone [ ] Android [ ]
+
+### 17. Edit a piece with the full posting flow (Posting)
+Today: Edit opens `EditPiecePage` (`screens/edit_piece_page.dart`), a single form, from
+`piece_detail_page.dart` ~130, `available_piece_detail_page.dart` ~477, `drafts_page.dart` ~69.
+The posting flow (`PostCreatePage`) takes only local photos, no existing piece. The server's
+`PATCH /api/pieces/:id` already accepts images.
+- [ ] `PostCreatePage` edit mode: takes a piece, fills every step (photos from their URLs,
+      details, availability, series), last button **"Save changes"**, saves with
+      `PieceService.update`.
+- [ ] Cover step accepts photos already uploaded (URLs), plus new ones; reorder and remove.
+- [ ] Remove `EditPiecePage` and point the three callers at the flow.
+- [ ] Remove the dead `post_edit_legacy_page.dart` and `post_image_editor_page.dart` (never
+      opened), after a last check.
+- [ ] Payment-related rows (price, payout) stay as they are now; no payment backend work.
+- [ ] Tests: edit a piece, change title and photos, Save changes sends the PATCH; replace the
+      `EditPiecePage` tests.
+- [ ] Device: edit for sale, not for sale, a draft. iPhone [ ] Android [ ]
+
+### 18. Published screen preview (Posting)
+Today: `widgets/create_flow/post_result_views.dart` (`_FeedPreview` ~247): a fixed 300 high box
+with a cover fit, so the 3:4 photo is cut; only the cover is passed; the dots are fixed.
+- [ ] Pass every photo; 3:4 frame (`AspectRatio(3/4)`), never cropped.
+- [ ] Swipe between photos; the dots follow.
+- [ ] Same in "list for sale later" (`list_piece_flow.dart` ~443).
+- [ ] Tests: 3 photos → swipe to the third, dot 3 active; photo box is 3:4
+      (`post_details_test.dart` or `post_flow_e2e_test.dart`).
+- [ ] Device. iPhone [ ] Android [ ]
+
+### 19. Series from the profile, not Settings (Profiles)
+Today: Settings → Series (`profile_settings_page.dart` ~265 → `/manage-series` →
+`manage_series_page.dart`). The Pieces tab shelf (`profile/widgets/profile_series_grid.dart`
+`ProfileSeriesShelf` ~257) shows "Series" + See all only when series exist (visitors too).
+See all (`profile/profile_all_series_page.dart`) is a 2-column grid, with no "+ New series". New
+series today asks name and description only (`create_flow/series_picker_sheet.dart`
+`SeriesNewSheet`). The server's create already takes `pieceIds`.
+- [ ] Remove Series from Settings, the route and `ManageSeriesPage` (keep the editor if used
+      from the series page).
+- [ ] Own profile, no series: "Series" heading with **+ New series** on the right, nothing
+      under it.
+- [ ] Own profile, has series: **See all** on the right, series in a row that scrolls sideways.
+- [ ] See all: **+ New series** at the top, then the 2-column grid.
+- [ ] New series: a grid of the person's pieces to pick, then name and optional description;
+      creates with `pieceIds`.
+- [ ] Visitors: heading only with at least one series; never + New series.
+- [ ] Keep "Add to series" in posting.
+- [ ] Canvas: `ProfileOwn` (no series) and `ProfileOwnSeries` boards; measure against them.
+- [ ] Tests: the four states; New series picks two pieces and sends them; Settings has no
+      Series (`profile_seller_test.dart`, `settings_test.dart`, `flow_profiles_test.dart`).
+- [ ] Device. iPhone [ ] Android [ ]
+
+### 20. The phone's own share screen (Browsing)
+Today: two custom sheets: `widgets/piece_detail/piece_share_sheet.dart` (pieces, Scenes,
+posting results, order confirmation) and `widgets/share/share_sheet.dart` (event, QR codes,
+host page, series). Profile, Saved, Reels and the host live page already call the system share
+directly; copy them.
+- [ ] Every Share (piece, profile, event, Scene, series) opens `SharePlus.instance.share` with
+      the item's link, with an anchor on iPad.
+- [ ] Remove both custom sheets once nothing calls them.
+- [ ] Tests: Share calls the system share with the right link (share_plus mocked); update
+      `phase10_restored_test.dart`, `piece_no_board_test.dart`.
+- [ ] Device, iPad too. iPhone [ ] Android [ ]
+
+### 21. Events tab opens on a Home feed (Events)
+Today: the tab starts on Today (`screens/event_page.dart` ~66) and moves on to This week or
+This month when Today is empty. The server's browse lists upcoming events by date only. A
+ranking exists for the home-feed event card (backend: `modules/events/event_discovery.py`
+`rank_feed_events`: followed host, then within 80 km, then soonest).
+- [ ] Backend (new B entry): a `home` section on `/api/events/browse`, ranked by followed or
+      featured artists, saved mediums, "What brings you" answers (collectors: sales and
+      auctions; artists: openings and community), distance; with no history, date then
+      distance. Reuse `rank_feed_events`.
+- [ ] App: the tab opens on **Home** (a new first filter); Today, This week and This month stay
+      as filters (check the canvas).
+- [ ] Keep the 30 Nov no-flash behaviour (kept view per filter, `events_tab_stable_test.dart`).
+- [ ] Tests: opens on Home; Today no longer the default (`ev_tab_test.dart`).
+- [ ] Device: a new account and an account that follows hosts. iPhone [ ] Android [ ]
+
+### 22. Crop and adjust photos (Sign in, Edit profile)
+Today: profile and cover photos upload as picked (`utils/profile_photo_upload.dart`;
+onboarding's own `_uploadPhoto` ~143). No crop package. The posting cover step already has drag
+and pinch in a frame (`post_cover_page.dart` ~122–213) and a renderer
+(`utils/post_image_renderer.dart`).
+- [ ] A crop screen after picking: drag and pinch; round frame for the profile photo, wide frame
+      matching the profile cover; Cancel and Done.
+- [ ] Reuse the cover step's gesture code and the renderer; upload the cropped JPEG.
+- [ ] In sign up and Edit profile, both photos (one shared helper).
+- [ ] Tests: Done uploads a cropped image of the frame's shape; Cancel uploads nothing.
+- [ ] Device. iPhone [ ] Android [ ]
+
+## Priority 3: polish and visual updates
+
+### 23. "Invalid code" in red (Sign in)
+Today: `widgets/auth_ui.dart` ~1195 draws it in Ink, with no icon. The token exists: `alert`
+(#B3261E light, #F2665C dark).
+- [ ] Text and an alert icon in `c.alert`.
+- [ ] Tests: the error text uses the alert color in light and dark (`sign_in_test.dart`).
+- [ ] Device. iPhone [ ] Android [ ]
+
+### 24. No "Ships from" on pieces not for sale (Browsing)
+Today: `widgets/piece_detail/piece_page_sections.dart` ~199 adds it whenever there is a
+location; `test/new_ui/piece_not_for_sale_test.dart` ~112 expects it.
+- [ ] Only for sale or at auction.
+- [ ] Update that test; add one for for sale.
+- [ ] Remove the dead `piece_details_section.dart` / `piece_figma_detail_body.dart` if unused.
+- [ ] Device. iPhone [ ] Android [ ]
+
+### 25. Remove the pinned banner on profiles (Profiles)
+- [ ] Decision #25 first.
+- [ ] Remove the chosen one: the "UPCOMING SHOW" card (`profile/widgets/profile_upcoming_show.dart`,
+      `profile_header.dart` ~224) and/or the "Pinned banner" section of Edit profile
+      (`edit_profile_page.dart` ~443–482, `profile_banner_picker_sheet.dart`).
+- [ ] Backend cleanup of the banner fields: optional, later.
+- [ ] Tests: `flow_profiles_test.dart`, `phase10_account_test.dart`.
+- [ ] Device. iPhone [ ] Android [ ]
+
+### 26. No filters on the Scenes tab (Profiles)
+Today: "All" and "Videos" chips (`profile/widgets/profile_tab_content.dart` ~96–130, state
+`_sceneFilter` in `profile_page.dart`). The server already returns newest first.
+- [ ] Remove the chips and the filter state; show all Scenes.
+- [ ] Tests: update `acceptance_19_1_test.dart` ("Videos").
+- [ ] Device. iPhone [ ] Android [ ]
+
+### 27. Album switcher arrow (Posting)
+Today: "Recents" is text only (`screens/post_page.dart` `PostPickerHeader` ~373, ~462).
+`StudioIcons.chevronDown` exists.
+- [ ] A small down arrow after the album name; the whole name and arrow open the album list.
+- [ ] Tests: `post_pickers_test.dart`.
+- [ ] Device. iPhone [ ] Android [ ]
+
+### 28. Feedback when reordering photos (Posting)
+Today: `post_cover_page.dart` ~273: a `ReorderableListView` strip, no haptic, no wiggle.
+- [ ] Light vibration on pick-up (`HapticFeedback.mediumImpact`).
+- [ ] The other photos wiggle gently while dragging; stop on drop. Off with reduced motion.
+- [ ] Tests: haptic sent on long press; wiggle off with reduced motion (`post_cover_test.dart`).
+- [ ] Device. iPhone [ ] Android [ ]
+
+### 29. Live map of the venue (Events)
+Today: `EventMapCard` (`widgets/events/event_detail_widgets.dart` ~463) is a drawn plan, no
+map. Directions already open Apple Maps or Google Maps. Events have latitude and longitude.
+- [ ] Decision #29 first (provider and keys).
+- [ ] A small live map with a pin at the venue; the full address under it.
+- [ ] Tap opens directions (existing `openEventDirections`).
+- [ ] No location: keep the address only.
+- [ ] iOS `Info.plist` / Android manifest keys as the package needs; no location permission is
+      needed to show a map.
+- [ ] Tests: the map shows with a location, the address alone without.
+- [ ] Device. iPhone [ ] Android [ ]
+
+### 30. Ticket as a boarding pass (Events)
+Today: `EventTicketCard` (`screens/event_ticket_page.dart` ~368) already has the iridescent
+edge, a dashed line (no notches), the QR, type and "Ticket N of M". No logo, no Doors, no age.
+- [ ] Decision #30 first (Doors).
+- [ ] Header stays white; Studio 3 logo top left; Date and Doors (time with time zone,
+      `zoneLabel`) top right.
+- [ ] Venue in small capitals above the event name.
+- [ ] Dashed tear line with notches.
+- [ ] Ticket type, Age (`ageLimit`), Admit "1 of 2".
+- [ ] QR with the ticket number; "Bring your ID" when 21+.
+- [ ] Canvas: `EvTicket` ("Events 5: the ticket"); measure against it.
+- [ ] Backend if Doors is wanted (new B entry): `doorsAt` on the event, set by the host.
+- [ ] Tests: `ev_ticket_test.dart` (fields, 21+ line), golden in light and dark.
+- [ ] Device, with Wallet buttons still working. iPhone [ ] Android [ ]
+
+### 31. Piece QR label download (Events)
+Today: `utils/qr_image_share.dart` makes a bare 1024 × 1024 QR. The QR codes list
+(`GET /api/events/:id/qr-codes`) has no year, medium or size; the host page's tagged pieces do.
+- [ ] Label image 600 × 900: white card, thin grey border; logo top left, event name top right;
+      artist in small capitals above the title; dashed tear line with half-circle notches;
+      Year, Medium, Size; QR; no price.
+- [ ] Used by "Download QR code" on a tagged piece and "Download all".
+- [ ] Backend (new B entry): add year, medium and dimensions to the QR codes list.
+- [ ] Canvas: `HostQRLabel`; measure against it.
+- [ ] Tests: the PNG is 600 × 900 and has no price (`test/qr_image_share_test.dart`); keep the
+      iPad anchor test (`ios_launch_checklist_test.dart`).
+- [ ] Device: save, then print at 4 × 6 in. iPhone [ ] Android [ ]
+
+### 32. Iconoir icons, 2px larger (Whole app)
+Today: own SVGs extracted from the boards (`docs/new-ui/ICONS.md`), 157 files under `assets/`,
+drawn through `StudioIcon` / `StudioIcons` (62 names), plus 47 direct `SvgPicture` and 51
+Material `Icons.*` uses.
+- [ ] Decision #32 first (its own release).
+- [ ] Map each `StudioIcons` name to the Iconoir icon the canvas uses (regular, stroke 1.5);
+      solid only for active states (saved bookmark, selected tab).
+- [ ] Replace the SVG files behind `StudioIcons` (or add the `iconoir_flutter` package); one
+      set only.
+- [ ] Move the direct `SvgPicture` and Material `Icons.*` uses onto `StudioIcon`.
+- [ ] Every icon 2px larger (20 → 22, 22 → 24, …); tap areas stay at least 44 × 44
+      (`StudioTapArea`).
+- [ ] Update `ICONS.md`; regenerate goldens; recheck the board measurements.
+- [ ] Tests: no `Icons.` or stray `SvgPicture` icon left in `lib/` (a source check);
+      `studio_components_test.dart`.
+- [ ] Device, light and dark. iPhone [ ] Android [ ]
+
+---
+
+## Backend entries to add to BACKEND_CHANGES.md
+
+Write each one up as a new B entry when its item is started.
+
+| Item | Change | Needed for |
+| --- | --- | --- |
+| 5 | Small versions of every uploaded image, returned with the image | fast feeds |
+| 6 | (if wanted) co-hosted events in `scope=hosting` | My events |
+| 7 | (per decision) a quantity on free RSVPs | free events, 2 or 4 per person |
+| 9 | (optional) a new file name per profile or cover upload | cache safety |
+| 14 | `onboarding/complete` no longer requires `taste_preferences` | **blocks #14** |
+| 15 | A list of "What brings you" answers | **blocks #15** |
+| 21 | A ranked `home` section on `/api/events/browse` | **blocks #21** |
+| 30 | (per decision) `doorsAt` on events | Doors on the ticket |
+| 31 | Year, medium, dimensions in `GET /api/events/:id/qr-codes` | QR label |

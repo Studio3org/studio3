@@ -118,7 +118,7 @@ void main() {
     await tester.runAsync(() async {
       await CacheService.instance.write('events.browse', _envelope(whole));
       await CacheService.instance.write(
-        EventService.browseViewKey('today', null),
+        EventService.browseViewKey('all', null),
         _envelope({...whole, 'featured': teamPick}),
       );
     });
@@ -150,6 +150,7 @@ void main() {
     setBoardViewport(tester, height: 2000);
     final nextWeek = now.add(const Duration(days: 3));
     final market = _event('e3', 'Print market', nextWeek, nextWeek.add(const Duration(hours: 4)));
+    final narrowedAll = Completer<EventBrowse>();
     final narrowedToday = Completer<EventBrowse>();
     final narrowedWeek = Completer<EventBrowse>();
     final browse = EventBrowse.fromJson({'today': [openWalk], 'upcoming': [market], 'following': [], 'categories': []});
@@ -160,12 +161,16 @@ void main() {
         home: EventPage(
           debugBrowse: browse,
           debugRefine: (from, to, city, q) {
+            if (to == null) return narrowedAll.future;
             final days = to.difference(from).inDays;
             return days < 2 ? narrowedToday.future : narrowedWeek.future;
           },
         ),
       ),
     );
+    // The tab opens on All; go to Today, whose narrowed answer leaves out next week.
+    await tester.tap(find.text('Today'));
+    await tester.pump();
     narrowedToday.complete(EventBrowse.fromJson({'today': [openWalk], 'upcoming': [], 'following': [], 'categories': []}));
     await _frames(tester);
     expect(find.text('Print market'), findsNothing, reason: 'not today');

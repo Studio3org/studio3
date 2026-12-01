@@ -346,3 +346,4 @@ Plan section 17.10; server needs in BACKEND_CHANGES B34 (payment and shipping pa
       automated: `test/new_ui/tabs_load_on_visit_test.dart`, `events_tab_stable_test.dart`); recheck on a device
 - [ ] Notifications and push on Android and iPhone (2026-11-30: app fixes automated in
       `test/new_ui/push_foreground_test.dart`; the device checks are in `PUSH_TEST_PLAN.md`; iPhone sound waits on B39)
+- [ ] Device-testing fixes (32 items, 1 Dec 2026): worked from `TESTING_FIXES_CHECKLIST.md`

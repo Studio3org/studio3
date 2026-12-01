@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -119,6 +120,12 @@ void main() {
       expect(EventRange.week.includes(_browse.following.last, _now), isTrue);
       expect(EventRange.week.includes(_browse.upcoming.last, _now), isFalse);
       expect(EventRange.month.includes(_browse.upcoming.last, _now), isTrue);
+      // All: anything not over yet, however far ahead; nothing already over.
+      final february = _e('feb', 'Winter Salon', start: DateTime(2027, 2, 11, 19));
+      expect(EventRange.month.includes(february, _now), isFalse);
+      expect(EventRange.all.includes(february, _now), isTrue);
+      expect(EventRange.all.includes(_e('old', 'Old', start: _at(-2, 10)), _now), isFalse);
+      expect(EventRange.all.endFrom(_now), isNull);
       expect(eventCity(_today), 'Dallas');
       expect(eventCity(_browse.following.last), 'Fort Worth');
     });
@@ -137,6 +144,11 @@ void main() {
       expect(find.bySemanticsLabel('Your events'), findsOneWidget);
       expect(find.text('Near me'), findsOneWidget);
       expect(find.text('Search events'), findsOneWidget);
+      // The tab opens on All.
+      final allTab = tester.widget<Text>(_tab('All'));
+      expect((allTab.style!.fontWeight, allTab.style!.color), (StudioType.medium, c.textPrimary));
+      await tester.tap(_tab('Today'));
+      await tester.pump();
       final todayTab = tester.widget<Text>(_tab('Today'));
       expect((todayTab.style!.fontWeight, todayTab.style!.color), (StudioType.medium, c.textPrimary));
       expect(tester.widget<Text>(_tab('This week')).style!.color, c.textTertiary);
@@ -155,7 +167,8 @@ void main() {
       expect(when.style!.fontSize, 11);
       // Today filters everything below: nothing from later days.
       expect(find.text('From artists you follow'), findsNothing);
-      expect(find.text('Browse by category'), findsOneWidget);
+      // No category has an event today (until the server's answer for today says otherwise).
+      expect(find.text('Browse by category'), findsNothing);
       expect(find.byType(Icon), findsNothing);
     });
   }
@@ -177,8 +190,10 @@ void main() {
     expect(tester.getSize(find.descendant(of: poster, matching: find.byType(ClipRRect)).first), const Size(150, 200));
     expect(find.text('Through Dec 9'), findsWidgets);
     expect(find.text('Bodies in Color'), findsNothing); // opens after this week
-    expect(find.text('6 upcoming'), findsOneWidget);
-    expect(find.text('Studio visits'), findsOneWidget);
+    // Categories with an event this week; Studio visits has none on screen.
+    expect(find.text('Browse by category'), findsOneWidget);
+    expect(find.text('9 upcoming'), findsOneWidget);
+    expect(find.text('Studio visits'), findsNothing);
   });
 
   testWidgets('search and filters narrow everything; the dot shows a filter is on', (tester) async {
@@ -226,7 +241,7 @@ void main() {
   // cities are used.
   group('from the server', () {
     Widget app({
-      required Future<EventBrowse> Function(DateTime from, DateTime to, String? city, String? q) refine,
+      required Future<EventBrowse> Function(DateTime from, DateTime? to, String? city, String? q) refine,
       Future<List<String>> Function()? cities,
     }) => MaterialApp(
       debugShowCheckedModeBanner: false,
@@ -236,7 +251,7 @@ void main() {
 
     testWidgets('the range, place and search are asked for; the team pick is Featured', (tester) async {
       setBoardViewport(tester, height: 2560);
-      final asked = <(DateTime, DateTime, String?, String?)>[];
+      final asked = <(DateTime, DateTime?, String?, String?)>[];
       final pick = _e('pick', 'Team Pick', start: _at(3, 18));
       await tester.pumpWidget(app(
         refine: (from, to, city, q) async {
@@ -246,8 +261,11 @@ void main() {
         cities: () async => ['Austin', 'Dallas', 'Fort Worth'],
       ));
       await tester.pump();
-      // Today first: from now to tomorrow.
-      expect(asked.single, (_now, DateTime(2026, 11, 22), null, null));
+      // All first: from now, with no end.
+      expect(asked.single, (_now, null, null, null));
+      await tester.tap(_tab('Today'));
+      await tester.pump();
+      expect(asked.last, (_now, DateTime(2026, 11, 22), null, null));
 
       await tester.tap(_tab('This week'));
       await tester.pump();
@@ -278,7 +296,43 @@ void main() {
       await tester.pump();
       await tester.pump();
       expect(find.text('No events yet'), findsNothing);
-      expect(find.textContaining('Nothing on today'), findsOneWidget);
+      expect(find.text('Nothing coming up yet.'), findsOneWidget);
+    });
+
+    // 1 Dec 2026, "appears and goes blank in a blink": nothing on the tab may vanish when the
+    // server's answer for the view arrives.
+    testWidgets('nothing appears and then vanishes when the answer comes, in All or Today', (tester) async {
+      setBoardViewport(tester, height: 2560);
+      final salon = _e('feb', 'Winter Salon', start: DateTime(2027, 2, 11, 19), category: 'exhibition');
+      final whole = EventBrowse(
+        upcoming: [salon],
+        categories: const [EventCategoryCount(id: 'exhibition', upcomingCount: 1)],
+      );
+      final answers = <String, Completer<EventBrowse>>{};
+      await tester.pumpWidget(MaterialApp(
+        theme: AppTheme.light,
+        home: EventPage(
+          debugBrowse: whole,
+          debugNow: _now,
+          debugRefine: (from, to, city, q) => (answers[to == null ? 'all' : 'today'] = Completer()).future,
+        ),
+      ));
+      await tester.pump();
+      List<bool> seen() => [
+        find.text('Winter Salon').evaluate().isNotEmpty,
+        find.text('Browse by category').evaluate().isNotEmpty,
+      ];
+      expect(seen(), [true, true], reason: 'All shows February at once');
+      answers['all']!.complete(whole);
+      await tester.pump();
+      expect(seen(), [true, true], reason: 'still there after the answer');
+
+      await tester.tap(_tab('Today'));
+      await tester.pump();
+      expect(seen(), [false, false], reason: 'nothing today, and no category row borrowed from All');
+      answers['today']!.complete(const EventBrowse());
+      await tester.pump();
+      expect(seen(), [false, false]);
     });
 
     test('city from the server first, else from the address; filter query in UTC', () {
@@ -300,13 +354,17 @@ void main() {
     });
   });
 
-  testWidgets('nothing on today: the tab opens on the first range that has events', (tester) async {
-    setBoardViewport(tester);
-    final later = _e('n', 'Night Market', start: _at(7, 10));
-    await tester.pumpWidget(_app(browse: EventBrowse(upcoming: [_e('s', 'Saturday Sketch', start: _at(3, 10)), later])));
+  testWidgets('the tab opens on All: an event months away shows, under Coming up', (tester) async {
+    setBoardViewport(tester, height: 2000);
+    await tester.pumpWidget(_app(browse: EventBrowse(upcoming: [
+      _e('feb', 'Winter Salon', start: DateTime(2027, 2, 11, 19)),
+      _e('jun', 'Summer Show', start: DateTime(2027, 6, 26, 19)),
+    ])));
     await tester.pumpAndSettle();
-    expect(find.text('Saturday Sketch'), findsWidgets, reason: 'This week, not an empty Today');
-    expect(find.textContaining('Nothing on today'), findsNothing);
+    expect(find.text('Winter Salon'), findsWidgets, reason: 'Featured');
+    expect(find.text('Summer Show'), findsWidgets);
+    expect(find.text('Coming up'), findsOneWidget);
+    expect(find.textContaining('Nothing on'), findsNothing);
   });
 
   testWidgets('an empty range says what is next and offers to show it', (tester) async {
