@@ -18,7 +18,8 @@ import 'host/host_event_page.dart';
 import 'my_events_page.dart';
 
 /// The Events tab (`EvTab`): + to host, "Near me ▾", the ticket for Your events; search;
-/// the filters icon with Today / This week / This month (they filter everything below);
+/// the filters icon with All / Today / This week / This month (they filter everything below;
+/// the tab opens on All, everything coming up);
 /// Featured; the range's list; From artists you follow, Workshops and classes, Exhibitions
 /// as sideways rows; Browse by category.
 ///
@@ -38,7 +39,8 @@ class EventPage extends StatefulWidget {
 
   /// For tests: the narrowed browse for a range, place and search, and the cities.
   @visibleForTesting
-  final Future<EventBrowse> Function(DateTime from, DateTime to, String? city, String? q)? debugRefine;
+  final Future<EventBrowse> Function(DateTime from, DateTime? to, String? city, String? q)?
+  debugRefine;
   @visibleForTesting
   final Future<List<String>> Function()? debugCities;
 
@@ -63,12 +65,9 @@ class _EventPageState extends State<EventPage> with ScrollsToTopOnDoubleTap<Even
   int _refineCalls = 0;
   bool _loading = true;
   String? _error;
-  EventRange _range = EventRange.today;
 
-  /// Set once the user picks a range themselves; until then the tab opens on the first range
-  /// with something in it (Today, else This week, else This month), so a quiet day doesn't
-  /// look like an empty tab.
-  bool _rangeChosen = false;
+  /// All: everything coming up, however far ahead.
+  EventRange _range = EventRange.all;
   EventFilters _filters = const EventFilters();
   String _place = 'Near me';
 
@@ -82,12 +81,10 @@ class _EventPageState extends State<EventPage> with ScrollsToTopOnDoubleTap<Even
     if (given != null) {
       _browse = given;
       _loading = false;
-      _startRange();
       _refine();
       return;
     }
     _browse = EventService.instance.peekBrowseCached();
-    _startRange();
     // Today's narrowed view as it was last seen, so the first paint already matches what
     // the server will send (the Featured pick, the categories) instead of changing under the
     // user a moment later.
@@ -154,6 +151,7 @@ class _EventPageState extends State<EventPage> with ScrollsToTopOnDoubleTap<Even
       _refined = kept;
       _refinedFor = _viewKey;
     }
+
     if (rebuild && mounted) {
       setState(adopt);
     } else {
@@ -188,18 +186,15 @@ class _EventPageState extends State<EventPage> with ScrollsToTopOnDoubleTap<Even
           : await EventService.instance.browseCached(
               onBackgroundUpdate: (next) {
                 if (mounted) setState(() => _browse = next);
-                if (mounted && _startRange()) _refine();
               },
             );
       if (!mounted) return;
-      var moved = false;
       setState(() {
         _browse = browse;
         _loading = false;
         _error = null;
-        moved = _startRange();
       });
-      if (fresh || moved) _refine();
+      if (fresh) _refine();
     } on ApiException catch (e) {
       if (!mounted) return;
       setState(() {
@@ -279,21 +274,6 @@ class _EventPageState extends State<EventPage> with ScrollsToTopOnDoubleTap<Even
     ]..sort((a, b) => a.startsAt.compareTo(b.startsAt));
   }
 
-  /// Opens on the first range with an event in it, unless the user has chosen one. Returns
-  /// whether the range changed (the caller then refines for it).
-  bool _startRange() {
-    if (_rangeChosen) return false;
-    final live = _all.where((e) => !e.isCancelled).toList();
-    for (final r in EventRange.values) {
-      if (live.any((e) => r.includes(e, _now))) {
-        if (r == _range) return false;
-        _range = r;
-        return true;
-      }
-    }
-    return false;
-  }
-
   /// The next event after the chosen range, to point at when the range is empty.
   StudioEvent? get _nextAfterRange {
     for (final e in _all) {
@@ -318,15 +298,20 @@ class _EventPageState extends State<EventPage> with ScrollsToTopOnDoubleTap<Even
     if (!_filters.matches(e)) return false;
     final q = _search.text.trim().toLowerCase();
     if (q.isEmpty) return true;
-    return [e.title, e.venue, e.hostName ?? '', e.hostUsername ?? '', e.kicker]
-        .any((field) => field.toLowerCase().contains(q));
+    return [
+      e.title,
+      e.venue,
+      e.hostName ?? '',
+      e.hostUsername ?? '',
+      e.kicker,
+    ].any((field) => field.toLowerCase().contains(q));
   }
 
   /// Near me: the server's cities with something coming up (B23), else the ones found here.
   Future<void> _pickPlace() async {
     var cities = _cities;
-    final load = widget.debugCities ??
-        (widget.debugBrowse != null ? null : EventService.instance.cities);
+    final load =
+        widget.debugCities ?? (widget.debugBrowse != null ? null : EventService.instance.cities);
     try {
       final fromServer = load == null ? const <String>[] : await load();
       if (fromServer.isNotEmpty) cities = fromServer;
@@ -348,7 +333,9 @@ class _EventPageState extends State<EventPage> with ScrollsToTopOnDoubleTap<Even
 
   void _seeAll(String title, Future<List<StudioEvent>> Function() load) {
     Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(builder: (_) => EventListPage(title: title, load: load)),
+      MaterialPageRoute<void>(
+        builder: (_) => EventListPage(title: title, load: load),
+      ),
     );
   }
 
@@ -383,11 +370,16 @@ class _EventPageState extends State<EventPage> with ScrollsToTopOnDoubleTap<Even
     final following = (browse?.following ?? const <StudioEvent>[]).where(_shows).toList();
     final workshops = shown.where((e) => e.category == 'workshop').toList();
     final exhibitions = shown.where((e) => e.category == 'exhibition').toList();
+    // The server's categories are for the view on screen only once its narrowed answer is in;
+    // until then they're for everything, so keep the ones with an event on screen. Otherwise
+    // the row showed and then vanished when the answer came (1 Dec 2026, "appears and goes
+    // blank in a blink").
+    final onScreen = {for (final e in shown) e.category};
     final categories = (browse?.categories ?? const <EventCategoryCount>[])
         .where((cat) => cat.upcomingCount > 0)
+        .where((cat) => _refinedHere != null || onScreen.contains(cat.id))
         .toList();
-    final filtering =
-        _search.text.trim().isNotEmpty || _filters.isActive || _place != 'Near me';
+    final filtering = _search.text.trim().isNotEmpty || _filters.isActive || _place != 'Near me';
 
     final service = EventService.instance;
     final body = <Widget>[];
@@ -395,7 +387,10 @@ class _EventPageState extends State<EventPage> with ScrollsToTopOnDoubleTap<Even
       body.add(
         Padding(
           padding: const EdgeInsets.only(top: 8),
-          child: AspectRatio(aspectRatio: 390 / 470, child: ColoredBox(color: c.surface)),
+          child: AspectRatio(
+            aspectRatio: 390 / 470,
+            child: ColoredBox(color: c.surface),
+          ),
         ),
       );
     } else if (_error != null && browse == null) {
@@ -436,10 +431,14 @@ class _EventPageState extends State<EventPage> with ScrollsToTopOnDoubleTap<Even
       } else {
         final next = filtering ? null : _nextAfterRange;
         final rangeName = _range == EventRange.today ? 'today' : _range.label.toLowerCase();
-        // The shortest range that would show the next event, if any does.
+        // The shortest wider range that would show the next event (All always does).
         final showRange = next == null
             ? null
-            : EventRange.values.where((r) => r.index > _range.index && r.includes(next, _now)).firstOrNull;
+            : (EventRange.values
+                      .where((r) => r.reach > _range.reach && r.includes(next, _now))
+                      .toList()
+                    ..sort((a, b) => a.reach.compareTo(b.reach)))
+                  .firstOrNull;
         body.add(
           Padding(
             padding: const EdgeInsets.fromLTRB(24, 48, 24, 8),
@@ -448,6 +447,8 @@ class _EventPageState extends State<EventPage> with ScrollsToTopOnDoubleTap<Even
                 Text(
                   filtering
                       ? 'No events match. Try another place, search or filter.'
+                      : _range == EventRange.all
+                      ? 'Nothing coming up yet.'
                       : next == null
                       ? 'Nothing on $rangeName.'
                       : 'Nothing on $rangeName. Next up: ${next.title}, ${next.scheduleLine}.',
@@ -466,7 +467,6 @@ class _EventPageState extends State<EventPage> with ScrollsToTopOnDoubleTap<Even
                         openEventDetail(context, next);
                         return;
                       }
-                      _rangeChosen = true;
                       setState(() => _range = showRange);
                       _refine();
                     },
@@ -478,11 +478,12 @@ class _EventPageState extends State<EventPage> with ScrollsToTopOnDoubleTap<Even
         );
       }
       if (listed.isNotEmpty) {
+        final listTitle = _range == EventRange.all ? 'Coming up' : _range.label;
         body.add(
           EventSectionTitle(
-            title: _range.label,
+            title: listTitle,
             onSeeAll: () => _seeAll(
-              _range.label,
+              listTitle,
               () async => (await service.list(
                 scope: _range == EventRange.today ? 'today' : 'upcoming',
                 from: _now,
@@ -567,7 +568,6 @@ class _EventPageState extends State<EventPage> with ScrollsToTopOnDoubleTap<Even
               EventRangeTabs(
                 range: _range,
                 onRange: (r) {
-                  _rangeChosen = true;
                   setState(() => _range = r);
                   _refine();
                 },

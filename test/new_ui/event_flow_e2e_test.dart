@@ -342,9 +342,9 @@ void main() {
       MaterialApp(theme: AppTheme.light, home: EventPage(debugNow: _now)),
     );
     await _settle(tester);
-    // The tab as a whole, narrowed on the server to Today (BACKEND_CHANGES B23), then, with
-    // nothing on today, to the first range that has the event (This week).
-    expect(_server.count0('GET', '/api/events/browse'), 3);
+    // The tab as a whole, then narrowed on the server to All, where it opens (BACKEND_CHANGES
+    // B23; All since 1 Dec 2026).
+    expect(_server.count0('GET', '/api/events/browse'), 2);
     await _tap(tester, find.text('This week').first);
 
     // The event on the tab opens its page, which loads the full event.

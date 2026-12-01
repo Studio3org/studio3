@@ -8,7 +8,20 @@ import '../studio/studio.dart';
 /// The Events tab (`EvTab`; plan section 17.1): its parts, its date lines and its filters.
 
 const _weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const _months = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+];
 
 String _time(DateTime d) {
   final hour = d.hour % 12 == 0 ? 12 : d.hour % 12;
@@ -54,21 +67,26 @@ String eventFeaturedWhen(StudioEvent e) {
 String eventVenuePrice(StudioEvent e) =>
     [e.venue, e.isFree ? 'Free' : e.priceLabel].where((p) => p.isNotEmpty).join(' · ');
 
-/// Today, This week, This month (`EvTab`): they filter everything below.
-enum EventRange { today, week, month }
+/// All, Today, This week, This month (`EvTab`, plus All): they filter everything below. All
+/// (everything not yet over, however far ahead) is first and the tab opens on it, so an event
+/// months away still shows (1 Dec 2026: the only events were in February and June, and the
+/// tab looked empty).
+enum EventRange { all, today, week, month }
 
 extension EventRangeLabel on EventRange {
   String get label => switch (this) {
+    EventRange.all => 'All',
     EventRange.today => 'Today',
     EventRange.week => 'This week',
     EventRange.month => 'This month',
   };
 
-  /// Where this range ends, in the viewer's own time: tomorrow, a week from today, or the
-  /// first of next month.
-  DateTime endFrom(DateTime now) {
+  /// Where this range ends, in the viewer's own time: tomorrow, a week from today, the first
+  /// of next month, or never (All).
+  DateTime? endFrom(DateTime now) {
     final today = DateTime(now.year, now.month, now.day);
     return switch (this) {
+      EventRange.all => null,
       EventRange.today => today.add(const Duration(days: 1)),
       EventRange.week => today.add(const Duration(days: 7)),
       EventRange.month => DateTime(now.year, now.month + 1),
@@ -76,8 +94,18 @@ extension EventRangeLabel on EventRange {
   }
 
   /// Whether [e] happens at some point in this range from [now].
-  bool includes(StudioEvent e, DateTime now) =>
-      e.startsAt.isBefore(endFrom(now)) && e.endsAt.isAfter(now);
+  bool includes(StudioEvent e, DateTime now) {
+    final end = endFrom(now);
+    return (end == null || e.startsAt.isBefore(end)) && e.endsAt.isAfter(now);
+  }
+
+  /// How far ahead the range reaches: Today, This week, This month, then All.
+  int get reach => switch (this) {
+    EventRange.today => 0,
+    EventRange.week => 1,
+    EventRange.month => 2,
+    EventRange.all => 3,
+  };
 }
 
 /// The filters sheet's choices (`EvTab`: "price, free only, category"; every event is free
@@ -122,7 +150,9 @@ class EventsTabHeader extends StatelessWidget {
         behavior: HitTestBehavior.opaque,
         child: SizedBox.square(
           dimension: StudioSize.tapTarget,
-          child: Center(child: StudioIcon(asset, size: size, color: c.textPrimary)),
+          child: Center(
+            child: StudioIcon(asset, size: size, color: c.textPrimary),
+          ),
         ),
       ),
     );
@@ -169,7 +199,7 @@ class EventsTabHeader extends StatelessWidget {
   }
 }
 
-/// The filters icon (with a dot while a filter is on), then Today / This week / This month
+/// The filters icon (with a dot while a filter is on), then All / Today / This week / This month
 /// at 14 (the chosen one 500 Ink over a 2 px Ink line, the others 400 Tertiary); 18 apart.
 class EventRangeTabs extends StatelessWidget {
   const EventRangeTabs({
@@ -188,69 +218,75 @@ class EventRangeTabs extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.studio;
-    return Padding(
+    // Four ranges: scrolls sideways rather than overflow on a small phone or at large text.
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
       child: Row(
         children: [
-          StudioTapArea(child: Semantics(
-            button: true,
-            label: 'Filters',
-            excludeSemantics: true,
-            child: GestureDetector(
-              onTap: onFilters,
-              behavior: HitTestBehavior.opaque,
-              child: SizedBox(
-                width: 20,
-                height: 31,
-                child: Stack(
-                  clipBehavior: Clip.none,
-                  alignment: Alignment.center,
-                  children: [
-                    StudioIcon(StudioIcons.sliders, size: 20, color: c.textPrimary),
-                    if (filtersActive)
-                      Positioned(
-                        top: 4,
-                        right: -3,
-                        child: Container(
-                          width: 6,
-                          height: 6,
-                          decoration: BoxDecoration(color: c.textPrimary, shape: BoxShape.circle),
+          StudioTapArea(
+            child: Semantics(
+              button: true,
+              label: 'Filters',
+              excludeSemantics: true,
+              child: GestureDetector(
+                onTap: onFilters,
+                behavior: HitTestBehavior.opaque,
+                child: SizedBox(
+                  width: 20,
+                  height: 31,
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    alignment: Alignment.center,
+                    children: [
+                      StudioIcon(StudioIcons.sliders, size: 20, color: c.textPrimary),
+                      if (filtersActive)
+                        Positioned(
+                          top: 4,
+                          right: -3,
+                          child: Container(
+                            width: 6,
+                            height: 6,
+                            decoration: BoxDecoration(color: c.textPrimary, shape: BoxShape.circle),
+                          ),
                         ),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
-          )),
+          ),
           for (final r in EventRange.values) ...[
             const SizedBox(width: 18),
-            StudioTapArea(child: Semantics(
-              button: true,
-              selected: r == range,
-              child: GestureDetector(
-                onTap: () => onRange(r),
-                behavior: HitTestBehavior.opaque,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(vertical: 6),
-                  decoration: BoxDecoration(
-                    border: Border(
-                      bottom: BorderSide(
-                        color: r == range ? c.textPrimary : Colors.transparent,
-                        width: 2,
+            StudioTapArea(
+              child: Semantics(
+                button: true,
+                selected: r == range,
+                child: GestureDetector(
+                  onTap: () => onRange(r),
+                  behavior: HitTestBehavior.opaque,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    decoration: BoxDecoration(
+                      border: Border(
+                        bottom: BorderSide(
+                          color: r == range ? c.textPrimary : Colors.transparent,
+                          width: 2,
+                        ),
                       ),
                     ),
-                  ),
-                  child: Text(
-                    r.label,
-                    style: StudioType.sans(
-                      14,
-                      weight: r == range ? StudioType.medium : StudioType.regular,
-                      color: r == range ? c.textPrimary : c.textTertiary,
+                    child: Text(
+                      r.label,
+                      style: StudioType.sans(
+                        14,
+                        weight: r == range ? StudioType.medium : StudioType.regular,
+                        color: r == range ? c.textPrimary : c.textTertiary,
+                      ),
                     ),
                   ),
                 ),
               ),
-            )),
+            ),
           ],
         ],
       ),
@@ -490,7 +526,10 @@ class EventListRow extends StatelessWidget {
                       style: StudioType.label13(color: c.textSecondary),
                     ),
                     const SizedBox(height: 4),
-                    Text(eventCardWhen(event, now), style: StudioType.mono(11, color: c.textPrimary)),
+                    Text(
+                      eventCardWhen(event, now),
+                      style: StudioType.mono(11, color: c.textPrimary),
+                    ),
                   ],
                 ),
               ),
@@ -712,7 +751,9 @@ class _EventFiltersSheetState extends State<EventFiltersSheet> {
         const SizedBox(height: 8),
         Row(
           children: [
-            Expanded(child: Text('Filters', style: StudioType.title22(color: c.textPrimary))),
+            Expanded(
+              child: Text('Filters', style: StudioType.title22(color: c.textPrimary)),
+            ),
             Semantics(
               button: true,
               child: GestureDetector(
@@ -735,14 +776,13 @@ class _EventFiltersSheetState extends State<EventFiltersSheet> {
         const SizedBox(height: 12),
         Container(
           padding: const EdgeInsets.symmetric(vertical: 14),
-          decoration: BoxDecoration(border: Border(bottom: BorderSide(color: c.line))),
+          decoration: BoxDecoration(
+            border: Border(bottom: BorderSide(color: c.line)),
+          ),
           child: Row(
             children: [
               Expanded(
-                child: Text(
-                  'Free only',
-                  style: StudioType.sans(16, color: c.textPrimary),
-                ),
+                child: Text('Free only', style: StudioType.sans(16, color: c.textPrimary)),
               ),
               StudioSwitch(
                 value: _freeOnly,
@@ -756,8 +796,11 @@ class _EventFiltersSheetState extends State<EventFiltersSheet> {
           padding: const EdgeInsets.only(top: 18, bottom: 2),
           child: Text(
             'CATEGORY',
-            style: StudioType.mono(11, weight: StudioType.medium, color: c.textTertiary)
-                .copyWith(letterSpacing: 0.5),
+            style: StudioType.mono(
+              11,
+              weight: StudioType.medium,
+              color: c.textTertiary,
+            ).copyWith(letterSpacing: 0.5),
           ),
         ),
         for (var i = 0; i < options.length; i++)
@@ -770,10 +813,8 @@ class _EventFiltersSheetState extends State<EventFiltersSheet> {
         const SizedBox(height: 18),
         StudioButton(
           label: 'Show events',
-          onPressed: () => Navigator.pop(
-            context,
-            EventFilters(freeOnly: _freeOnly, category: _category),
-          ),
+          onPressed: () =>
+              Navigator.pop(context, EventFilters(freeOnly: _freeOnly, category: _category)),
         ),
       ],
     );
