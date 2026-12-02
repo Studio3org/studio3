@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:photo_manager/photo_manager.dart';
 
 import '../models/post_image_transform.dart';
-import '../widgets/permission_denied_sheet.dart';
+import '../utils/app_state_store.dart';
 import '../widgets/post_gallery/post_gallery_picker.dart';
 import '../widgets/studio/studio.dart';
 import 'post_cover_page.dart';
@@ -285,14 +285,9 @@ class _PostPageState extends State<PostPage> {
                     setState(() => _selectedAlbumName = name),
                 onSelectionChanged: (assets) =>
                     setState(() => _pickedAssets = assets),
-                onPermissionPermanentlyDenied: () {
-                  showPermissionDeniedSheet(
-                    context,
-                    title: 'Photo access needed',
-                    message:
-                        'Enable photo library access in Settings to continue.',
-                  );
-                },
+                // iPhone ends the app when photo access changes in Settings; this brings
+                // the person back to posting, on the same tab (testing fix #2).
+                onOpenSettings: () => AppStateStore.instance.noteReturnToPost(_postType),
               ),
             ),
           ],

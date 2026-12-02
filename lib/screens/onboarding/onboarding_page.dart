@@ -7,11 +7,9 @@ import '../../data/post_picker_options.dart';
 import '../../services/api_exception.dart';
 import '../../services/auth_session.dart';
 import '../../services/media_service.dart';
-import '../../services/permission_service.dart';
 import '../../services/user_service.dart';
 import '../../widgets/auth_ui.dart';
 import '../../widgets/studio/studio.dart';
-import '../../widgets/permission_denied_sheet.dart';
 import '../../widgets/profile_avatar.dart';
 import '../../widgets/profile_cover_image.dart';
 import '../../widgets/studio_loading.dart';
@@ -142,19 +140,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
 
   Future<void> _uploadPhoto(String purpose) async {
     if (_uploadingPhoto || _loading) return;
-    final outcome = await PermissionService.instance
-        .requestGalleryAccess(forVideo: false);
-    if (outcome == GalleryPermissionOutcome.deniedForever) {
-      if (mounted) {
-        await showPermissionDeniedSheet(
-          context,
-          title: 'Photo access needed',
-          message: 'Enable photo library access in Settings to upload a photo.',
-        );
-      }
-      return;
-    }
-    if (outcome == GalleryPermissionOutcome.denied) return;
+    // The system picker needs no photo access: nothing is asked first (testing fix #2).
     setState(() => _uploadingPhoto = true);
     try {
       final picked = await _picker.pickImage(source: ImageSource.gallery);

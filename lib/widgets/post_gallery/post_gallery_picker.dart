@@ -3,7 +3,6 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:photo_manager/photo_manager.dart';
 
-import '../../services/permission_service.dart';
 import '../../services/photo_library_service.dart';
 import '../../theme/studio_colors.dart';
 import '../../theme/studio_metrics.dart';
@@ -34,7 +33,7 @@ class PostGalleryPicker extends StatefulWidget {
     required this.openNotifier,
     required this.onAlbumChanged,
     required this.onSelectionChanged,
-    required this.onPermissionPermanentlyDenied,
+    this.onOpenSettings,
     this.maxSelection = 10,
     this.allowVideos = false,
     this.initialSelection = const [],
@@ -47,7 +46,9 @@ class PostGalleryPicker extends StatefulWidget {
   final ValueNotifier<bool> openNotifier;
   final ValueChanged<String> onAlbumChanged;
   final ValueChanged<List<AssetEntity>> onSelectionChanged;
-  final VoidCallback onPermissionPermanentlyDenied;
+  /// Called just before the Settings link opens the phone's Settings, so the page can note
+  /// where to come back to: iPhone ends the app when photo access changes there.
+  final VoidCallback? onOpenSettings;
   final int maxSelection;
   /// When true (Scene posts), the grid mixes in videos alongside photos,
   /// uses a 3:4 cell ratio, and selecting a video is exclusive of photos.
@@ -60,7 +61,7 @@ class PostGalleryPicker extends StatefulWidget {
   State<PostGalleryPicker> createState() => _PostGalleryPickerState();
 }
 
-class _PostGalleryPickerState extends State<PostGalleryPicker> {
+class _PostGalleryPickerState extends State<PostGalleryPicker> with WidgetsBindingObserver {
   _LoadState _state = _LoadState.loading;
   List<_AlbumEntry> _albums = const [];
   _AlbumEntry? _selectedAlbum;
@@ -70,21 +71,55 @@ class _PostGalleryPickerState extends State<PostGalleryPicker> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _init();
   }
 
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  // Testing fix #2: only the phone's own prompt, never a popup of ours. Refused shows one
+  // line linking to Settings, and coming back with access given fills the grid in place.
   Future<void> _init() async {
-    final outcome = await PhotoLibraryService.instance
-        .ensureAccess(forVideo: widget.allowVideos);
+    PhotoAccess access;
+    try {
+      access = await PhotoLibraryService.instance.ensureAccess(forVideo: widget.allowVideos);
+    } catch (_) {
+      // The library couldn't say: the Settings line, rather than a spinner for good.
+      access = PhotoAccess.refused;
+    }
     if (!mounted) return;
-    if (outcome != GalleryPermissionOutcome.granted) {
+    if (access != PhotoAccess.granted) {
       setState(() => _state = _LoadState.denied);
-      if (outcome == GalleryPermissionOutcome.deniedForever) {
-        widget.onPermissionPermanentlyDenied();
-      }
       return;
     }
     await _loadAlbums();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _state == _LoadState.denied) _recheck();
+  }
+
+  /// Back from Settings (Android, or an iPhone that kept the app): check without asking.
+  Future<void> _recheck() async {
+    final PhotoAccess access;
+    try {
+      access = await PhotoLibraryService.instance.currentAccess(forVideo: widget.allowVideos);
+    } catch (_) {
+      return;
+    }
+    if (!mounted || access != PhotoAccess.granted || _state != _LoadState.denied) return;
+    setState(() => _state = _LoadState.loading);
+    await _loadAlbums();
+  }
+
+  Future<void> _openSettings() async {
+    widget.onOpenSettings?.call();
+    await PhotoLibraryService.instance.openSettings();
   }
 
   Future<void> _loadAlbums() async {
@@ -161,11 +196,6 @@ class _PostGalleryPickerState extends State<PostGalleryPicker> {
     return '$minutes:${seconds.toString().padLeft(2, '0')}';
   }
 
-  Future<void> _retry() async {
-    setState(() => _state = _LoadState.loading);
-    await _init();
-  }
-
   _PickerColors get _colors => _PickerColors.of(context, onDark: widget.onDark);
 
   @override
@@ -196,7 +226,7 @@ class _PostGalleryPickerState extends State<PostGalleryPicker> {
           ),
         );
       case _LoadState.denied:
-        return _PermissionFallback(onRetry: _retry, colors: _colors);
+        return _SettingsLink(onTap: _openSettings, colors: _colors);
       case _LoadState.ready:
         return GridView.builder(
           padding: EdgeInsets.zero,
@@ -342,10 +372,12 @@ class _AssetThumbnailState extends State<_AssetThumbnail> {
   }
 }
 
-class _PermissionFallback extends StatelessWidget {
-  const _PermissionFallback({required this.onRetry, required this.colors});
+/// Refused access (decision #2, 2 Dec 2026): the empty grid with one line, a link to the
+/// app's page in the phone's Settings. No popup.
+class _SettingsLink extends StatelessWidget {
+  const _SettingsLink({required this.onTap, required this.colors});
 
-  final VoidCallback onRetry;
+  final VoidCallback onTap;
   final _PickerColors colors;
 
   @override
@@ -353,43 +385,26 @@ class _PermissionFallback extends StatelessWidget {
     return Center(
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: StudioSpace.marginForm),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            StudioIcon(StudioIcons.newFolder, size: 32, color: colors.primary),
-            const SizedBox(height: 16),
-            Text(
-              'Please give access to your gallery',
-              textAlign: TextAlign.center,
-              style: StudioType.sans(
-                15,
-                weight: StudioType.medium,
-                color: colors.primary,
-              ),
-            ),
-            const SizedBox(height: 20),
-            // The primary pill: Ink on the page, Gallery White on the dark flyer picker.
-            Semantics(
-              button: true,
-              child: GestureDetector(
-                onTap: onRetry,
-                behavior: HitTestBehavior.opaque,
-                child: Container(
-                  height: 44,
-                  padding: const EdgeInsets.symmetric(horizontal: 24),
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: colors.primary,
-                    borderRadius: BorderRadius.circular(StudioRadius.round),
-                  ),
-                  child: Text(
-                    'Allow access',
-                    style: StudioType.sans(15, weight: StudioType.medium, color: colors.background),
+        child: Semantics(
+          link: true,
+          child: GestureDetector(
+            onTap: onTap,
+            behavior: HitTestBehavior.opaque,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 44),
+              child: Center(
+                widthFactor: 1,
+                child: Text(
+                  'Allow photo access in Settings',
+                  textAlign: TextAlign.center,
+                  style: StudioType.sans(15, weight: StudioType.medium, color: colors.primary).copyWith(
+                    decoration: TextDecoration.underline,
+                    decorationColor: colors.primary,
                   ),
                 ),
               ),
             ),
-          ],
+          ),
         ),
       ),
     );

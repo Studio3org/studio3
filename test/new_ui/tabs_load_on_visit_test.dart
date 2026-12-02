@@ -11,11 +11,14 @@ import 'package:studio3/models/auth_user.dart';
 import 'package:studio3/screens/event_page.dart';
 import 'package:studio3/screens/explore_page.dart';
 import 'package:studio3/screens/home_feed_page.dart';
+import 'package:studio3/screens/post_page.dart';
 import 'package:studio3/screens/profile_page.dart';
 import 'package:studio3/screens/saved_page.dart';
 import 'package:studio3/services/api_client.dart';
 import 'package:studio3/services/auth_session.dart';
 import 'package:studio3/theme/app_theme.dart';
+import 'package:studio3/utils/app_state_store.dart';
+import 'package:studio3/widgets/bottom_nav.dart' show BottomNavIndex;
 
 import 'golden_harness.dart';
 
@@ -85,6 +88,41 @@ void main() {
     await tester.pumpWidget(MaterialApp(theme: AppTheme.light, home: const MainShell()));
     await settle(tester);
   }
+
+  // Testing fix #2 (2 Dec 2026): iPhone ends the app when photo access changes in Settings.
+  // The picker's Settings link leaves a note; the next launch reopens posting on that tab.
+  testWidgets('back from Settings: launch reopens posting (a Scene) on the tab it came from', (tester) async {
+    const photos = MethodChannel('com.fluttercandies/photo_manager');
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(photos, (call) async {
+      if (call.method == 'getPermissionState' || call.method == 'requestPermissionExtend') return 2;
+      return null;
+    });
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(photos, null));
+    await AppStateStore.instance.initialize();
+    await AppStateStore.instance.saveNavIndex(BottomNavIndex.events);
+    await AppStateStore.instance.noteReturnToPost('scene');
+
+    setBoardViewport(tester);
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.light,
+      home: const MainShell(),
+      routes: {'/post': (_) => const PostPage()},
+    ));
+    await settle(tester);
+    expect(find.byType(PostPage), findsOneWidget);
+    expect(ModalRoute.of(tester.element(find.byType(PostPage)))!.settings.arguments, 'scene');
+    expect(built(EventPage), findsOneWidget, reason: 'under posting, the Events tab it came from');
+    expect(AppStateStore.instance.takeReturnToPost(), isNull, reason: 'the note is used once');
+    await tester.pump(const Duration(seconds: 11));
+  });
+
+  testWidgets('a launch with no note opens on Home, with no posting', (tester) async {
+    await AppStateStore.instance.initialize();
+    await launch(tester);
+    expect(find.byType(PostPage), findsNothing);
+    expect(find.byType(HomePage), findsOneWidget);
+    await tester.pump(const Duration(seconds: 11));
+  });
 
   testWidgets('at launch only Home loads: Explore, Events, Saved and Profile wait to be opened', (tester) async {
     await launch(tester);
