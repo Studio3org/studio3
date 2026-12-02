@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 
 import '../../models/feed_preview_item.dart';
@@ -18,18 +19,44 @@ class DetailHeroImage extends StatefulWidget {
 }
 
 class _DetailHeroImageState extends State<DetailHeroImage> {
-  late final PageController? _pageController;
+  PageController? _pageController;
   int _page = 0;
+  List<String> _urls = const [];
 
   FeedPreviewItem get item => widget.item;
+
+  /// Every photo of the piece in the order posted, the cover first (testing fix #3, 2 Dec
+  /// 2026). It used to page only when the piece had no cover URL, and every piece has one,
+  /// so a piece posted with 3 photos showed only the first.
+  static List<String> _photoUrls(FeedPreviewItem item) {
+    final gallery = item.galleryImageUrls.where((url) => url.isNotEmpty).toList();
+    if (gallery.isNotEmpty) return gallery;
+    final hero = item.heroImageUrl;
+    return hero != null && hero.isNotEmpty ? [hero] : const [];
+  }
 
   @override
   void initState() {
     super.initState();
-    final heroUrl = item.heroImageUrl;
-    final useCarousel = (heroUrl == null || heroUrl.isEmpty) && item.imageCount > 1;
-    _page = useCarousel ? widget.initialImageIndex.clamp(0, item.imageCount - 1) : 0;
-    _pageController = useCarousel ? PageController(initialPage: _page) : null;
+    _urls = _photoUrls(item);
+    _page = _urls.length > 1 ? widget.initialImageIndex.clamp(0, _urls.length - 1) : 0;
+    _pageController = _urls.length > 1 ? PageController(initialPage: _page) : null;
+  }
+
+  /// The page often opens with the feed's copy of the piece and gets the full one (with all
+  /// its photos) a moment later: take the new photos, keeping the photo on screen when it
+  /// is still there.
+  @override
+  void didUpdateWidget(DetailHeroImage old) {
+    super.didUpdateWidget(old);
+    final urls = _photoUrls(item);
+    if (listEquals(urls, _urls)) return;
+    final showing = _page < _urls.length ? _urls[_page] : null;
+    final keep = showing == null ? -1 : urls.indexOf(showing);
+    _urls = urls;
+    _page = keep >= 0 ? keep : 0;
+    _pageController?.dispose();
+    _pageController = urls.length > 1 ? PageController(initialPage: _page) : null;
   }
 
   @override
@@ -40,27 +67,16 @@ class _DetailHeroImageState extends State<DetailHeroImage> {
 
   @override
   Widget build(BuildContext context) {
-    final heroUrl = item.heroImageUrl;
-    if (heroUrl != null && heroUrl.isNotEmpty) {
-      return Semantics(
-        label: 'Open the picture',
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => openImagePreview(context, imageUrls: [heroUrl], initialIndex: 0),
-          child: FeedPicsumImage(url: heroUrl),
-        ),
-      );
-    }
-
-    if (item.imageCount > 1 && _pageController != null) {
-      final urls = List.generate(item.imageCount, (i) => feedPreviewImageUrl(item, imageIndex: i));
+    final urls = _urls;
+    final controller = _pageController;
+    if (urls.length > 1 && controller != null) {
       return Stack(
         fit: StackFit.expand,
         children: [
           PageView.builder(
-            controller: _pageController,
+            controller: controller,
             physics: const BouncingScrollPhysics(),
-            itemCount: item.imageCount,
+            itemCount: urls.length,
             onPageChanged: (page) => setState(() => _page = page),
             itemBuilder: (context, index) {
               return Semantics(
@@ -79,11 +95,11 @@ class _DetailHeroImageState extends State<DetailHeroImage> {
             bottom: 14,
             child: IgnorePointer(
               child: Semantics(
-                label: 'Photo ${_page + 1} of ${item.imageCount}',
+                label: 'Photo ${_page + 1} of ${urls.length}',
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    for (var i = 0; i < item.imageCount; i++) ...[
+                    for (var i = 0; i < urls.length; i++) ...[
                       if (i > 0) const SizedBox(width: 5),
                       Container(
                         width: 6,
@@ -103,13 +119,13 @@ class _DetailHeroImageState extends State<DetailHeroImage> {
       );
     }
 
-    final fallbackUrl = feedPreviewImageUrl(item, imageIndex: widget.initialImageIndex);
+    final url = urls.isNotEmpty ? urls.first : feedPreviewImageUrl(item);
     return Semantics(
       label: 'Open the picture',
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: () => openImagePreview(context, imageUrls: [fallbackUrl], initialIndex: 0),
-        child: FeedPicsumImage(url: fallbackUrl),
+        onTap: () => openImagePreview(context, imageUrls: [url], initialIndex: 0),
+        child: FeedPicsumImage(url: url),
       ),
     );
   }
