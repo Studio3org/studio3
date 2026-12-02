@@ -1147,15 +1147,6 @@ class _StudioOtpSlotsState extends State<StudioOtpSlots> {
     super.dispose();
   }
 
-  void _focusField() {
-    if (_focus.hasFocus) {
-      _focus.unfocus();
-      Future.microtask(() => _focus.requestFocus());
-    } else {
-      _focus.requestFocus();
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final c = context.studio;
@@ -1163,34 +1154,57 @@ class _StudioOtpSlotsState extends State<StudioOtpSlots> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        GestureDetector(
-          onTap: _focusField,
-          behavior: HitTestBehavior.opaque,
-          child: Row(
-            children: [
-              for (var i = 0; i < widget.length; i++) ...[
-                if (i > 0) const SizedBox(width: 12),
-                Expanded(child: _slot(c, i, code)),
+        // The real field lies over the six boxes at their full size, with its text, cursor,
+        // selection and magnifier invisible (testing fix #1, 1 Dec 2026). A hidden 0×0 field
+        // had nothing to long-press, so Paste never showed, and iOS's code suggestion over it
+        // was unreliable. Taps and long-presses land on the field itself; the boxes only draw
+        // its text. Pasted text keeps its digits only ("123 456", "123-456" → 123456), and
+        // the length limit runs after that filter.
+        Stack(
+          children: [
+            Row(
+              children: [
+                for (var i = 0; i < widget.length; i++) ...[
+                  if (i > 0) const SizedBox(width: 12),
+                  Expanded(child: _slot(c, i, code)),
+                ],
               ],
-            ],
-          ),
-        ),
-        SizedBox(
-          height: 0,
-          width: 0,
-          child: TextField(
-            controller: _controller,
-            focusNode: _focus,
-            autofocus: widget.autofocus,
-            autofillHints: const [AutofillHints.oneTimeCode],
-            keyboardType: TextInputType.number,
-            maxLength: widget.length,
-            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-            style: const TextStyle(color: Colors.transparent, fontSize: 1),
-            cursorColor: Colors.transparent,
-            decoration: const InputDecoration(counterText: '', border: InputBorder.none),
-            onChanged: widget.onChanged,
-          ),
+            ),
+            Positioned.fill(
+              child: Theme(
+                data: Theme.of(context).copyWith(
+                  textSelectionTheme: const TextSelectionThemeData(
+                    cursorColor: Colors.transparent,
+                    selectionColor: Colors.transparent,
+                    selectionHandleColor: Colors.transparent,
+                  ),
+                ),
+                child: TextField(
+                  key: const ValueKey('studio-otp-field'),
+                  controller: _controller,
+                  focusNode: _focus,
+                  autofocus: widget.autofocus,
+                  autofillHints: const [AutofillHints.oneTimeCode],
+                  keyboardType: TextInputType.number,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  maxLength: widget.length,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  // 32 × 1.75 = 56, the boxes' height, so the whole row is the field.
+                  style: const TextStyle(color: Colors.transparent, fontSize: 32, height: 1.75),
+                  showCursor: false,
+                  cursorColor: Colors.transparent,
+                  magnifierConfiguration: TextMagnifierConfiguration.disabled,
+                  decoration: const InputDecoration(
+                    isCollapsed: true,
+                    counterText: '',
+                    border: InputBorder.none,
+                  ),
+                  onChanged: widget.onChanged,
+                ),
+              ),
+            ),
+          ],
         ),
         if (widget.errorText != null) ...[
           const SizedBox(height: 8),

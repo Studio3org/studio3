@@ -33,7 +33,14 @@ class CacheService {
 
   Future<void> init() async {
     await Hive.initFlutter();
-    _box = await Hive.openBox<String>(_boxName);
+    try {
+      _box = await Hive.openBox<String>(_boxName);
+    } catch (_) {
+      // A box left corrupt (app killed mid-write, disk full) throws on open; it only holds
+      // cached API answers, so start it over rather than run with no cache.
+      await Hive.deleteBoxFromDisk(_boxName);
+      _box = await Hive.openBox<String>(_boxName);
+    }
   }
 
   /// Cache-first-then-refresh helper.

@@ -7,6 +7,7 @@ import 'screens/my_reports_page.dart';
 import 'screens/payout_setup_page.dart';
 import 'services/push_router_service.dart';
 import 'utils/open_at_top_observer.dart';
+import 'utils/startup_step.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
@@ -74,23 +75,32 @@ Future<void> main() async {
   // Keeps the native/web launch splash on screen through the async setup below — without
   // this the generated splash never gets its removal signal on web.
   FlutterNativeSplash.preserve(widgetsBinding: widgetsBinding);
-  await dotenv.load(fileName: '.env');
-  await SystemChrome.setPreferredOrientations([
-    DeviceOrientation.portraitUp,
-  ]);
-  await AuthSession.instance.initialize();
-  await ThemeService.instance.initialize();
-  await CacheService.instance.init();
-  await AppStateStore.instance.initialize();
-  await SavedContentStore.instance.load();
-  await ConnectivityService.instance.init();
-  await StripeSetup.init();
-  try {
-    await Firebase.initializeApp();
-  } catch (e) {
-    debugPrint('Firebase unavailable (no config yet?): $e');
-  }
-  await _loadBundledFonts();
+  // Every step below runs while the splash is held, so one that throws would leave the app on
+  // the splash for good (Play rejected a build for "doesn't open or load", 1 Dec 2026). Each one
+  // is guarded: a failed step costs that feature, never the launch.
+  await runStartupStep('env', () async {
+    try {
+      await dotenv.load(fileName: '.env');
+    } catch (_) {
+      // Release builds take the API address from code (ApiConfig); an empty env keeps
+      // dotenv.env readable instead of throwing NotInitializedError later.
+      dotenv.loadFromString(envString: '', isOptional: true);
+      rethrow;
+    }
+  });
+  await runStartupStep('orientation', () => SystemChrome.setPreferredOrientations([
+        DeviceOrientation.portraitUp,
+      ]));
+  await runStartupStep('session', AuthSession.instance.initialize);
+  await runStartupStep('theme', ThemeService.instance.initialize);
+  await runStartupStep('cache', CacheService.instance.init);
+  await runStartupStep('app state', AppStateStore.instance.initialize);
+  await runStartupStep('saved', SavedContentStore.instance.load);
+  await runStartupStep('connectivity', ConnectivityService.instance.init,
+      timeout: const Duration(seconds: 5));
+  await runStartupStep('stripe', StripeSetup.init, timeout: const Duration(seconds: 8));
+  await runStartupStep('firebase', Firebase.initializeApp, timeout: const Duration(seconds: 8));
+  await runStartupStep('fonts', _loadBundledFonts, timeout: const Duration(seconds: 8));
   FlutterNativeSplash.remove();
   runApp(const Studio3App());
 }
