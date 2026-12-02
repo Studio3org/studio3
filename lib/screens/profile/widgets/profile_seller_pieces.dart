@@ -1,4 +1,3 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
 import '../../../models/piece_summary.dart';
@@ -9,6 +8,7 @@ import '../../../widgets/studio/studio_chip.dart';
 import '../models/profile_series_data.dart';
 import '../profile_constants.dart';
 import 'profile_series_grid.dart';
+import '../../../widgets/sized_network_image.dart';
 
 bool profilePieceIsCollected(PieceSummary piece) {
   final status = piece.status?.toLowerCase();
@@ -216,11 +216,7 @@ class _SellerPieceTile extends StatelessWidget {
                 fit: StackFit.expand,
                 children: [
                   if (piece.mediaUrl != null && piece.mediaUrl!.isNotEmpty)
-                    CachedNetworkImage(
-                      imageUrl: piece.mediaUrl!,
-                      fit: BoxFit.cover,
-                      errorWidget: (_, _, _) => ColoredBox(color: c.surface),
-                    )
+                    SizedNetworkImage(url: piece.mediaUrl!, error: ColoredBox(color: c.surface))
                   else
                     ColoredBox(color: c.surface),
                   if (draft)

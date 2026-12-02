@@ -8,6 +8,8 @@ import '../theme/studio_colors.dart';
 import '../theme/studio_metrics.dart';
 import '../theme/studio_type.dart';
 import '../utils/explore_detail_route.dart';
+import '../utils/feed_paging.dart';
+import '../widgets/feed_load_more_failed.dart';
 import '../widgets/feed_skeleton.dart';
 import '../widgets/home_feed/home_feed_widgets.dart';
 import '../widgets/offline_state.dart';
@@ -35,9 +37,13 @@ class HomeFeedStore extends ChangeNotifier {
   /// The first page failed while online and there is nothing to show: Try again.
   bool failed = false;
 
-  /// The last page after the first failed; the feed stops asking on its own until the next
-  /// scroll or refresh, so a server error doesn't turn into a request loop.
+  /// The last page after the first failed. The feed shows Try again and asks once more on
+  /// the next scroll (never in a loop on its own, so a server error doesn't become a flood).
   bool appendFailed = false;
+
+  /// Pages of All loaded since the last full refresh. Past the first, a fresh page 1 is
+  /// merged in place instead of replacing the list (testing fix #5).
+  int _pages = 0;
 
   bool _initialized = false;
 
@@ -120,6 +126,7 @@ class HomeFeedStore extends ChangeNotifier {
       nextCursor = cached.nextCursor;
       feedEvent = cached.event;
       loading = false;
+      _pages = 1;
     }
     ConnectivityService.instance.addReconnectHook(_onReconnected);
     BlockedAuthorsStore.instance.addListener(_onAuthorBlocked);
@@ -143,13 +150,16 @@ class HomeFeedStore extends ChangeNotifier {
     if (apiItems.length + availableApi.length != before) notifyListeners();
   }
 
-  Future<void> _onReconnected() => loadFeed(refresh: true);
+  /// Back online: fresh content, without dropping what was scrolled through.
+  Future<void> _onReconnected() => loadFeed(refresh: true, keepPlace: true);
 
   Future<void> refresh() => loadFeed(refresh: true);
 
   Future<void> loadMore() => loadFeed(append: true);
 
-  Future<void> loadFeed({bool append = false, bool refresh = false}) async {
+  /// [keepPlace]: a fresh first page is merged into a list that has paged past it, instead of
+  /// replacing it ([mergeFreshFirstPage]). Pull-to-refresh, at the top, replaces.
+  Future<void> loadFeed({bool append = false, bool refresh = false, bool keepPlace = false}) async {
     if (loadingMore) return;
     if (append && (nextCursor == null || nextCursor!.isEmpty)) return;
 
@@ -175,13 +185,18 @@ class HomeFeedStore extends ChangeNotifier {
             );
       if (append) {
         apiItems.addAll(page.items);
+        nextCursor = page.nextCursor;
+        _pages++;
+      } else if (keepPlace && _pages > 1) {
+        _mergeFirstPage(page);
       } else {
         apiItems
           ..clear()
           ..addAll(page.items);
         feedEvent = page.event;
+        nextCursor = page.nextCursor;
+        _pages = 1;
       }
-      nextCursor = page.nextCursor;
       loading = false;
       loadingMore = false;
       failed = false;
@@ -203,17 +218,31 @@ class HomeFeedStore extends ChangeNotifier {
   }
 
   /// Applies a page fetched silently in the background (see
-  /// [CacheService.fetchWithCache]'s `onBackgroundUpdate`) — same
-  /// replace-from-page-1 convention `loadFeed`'s foreground refresh
-  /// already uses, just without ever showing a spinner for it.
+  /// [CacheService.fetchWithCache]'s `onBackgroundUpdate`), without a spinner. With only the
+  /// first page loaded it replaces it; with more loaded below, it is merged in place so the
+  /// list neither shrinks nor jumps (testing fix #5).
   void _mergeBackgroundPage(FeedPage page) {
-    apiItems
-      ..clear()
-      ..addAll(page.items);
-    feedEvent = page.event;
-    nextCursor = page.nextCursor;
+    if (_pages > 1) {
+      _mergeFirstPage(page);
+    } else {
+      apiItems
+        ..clear()
+        ..addAll(page.items);
+      feedEvent = page.event;
+      nextCursor = page.nextCursor;
+      _pages = 1;
+    }
     showOfflineState = apiItems.isEmpty && !ConnectivityService.instance.isOnline;
     notifyListeners();
+  }
+
+  /// New posts on top, the loaded ones refreshed in place; the cursor still points past the
+  /// last page loaded, and the event card stays.
+  void _mergeFirstPage(FeedPage page) {
+    final merged = mergeFreshFirstPage(apiItems, page.items);
+    apiItems
+      ..clear()
+      ..addAll(merged);
   }
 }
 
@@ -412,14 +441,35 @@ class _HomePageState extends State<HomePage>
   bool get _canLoadMore {
     final store = widget.store;
     if (_showAvailable) {
-      if (store.availableLoadingMore || store.availableAppendFailed) return false;
+      if (store.availableLoadingMore || (store.availableAppendFailed && !_retryArmed)) return false;
       return store.availableCursor?.isNotEmpty == true;
     }
-    if (store.loadingMore || store.appendFailed) return false;
+    if (store.loadingMore || (store.appendFailed && !_retryArmed)) return false;
     return store.nextCursor?.isNotEmpty == true;
   }
 
-  void _loadMore() => _showAvailable ? widget.store.loadAvailable(append: true) : widget.store.loadMore();
+  /// After a failed page, the next scroll the person starts may ask once more (testing fix
+  /// #5); a failure in between needs another scroll, so nothing loops on its own.
+  bool _retryArmed = false;
+
+  bool get _moreFailed => _showAvailable ? widget.store.availableAppendFailed : widget.store.appendFailed;
+
+  void _loadMore() {
+    _retryArmed = false;
+    _showAvailable ? widget.store.loadAvailable(append: true) : widget.store.loadMore();
+  }
+
+  bool _onScrollStart(ScrollStartNotification notification) {
+    if (notification.dragDetails != null && _moreFailed) {
+      _retryArmed = true;
+      // Already at the end, a drag may not move the list (no bounce on Android): ask now.
+      _onScroll();
+    }
+    return false;
+  }
+
+  /// The next posts' photos, fetched while this one is on screen.
+  final _prefetch = FeedImagePrefetch();
 
   void _onScroll() {
     if (!_canLoadMore) return;
@@ -633,8 +683,12 @@ class _HomePageState extends State<HomePage>
     }
 
     final rows = <Widget>[];
+    // The feed position of each row's post (null for a series row or the event card), and
+    // each post's cover, for fetching the next ones ahead.
+    final rowItem = <int?>[];
+    final covers = [for (final item in items) item.imageUrls.isEmpty ? null : item.imageUrls.first];
     final seenSeries = <String>{};
-    for (final item in items) {
+    for (final (index, item) in items.indexed) {
       final series = item.piece?.series;
       if (series != null && series.previewPieces.isNotEmpty && seenSeries.add(series.id)) {
         rows.add(
@@ -644,14 +698,17 @@ class _HomePageState extends State<HomePage>
             artistUsername: item.authorUsername,
           ),
         );
+        rowItem.add(null);
       }
       rows.add(FeedPieceCard(item: item, onTap: () => _openApiItem(item)));
+      rowItem.add(index);
     }
 
     // One event card per load, on All only, never next to a series row (`NoteMain`).
     final event = _showAvailable ? null : _feedEvent;
     final at = event == null ? -1 : feedEventSlot([for (final r in rows) r is FeedSeriesRow]);
     if (event != null && at >= 0) {
+      rowItem.insert(at, null);
       rows.insert(
         at,
         FeedEventCard(
@@ -664,31 +721,41 @@ class _HomePageState extends State<HomePage>
       );
     }
 
+    final failedMore = !fetching && _moreFailed;
+    final cardWidth = MediaQuery.sizeOf(context).width - 2 * StudioSpace.marginFeed;
     return RefreshIndicator(
       key: _refreshKey,
       color: context.studio.textPrimary,
       onRefresh: _refresh,
-      child: ListView.separated(
-        controller: _scrollController,
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: EdgeInsets.only(bottom: bottomInset),
-        itemCount: rows.length + (fetching ? 1 : 0),
-        separatorBuilder: (_, _) => const SizedBox(height: StudioSpace.homePostGap),
-        itemBuilder: (context, index) {
-          if (index >= rows.length) {
-            return Padding(
-              padding: const EdgeInsets.symmetric(vertical: 16),
-              child: Center(
-                child: SizedBox(
-                  width: 24,
-                  height: 24,
-                  child: CircularProgressIndicator(strokeWidth: 2, color: context.studio.textPrimary),
+      child: NotificationListener<ScrollStartNotification>(
+        onNotification: _onScrollStart,
+        child: ListView.separated(
+          controller: _scrollController,
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: EdgeInsets.only(bottom: bottomInset),
+          itemCount: rows.length + (fetching || failedMore ? 1 : 0),
+          separatorBuilder: (_, _) => const SizedBox(height: StudioSpace.homePostGap),
+          itemBuilder: (context, index) {
+            if (index >= rows.length && failedMore) {
+              return FeedLoadMoreFailed(onRetry: _loadMore);
+            }
+            if (index >= rows.length) {
+              return Padding(
+                padding: const EdgeInsets.symmetric(vertical: 16),
+                child: Center(
+                  child: SizedBox(
+                    width: 24,
+                    height: 24,
+                    child: CircularProgressIndicator(strokeWidth: 2, color: context.studio.textPrimary),
+                  ),
                 ),
-              ),
-            );
-          }
-          return rows[index];
-        },
+              );
+            }
+            final at = rowItem[index];
+            if (at != null) _prefetch.after(context, covers, at, width: cardWidth);
+            return rows[index];
+          },
+        ),
       ),
     );
   }

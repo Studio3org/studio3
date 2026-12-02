@@ -97,6 +97,7 @@ class _FakeServer implements HttpClientAdapter {
 
 late String _landscape;
 late String _portrait;
+late String _clear;
 late String _clip;
 late _FakeServer _server;
 
@@ -108,7 +109,7 @@ const _dallas = PostLocationOption(
 );
 
 Future<String> _png(Directory dir, String name, int w, int h, img.Color color) async {
-  final image = img.Image(width: w, height: h)..clear(color);
+  final image = img.Image(width: w, height: h, numChannels: 4)..clear(color);
   return (File('${dir.path}/$name.png')..writeAsBytesSync(img.encodePng(image))).path;
 }
 
@@ -156,6 +157,7 @@ void main() {
     final dir = Directory.systemTemp.createTempSync('post_e2e');
     _landscape = await _png(dir, 'landscape', 400, 300, img.ColorRgb8(120, 120, 120));
     _portrait = await _png(dir, 'portrait', 300, 400, img.ColorRgb8(60, 90, 120));
+    _clear = await _png(dir, 'clear', 300, 400, img.ColorRgba8(0, 0, 0, 0));
     _clip = (File('${dir.path}/clip.mp4')..writeAsBytesSync(List.filled(2048, 7))).path;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
       const MethodChannel('plugins.flutter.io/path_provider'),
@@ -240,6 +242,18 @@ void main() {
       // The grey (120) sits below the middle, so more contrast darkens it.
       final (_, _, punchy) = await render(tester, _landscape, PostImageTransform()..contrast = 75);
       expect(punchy[0], lessThan(plain[0]));
+    });
+
+    // Testing fix #5 (2 Dec 2026): a JPEG, not a lossless PNG several times the size.
+    testWidgets('the upload is a JPEG; a see-through photo comes out white', (tester) async {
+      late Uint8List bytes;
+      await tester.runAsync(() async {
+        bytes = await PostImageRenderer.render(imagePath: _clear, transform: PostImageTransform());
+      });
+      expect(bytes.sublist(0, 3), [0xFF, 0xD8, 0xFF], reason: 'JPEG start-of-image marker');
+      expect(PostImageRenderer.contentType, 'image/jpeg');
+      final (_, _, pixels) = await render(tester, _clear, PostImageTransform());
+      expect(pixels.sublist(0, 3).every((v) => v > 245), isTrue, reason: 'white, not black');
     });
 
     testWidgets('a quarter turn keeps the output shape', (tester) async {
@@ -331,7 +345,7 @@ void _postFlows() {
 
     final presigns = _server.bodies('POST', '/api/media/presign').toList();
     expect(presigns, hasLength(2));
-    expect(presigns.every((b) => b!['purpose'] == 'piece' && b['contentType'] == 'image/png'), isTrue);
+    expect(presigns.every((b) => b!['purpose'] == 'piece' && b['contentType'] == 'image/jpeg'), isTrue);
 
     final created = _server.bodies('POST', '/api/pieces').single!;
     expect(created['status'], 'draft');

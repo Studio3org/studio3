@@ -17,11 +17,13 @@ import '../theme/studio_type.dart';
 import '../utils/app_destination.dart';
 import '../utils/explore_category_filter.dart';
 import '../utils/explore_detail_route.dart';
+import '../utils/feed_paging.dart';
 import '../utils/profile_navigation.dart';
 import '../widgets/explore/explore_browse.dart';
 import '../widgets/explore/explore_feed_image.dart';
 import '../widgets/explore/nearby_sellers_row.dart';
 import '../widgets/explore/explore_sticky_header.dart';
+import '../widgets/feed_load_more_failed.dart';
 import '../widgets/feed_skeleton.dart';
 import '../widgets/studio/studio_avatar.dart';
 import '../utils/scrolls_to_top_on_double_tap.dart';
@@ -50,6 +52,15 @@ class _ExplorePageState extends State<ExplorePage>
   List<StudioEvent> _shows = const [];
   bool _loading = true;
   bool _loadingMore = false;
+
+  /// The last next page failed: Try again shows, and the next scroll the person starts asks
+  /// once more (testing fix #5).
+  bool _appendFailed = false;
+  bool _retryArmed = false;
+
+  /// Pages loaded since the last full refresh; past the first, a fresh first page is merged in
+  /// place ([mergeFreshFirstPage]).
+  int _pages = 0;
   String? _nextCursor;
   String _searchQuery = '';
   bool _artistsSettled = false;
@@ -98,6 +109,7 @@ class _ExplorePageState extends State<ExplorePage>
   Future<void> _loadData({bool append = false, bool refresh = false}) async {
     if (append) {
       if (_loadingMore || _nextCursor == null || _nextCursor!.isEmpty) return;
+      _retryArmed = false;
       setState(() => _loadingMore = true);
     } else if (refresh) {
       setState(() => _loading = true);
@@ -118,14 +130,17 @@ class _ExplorePageState extends State<ExplorePage>
       setState(() {
         if (append) {
           _allItems.addAll(page.items);
+          _pages++;
         } else {
           // A copy: the service's list is fixed-length, and later pages are added to this one.
           _allItems = List<FeedItem>.of(page.items);
           _shows = page.upcomingShows;
+          _pages = 1;
         }
         _nextCursor = page.nextCursor;
         _loading = false;
         _loadingMore = false;
+        _appendFailed = false;
         if (_medium != null && !exploreMediumNames(_allItems).contains(_medium)) {
           _medium = null;
         }
@@ -133,11 +148,9 @@ class _ExplorePageState extends State<ExplorePage>
     } catch (_) {
       if (!mounted) return;
       setState(() {
-        if (!append) {
-          _allItems = [];
-          _shows = const [];
-          _nextCursor = null;
-        }
+        // A failed refresh keeps what is already showing (testing fix #5); only a first load
+        // with nothing to show stays empty.
+        if (append) _appendFailed = true;
         _loading = false;
         _loadingMore = false;
       });
@@ -148,12 +161,20 @@ class _ExplorePageState extends State<ExplorePage>
   /// [CacheService.fetchWithCache]'s `onBackgroundUpdate`) — mirrors the
   /// non-append branch of `_loadData` (replace items), just without ever
   /// showing a spinner for it.
+  ///
+  /// With more pages loaded below, the fresh page is merged in place instead, so the grid
+  /// neither shrinks nor jumps (testing fix #5).
   void _mergeBackgroundPage(FeedPage page) {
     if (!mounted) return;
     setState(() {
-      _allItems = List<FeedItem>.of(page.items);
+      if (_pages > 1) {
+        _allItems = mergeFreshFirstPage(_allItems, page.items);
+      } else {
+        _allItems = List<FeedItem>.of(page.items);
+        _nextCursor = page.nextCursor;
+        _pages = 1;
+      }
       _shows = page.upcomingShows;
-      _nextCursor = page.nextCursor;
       if (_medium != null && !exploreMediumNames(_allItems).contains(_medium)) {
         _medium = null;
       }
@@ -253,8 +274,19 @@ class _ExplorePageState extends State<ExplorePage>
     });
   }
 
+  bool _onScrollStart(ScrollStartNotification notification) {
+    if (notification.dragDetails != null && _appendFailed) {
+      _retryArmed = true;
+      // Already at the end, a drag may not move the list (no bounce on Android): ask now.
+      _onScroll();
+    }
+    return false;
+  }
+
   void _onScroll() {
     if (!_scrollController.hasClients || _loadingMore || _loading) return;
+    // After a failed page, only once per scroll the person starts: never a loop.
+    if (_appendFailed && !_retryArmed) return;
     final position = _scrollController.position;
     if (position.pixels < position.maxScrollExtent - 300) return;
     if (_nextCursor != null && _nextCursor!.isNotEmpty) {
@@ -281,33 +313,40 @@ class _ExplorePageState extends State<ExplorePage>
         child: RefreshIndicator(
           color: c.textPrimary,
           onRefresh: () => _loadData(refresh: true),
-          child: CustomScrollView(
-            controller: _scrollController,
-            physics: const AlwaysScrollableScrollPhysics(
-              parent: BouncingScrollPhysics(),
-            ),
-            slivers: [
-              SliverToBoxAdapter(
-                child: ExploreTop(
-                  searchController: _searchController,
-                  onSearchChanged: _onSearchChanged,
-                  selectedCategory: _category,
-                  onCategorySelected: _onCategoryChanged,
-                  mediums: exploreMediumNames(_sourceItems),
-                  selectedMedium: _medium,
-                  onMediumSelected: _onMediumSelected,
-                ),
+          child: NotificationListener<ScrollStartNotification>(
+            onNotification: _onScrollStart,
+            child: CustomScrollView(
+              controller: _scrollController,
+              physics: const AlwaysScrollableScrollPhysics(
+                parent: BouncingScrollPhysics(),
               ),
-              if (isSearchingUsers)
-                SliverToBoxAdapter(child: _buildUserSearchBody())
-              else ...[
-                if (showSkeleton)
-                  const SliverToBoxAdapter(child: ExploreFeedSkeleton())
-                else
-                  SliverToBoxAdapter(child: _buildExploreBody()),
+              slivers: [
+                SliverToBoxAdapter(
+                  child: ExploreTop(
+                    searchController: _searchController,
+                    onSearchChanged: _onSearchChanged,
+                    selectedCategory: _category,
+                    onCategorySelected: _onCategoryChanged,
+                    mediums: exploreMediumNames(_sourceItems),
+                    selectedMedium: _medium,
+                    onMediumSelected: _onMediumSelected,
+                  ),
+                ),
+                if (isSearchingUsers)
+                  SliverToBoxAdapter(child: _buildUserSearchBody())
+                else ...[
+                  if (showSkeleton)
+                    const SliverToBoxAdapter(child: ExploreFeedSkeleton())
+                  else
+                    SliverToBoxAdapter(child: _buildExploreBody()),
+                  if (_appendFailed && !_loadingMore && !showSkeleton)
+                    SliverToBoxAdapter(
+                      child: FeedLoadMoreFailed(onRetry: () => _loadData(append: true)),
+                    ),
+                ],
+                SliverToBoxAdapter(child: SizedBox(height: bottom)),
               ],
-              SliverToBoxAdapter(child: SizedBox(height: bottom)),
-            ],
+            ),
           ),
         ),
       ),

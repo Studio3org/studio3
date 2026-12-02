@@ -18,6 +18,7 @@ import '../../utils/explore_detail_route.dart';
 import '../../utils/profile_navigation.dart';
 import '../../utils/require_login.dart';
 import '../explore/explore_browse.dart' show exploreBrowseAspect;
+import '../sized_network_image.dart';
 import '../studio/studio.dart';
 
 /// `Main` top bar: "All ▾" (17/500) on the left, the wordmark centered, Saved
@@ -565,11 +566,11 @@ class FeedPicsumImage extends StatelessWidget {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final dpr = MediaQuery.devicePixelRatioOf(context);
         final maxWidth = constraints.maxWidth.isFinite
             ? constraints.maxWidth
             : MediaQuery.sizeOf(context).width;
-        final cacheWidth = (maxWidth * dpr).round().clamp(1, 2048);
+        // The same width the Home feed fetches the next posts' photos at (FeedImagePrefetch).
+        final cacheWidth = SizedNetworkImage.cacheWidthFor(context, maxWidth);
         final c = context.studio;
         // Surface while loading (a spinner only when motion is allowed) and when it fails.
         final still = MediaQuery.disableAnimationsOf(context);

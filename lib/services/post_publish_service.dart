@@ -277,7 +277,7 @@ class PostPublishService {
 
   Future<String> _uploadImage(String path, PostImageTransform transform, String purpose) async {
     final bytes = await PostImageRenderer.render(imagePath: path, transform: transform);
-    return _media.uploadBytes(purpose: purpose, bytes: bytes, contentType: 'image/png');
+    return _media.uploadBytes(purpose: purpose, bytes: bytes, contentType: PostImageRenderer.contentType);
   }
 
   /// The nearest of the ratios the feed knows, for the posted media.

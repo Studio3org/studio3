@@ -6,6 +6,7 @@ import '../../../theme/studio_metrics.dart';
 import '../../../theme/studio_type.dart';
 import '../models/profile_series_data.dart';
 import '../profile_constants.dart';
+import '../../../widgets/sized_network_image.dart';
 
 class ProfileSeriesGrid extends StatelessWidget {
   const ProfileSeriesGrid({
@@ -353,7 +354,7 @@ class ProfileSeriesCard extends StatelessWidget {
               height: size,
               child: url == null
                   ? ColoredBox(color: c.surface)
-                  : CachedNetworkImage(imageUrl: url, fit: BoxFit.cover, errorWidget: (_, _, _) => ColoredBox(color: c.surface)),
+                  : SizedNetworkImage(url: url, width: size, height: size, error: ColoredBox(color: c.surface)),
             ),
           ),
           const SizedBox(height: 8),

@@ -1,4 +1,3 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
 import '../../../models/piece_summary.dart';
@@ -6,6 +5,7 @@ import '../../../theme/studio_colors.dart';
 import '../../../theme/studio_metrics.dart';
 import '../../../theme/studio_type.dart';
 import '../../../widgets/studio/studio_chip.dart';
+import '../../../widgets/sized_network_image.dart';
 
 /// The Collection tab (`ProfileCollector`): the pieces this person bought on Studio 3
 /// (BACKEND_CHANGES B37). Two columns 16 apart, 20 between rows, 20 under the tabs; each a
@@ -80,12 +80,7 @@ class _CollectionTile extends StatelessWidget {
       borderRadius: BorderRadius.circular(8),
       child: (url == null || url.isEmpty)
           ? ColoredBox(color: c.surface)
-          : CachedNetworkImage(
-              imageUrl: url,
-              fit: BoxFit.cover,
-              placeholder: (_, _) => ColoredBox(color: c.surface),
-              errorWidget: (_, _, _) => ColoredBox(color: c.surface),
-            ),
+          : SizedNetworkImage(url: url, placeholder: ColoredBox(color: c.surface)),
     );
     final tile = Semantics(
       button: true,

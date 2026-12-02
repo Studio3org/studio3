@@ -1246,7 +1246,7 @@ class _HostEventPageState extends State<HostEventPage> {
     final url = await MediaService.instance.uploadBytes(
       purpose: MediaPurpose.event,
       bytes: bytes,
-      contentType: 'image/png',
+      contentType: PostImageRenderer.contentType,
     );
     _uploadedFlyer = flyer;
     _uploadedCover = url;
