@@ -100,7 +100,7 @@ void main() {
   });
 
   for (final dark in [false, true]) {
-    testWidgets('first screen: haze, logo, Email and a grey Continue; no browsing, no legal line (${dark ? 'dark' : 'light'})', (tester) async {
+    testWidgets('first screen: haze, logo, Email or username and a grey Continue; no browsing, no legal line (${dark ? 'dark' : 'light'})', (tester) async {
       await _surface(tester, const Size(390, 844));
       await tester.pumpWidget(_routed(home: const LoginPage(), dark: dark));
       await tester.pump();
@@ -108,7 +108,7 @@ void main() {
       expect(find.byType(StudioHaze), findsOneWidget);
       expect(tester.state<StudioHazeState>(find.byType(StudioHaze)).isDrifting, isTrue);
       expect(find.byType(StudioLogo), findsOneWidget);
-      expect(find.text('Email'), findsOneWidget);
+      expect(find.text('Email or username'), findsOneWidget);
       expect(find.text('you@email.com'), findsOneWidget);
       // An account is required (`HandoffAccount`): no guest link, no password here, no legal line.
       expect(find.text('Look around first', skipOffstage: false), findsNothing);

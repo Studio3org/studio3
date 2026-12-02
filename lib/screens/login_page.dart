@@ -9,13 +9,16 @@ import 'login_password_page.dart';
 import 'signup_page.dart';
 
 /// The first screen (`SignInFirst` / `SignInFirstDark`): the haze, the large logo, and at the
-/// bottom an Email field (placeholder you@email.com) and Continue, grey until the email is
-/// valid. An account is required, so there is no "Look around first" and no legal line; the
-/// Terms agreement happens in profile setup.
+/// bottom an "Email or username" field (placeholder you@email.com) and Continue, grey until it
+/// holds an email or a username. The board says Email; a username works too, as it did before
+/// the new sign-in and as the server's password log-in still allows (Play review, 2 Dec 2026).
+/// An account is required, so there is no "Look around first" and no legal line; the Terms
+/// agreement happens in profile setup.
 ///
 /// Continue checks the email (BACKEND_CHANGES B30): a new one goes to the code and profile steps,
 /// a known one to Welcome back. When the server can't say (one without the check, or it
-/// couldn't be reached), Welcome back opens and links to creating an account.
+/// couldn't be reached), Welcome back opens and links to creating an account. A username goes
+/// straight to Welcome back for its password: the emailed code needs an email.
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
 
@@ -24,31 +27,51 @@ class LoginPage extends StatefulWidget {
 }
 
 class _LoginPageState extends State<LoginPage> {
-  final _emailController = TextEditingController();
+  final _identifierController = TextEditingController();
 
   @override
   void initState() {
     super.initState();
     final remembered = AuthSession.instance.rememberedLoginIdentifier;
-    if (remembered != null && AuthValidators.email(remembered) == null) {
-      _emailController.text = remembered;
+    if (remembered != null && _validIdentifier(remembered)) {
+      _identifierController.text = remembered;
     }
   }
 
   @override
   void dispose() {
-    _emailController.dispose();
+    _identifierController.dispose();
     super.dispose();
   }
 
-  bool get _valid => AuthValidators.email(_emailController.text) == null;
+  /// What was typed, as the server takes it: an email, or a username without a leading @.
+  static String _identifierOf(String text) {
+    final value = text.trim();
+    return value.startsWith('@') && !value.substring(1).contains('@') ? value.substring(1) : value;
+  }
+
+  static final _usernameShape = RegExp(r'^[a-zA-Z0-9_.]{3,}$');
+
+  static bool _validIdentifier(String text) {
+    final identifier = _identifierOf(text);
+    return identifier.contains('@')
+        ? AuthValidators.email(identifier) == null
+        : _usernameShape.hasMatch(identifier);
+  }
+
+  bool get _valid => _validIdentifier(_identifierController.text);
 
   bool _checking = false;
 
   Future<void> _continue() async {
     if (!_valid || _checking) return;
     FocusManager.instance.primaryFocus?.unfocus();
-    final email = _emailController.text.trim();
+    final identifier = _identifierOf(_identifierController.text);
+    if (!identifier.contains('@')) {
+      await LoginPasswordPage.open(context, identifier);
+      return;
+    }
+    final email = identifier;
     setState(() => _checking = true);
     final exists = await AuthService.instance.emailExists(email);
     if (!mounted) return;
@@ -71,13 +94,13 @@ class _LoginPageState extends State<LoginPage> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           StudioUnderlineField(
-            label: 'Email',
-            controller: _emailController,
+            label: 'Email or username',
+            controller: _identifierController,
             hint: 'you@email.com',
             valueSize: 16,
             labelColor: c.textTertiary,
             keyboardType: TextInputType.emailAddress,
-            autofillHints: const [AutofillHints.email],
+            autofillHints: const [AutofillHints.email, AutofillHints.username],
             textInputAction: TextInputAction.done,
             onSubmitted: (_) => _continue(),
             onChanged: (_) => setState(() {}),

@@ -665,7 +665,6 @@ class _PostCreatePageState extends State<PostCreatePage> {
     final details = _detailsKey.currentState?.buildListingDetails(priceUsd: _mode == SaleMode.fixed ? _price : null);
     final price = _price;
     final quote = _reviewQuote;
-    final weight = details?.weight;
     final auction = _auction;
     return PostReviewStep(
       cover: _cover(),
@@ -690,15 +689,19 @@ class _PostCreatePageState extends State<PostCreatePage> {
             PostReviewRow('Reserve', '${formatUsd(auction.reserveCents!)} · private', small: true),
         ],
       ],
-      detailRows: [
-        if (details?.dimensionsLabel != null) PostReviewRow('Size', details!.dimensionsLabel!, mono: true),
-        if (_listForSale && weight != null)
-          PostReviewRow('Weight', '${PieceDetailsFormat.number(weight)} ${details!.weightUnit}', mono: true),
-        if (_listForSale && details?.framingMounting != null) PostReviewRow('Framing', details!.framingMounting!),
-        if (_location != null) PostReviewRow('Location', _location!.name),
-        if (_mediumLabel != null) PostReviewRow('Medium', _mediumLabel!),
-        if (_seriesLabel != null) PostReviewRow('Series', _seriesLabel!),
-      ],
+      detailRows: PostReviewRows.details(
+        details: details,
+        forSale: _listForSale,
+        description: _descriptionController.text,
+        location: _location?.name,
+        medium: _mediumLabel,
+        style: _styleLabel,
+        materials: _materials,
+        series: _seriesLabel,
+        relatedScenes: _relatedScenes.length,
+        madeWithAi: _detailsKey.currentState?.aiDisclosed ?? false,
+      ),
+      shippingRows: PostReviewRows.shipping(details, forSale: _listForSale),
       onBack: _goBack,
       onEditPhotos: () => widget.onEdit?.call(),
       onEditAvailability: () => setState(() => _step = _CreateStep.availability),
@@ -757,10 +760,4 @@ class _PostCreatePageState extends State<PostCreatePage> {
       onView: () => _closeThen((context) => openExploreDetail(context, FeedItem.post(scene))),
     );
   }
-}
-
-/// Number formatting for the review rows.
-abstract final class PieceDetailsFormat {
-  /// 8 → "8", 1.5 → "1.5".
-  static String number(double v) => v == v.roundToDouble() ? v.round().toString() : v.toString();
 }

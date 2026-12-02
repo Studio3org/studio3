@@ -350,5 +350,10 @@ Plan section 17.10; server needs in BACKEND_CHANGES B34 (payment and shipping pa
 - [x] Google Play "doesn't open or load" rejection (1 Dec 2026): build 1.0.0+8 opens to sign-in on a fresh install
       (release APK, Pixel 7 emulator, Android 14). Each launch step in `main()` is now guarded so none can hold the
       splash (`lib/utils/startup_step.dart`, `test/startup_step_test.dart`); a corrupt cache box is rebuilt
-- [ ] Play Console: demo sign-in under App content → App access, and the same login for the pre-launch report;
-      resubmit build 9 (or later) with a reply to the rejection
+- [x] Google Play "Login credentials are incorrect" rejection of build 9 (2 Dec 2026): the first screen took only an
+      email, so a username in the review login could not get past Continue. It takes "Email or username" again
+      (as before the new sign-in; the server's password log-in takes either): a username goes straight to Welcome
+      back for its password (`test/new_ui/flow_sign_in_b30_test.dart`, "a username on the first screen"). Build 1.0.0+10
+- [ ] Play Console: Sign in details (App content → App access) with a working username or email + password, plus
+      steps ("Type the username, Continue, type the password, Log in"), and the same login for the pre-launch report;
+      resubmit build 10 with a reply to the rejection
