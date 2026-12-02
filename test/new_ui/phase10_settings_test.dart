@@ -7,7 +7,6 @@ import 'package:studio3/screens/profile_settings_page.dart';
 import 'package:studio3/theme/app_theme.dart';
 import 'package:studio3/widgets/delete_confirmation_dialog.dart';
 import 'package:studio3/widgets/feed_skeleton.dart';
-import 'package:studio3/widgets/permission_denied_sheet.dart';
 import 'package:studio3/widgets/seller_mode_required_dialog.dart';
 import 'package:studio3/widgets/settings_tile.dart';
 import 'package:studio3/widgets/studio/studio.dart';
@@ -119,7 +118,9 @@ void main() {
       expect(find.text('run: false'), findsOneWidget);
     });
 
-    testWidgets('seller required and permission denied read as sheets', (tester) async {
+    // The "permission denied" sheet was removed with testing fix #2 (2 Dec 2026): photo access
+    // uses only the phone's own prompt, and the picker's Settings link when refused.
+    testWidgets('seller required reads as a sheet', (tester) async {
       await tester.pumpWidget(_app(_Runner(showSellerModeRequiredDialog)));
       await tester.tap(find.text('run: none'));
       await tester.pumpAndSettle();
@@ -128,22 +129,6 @@ void main() {
       expect(find.byType(AlertDialog), findsNothing);
       await tester.tap(_button('Cancel'));
       await tester.pumpAndSettle();
-
-      await tester.pumpWidget(
-        _app(
-          _Runner((context) async {
-            await showPermissionDeniedSheet(context, title: 'Camera is off', message: 'Turn it on in Settings.');
-            return 'done';
-          }),
-        ),
-      );
-      await tester.tap(find.text('run: none'));
-      await tester.pumpAndSettle();
-      expect(find.text('Camera is off'), findsOneWidget);
-      expect(_button('Open Settings'), findsOneWidget);
-      await tester.tap(_button('Not now'));
-      await tester.pumpAndSettle();
-      expect(find.text('run: done'), findsOneWidget);
     });
   });
 }

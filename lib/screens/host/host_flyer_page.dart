@@ -7,7 +7,6 @@ import 'package:photo_manager/photo_manager.dart';
 
 import '../../models/post_image_transform.dart';
 import '../../utils/crop_cover_math.dart';
-import '../../widgets/permission_denied_sheet.dart';
 import '../../widgets/post_crop_preview.dart';
 import '../../widgets/post_gallery/post_gallery_picker.dart';
 import '../../widgets/post_gallery/posting_banner.dart';
@@ -136,11 +135,6 @@ class _HostFlyerPageState extends State<HostFlyerPage> {
               initialSelection: _picked,
               onAlbumChanged: (name) => setState(() => _album = name),
               onSelectionChanged: (assets) => setState(() => _picked = assets),
-              onPermissionPermanentlyDenied: () => showPermissionDeniedSheet(
-                context,
-                title: 'Photo access needed',
-                message: 'Turn on photo library access in Settings to add a cover.',
-              ),
             ),
           ),
           Positioned(

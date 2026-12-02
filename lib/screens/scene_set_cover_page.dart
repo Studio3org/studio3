@@ -5,12 +5,10 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:video_player/video_player.dart';
 
-import '../services/permission_service.dart';
 import '../utils/video_frame.dart';
 import '../theme/home_feed_tokens.dart';
 import '../widgets/create_flow/create_flow_widgets.dart';
 import '../widgets/create_flow/scene_video_tracks.dart';
-import '../widgets/permission_denied_sheet.dart';
 import '../theme/app_fonts.dart';
 
 /// Scene video Set a cover (Figma 2761:12262).
@@ -88,19 +86,7 @@ class _SceneSetCoverPageState extends State<SceneSetCoverPage> {
   }
 
   Future<void> _uploadImage() async {
-    final outcome = await PermissionService.instance.requestGalleryAccess(
-      forVideo: false,
-    );
-    if (outcome == GalleryPermissionOutcome.deniedForever) {
-      if (!mounted) return;
-      await showPermissionDeniedSheet(
-        context,
-        title: 'Photo access needed',
-        message: 'Enable photo library access in Settings to upload a cover.',
-      );
-      return;
-    }
-    if (outcome == GalleryPermissionOutcome.denied) return;
+    // The system picker needs no photo access: nothing is asked first (testing fix #2).
     final picked = await ImagePicker().pickImage(source: ImageSource.gallery);
     if (picked == null) return;
     final bytes = await picked.readAsBytes();

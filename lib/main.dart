@@ -447,6 +447,20 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       goProfile: _goProfile,
     );
     _loadProfilePhoto();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _resumePosting());
+  }
+
+  /// Testing fix #2 (2 Dec 2026): iPhone ends the app when photo access is changed in
+  /// Settings, and it used to come back on Home. The picker's Settings link left a note;
+  /// reopen posting on the tab the person was on.
+  void _resumePosting() {
+    final back = AppStateStore.instance.takeReturnToPost();
+    if (back == null || !mounted || !AuthSession.instance.isLoggedIn) return;
+    const tabs = {BottomNavIndex.home, BottomNavIndex.explore, BottomNavIndex.events, BottomNavIndex.profile};
+    if (tabs.contains(back.navIndex) && back.navIndex != _selectedNavIndex.value) {
+      _onNavTap(back.navIndex);
+    }
+    Navigator.of(context).pushNamed('/post', arguments: back.postType);
   }
 
   @override

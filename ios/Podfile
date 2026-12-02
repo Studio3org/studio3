@@ -44,6 +44,13 @@ post_install do |installer|
     # than the 15.0 the project and stripe_ios require. Force every pod target to match.
     target.build_configurations.each do |config|
       config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '15.0'
+      # permission_handler compiles each iOS permission only when its switch is on; without
+      # one it reports that permission as never granted. The app asks only for notifications
+      # through it (photos go through photo_manager, the camera through mobile_scanner,
+      # location through geolocator). Testing fix #2, 2 Dec 2026.
+      defines = config.build_settings['GCC_PREPROCESSOR_DEFINITIONS'] || ['$(inherited)']
+      defines = defines.split(' ') if defines.is_a?(String)
+      config.build_settings['GCC_PREPROCESSOR_DEFINITIONS'] = defines | ['PERMISSION_NOTIFICATIONS=1']
     end
   end
 end

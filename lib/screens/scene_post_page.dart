@@ -6,7 +6,6 @@ import 'package:photo_manager/photo_manager.dart';
 import '../models/post_image_transform.dart';
 import '../theme/home_feed_tokens.dart';
 import '../utils/crop_cover_math.dart';
-import '../widgets/permission_denied_sheet.dart';
 import '../widgets/post_gallery/post_gallery_picker.dart';
 import '../widgets/post_gallery/posting_banner.dart';
 import 'scene_create_page.dart';
@@ -167,14 +166,6 @@ class _ScenePostPageState extends State<ScenePostPage> {
                   setState(() => _selectedAlbumName = name),
               onSelectionChanged: (assets) =>
                   setState(() => _pickedAssets = assets),
-              onPermissionPermanentlyDenied: () {
-                showPermissionDeniedSheet(
-                  context,
-                  title: 'Photo access needed',
-                  message:
-                      'Enable photo library access in Settings to continue.',
-                );
-              },
             ),
           ),
           Positioned(
