@@ -1,6 +1,5 @@
 import 'dart:ui' show ImageFilter;
 
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
 import '../models/auction.dart' show auctionTimeLeft;
@@ -24,6 +23,7 @@ import '../widgets/share/share_sheet.dart';
 import '../widgets/studio/studio.dart';
 import 'profile/widgets/profile_masonry_grid.dart';
 import 'series_editor_page.dart';
+import '../widgets/sized_network_image.dart';
 
 /// The series page (`SeriesPage`), from a series row on Home, a series on a profile, or the
 /// Part of a series card on a piece page.
@@ -426,11 +426,7 @@ class SeriesPieceCard extends StatelessWidget {
                 borderRadius: BorderRadius.circular(10),
                 child: url == null || url.isEmpty
                     ? ColoredBox(color: c.surface)
-                    : CachedNetworkImage(
-                        imageUrl: url,
-                        fit: BoxFit.cover,
-                        errorWidget: (_, _, _) => ColoredBox(color: c.surface),
-                      ),
+                    : SizedNetworkImage(url: url, error: ColoredBox(color: c.surface)),
               ),
             ),
             const SizedBox(height: 6),
@@ -533,11 +529,7 @@ class _SceneCard extends StatelessWidget {
                 if (url == null || url.isEmpty)
                   ColoredBox(color: c.surface)
                 else
-                  CachedNetworkImage(
-                    imageUrl: url,
-                    fit: BoxFit.cover,
-                    errorWidget: (_, _, _) => ColoredBox(color: c.surface),
-                  ),
+                  SizedNetworkImage(url: url, error: ColoredBox(color: c.surface)),
                 if (post.isVideo)
                   const Positioned(top: 8, left: 8, child: ScenePlayMark()),
               ],

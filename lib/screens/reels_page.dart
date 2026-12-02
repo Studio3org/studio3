@@ -7,6 +7,7 @@ import '../services/blocked_authors_store.dart';
 import '../services/connectivity_service.dart';
 import '../services/feed_service.dart';
 import '../services/reels_tab_service.dart';
+import '../utils/feed_paging.dart';
 import '../utils/scrolls_to_top_on_double_tap.dart';
 import '../utils/snappy_page_physics.dart';
 import '../theme/studio_colors.dart';
@@ -63,6 +64,9 @@ class _ReelsPageState extends State<ReelsPage>
   bool _loading = true;
   bool _loadingMore = false;
   String? _nextCursor;
+
+  /// Pages loaded since the last full refresh ([_onBackgroundUpdate]).
+  int _pages = 0;
   int _currentIndex = 0;
   bool _routePaused = false;
   bool _isActive = true;
@@ -176,9 +180,11 @@ class _ReelsPageState extends State<ReelsPage>
       setState(() {
         if (append) {
           _items.addAll(page.items);
+          _pages++;
         } else {
           // A copy: the service's list is fixed-length, and later pages are added to this one.
           _items = List<FeedItem>.of(page.items);
+          _pages = 1;
         }
         _nextCursor = page.nextCursor;
         _loading = false;
@@ -187,7 +193,7 @@ class _ReelsPageState extends State<ReelsPage>
     } catch (_) {
       if (!mounted) return;
       setState(() {
-        if (!append) _items = [];
+        // A failed refresh keeps the videos already loaded (testing fix #5).
         _loading = false;
         _loadingMore = false;
       });
@@ -195,15 +201,20 @@ class _ReelsPageState extends State<ReelsPage>
   }
 
   /// Applies a page fetched silently in the background (see
-  /// [CacheService.fetchWithCache]'s `onBackgroundUpdate`) — mirrors
-  /// `HomeFeedStore._mergeBackgroundPage`'s replace-from-page-1 convention,
-  /// so a stale cached page (e.g. opened before new videos were published)
-  /// self-heals without requiring a manual pull-to-refresh.
+  /// [CacheService.fetchWithCache]'s `onBackgroundUpdate`), so a stale cached page (e.g.
+  /// opened before new videos were published) self-heals without a pull-to-refresh. Once more
+  /// pages are loaded, the loaded videos are only refreshed in place, never reordered: the
+  /// one playing must not change under the person (testing fix #5).
   void _onBackgroundUpdate(FeedPage page) {
     if (!mounted) return;
     setState(() {
-      _items = List<FeedItem>.of(page.items);
-      _nextCursor = page.nextCursor;
+      if (_pages > 1) {
+        _items = mergeFreshFirstPage(_items, page.items, newOnTop: false);
+      } else {
+        _items = List<FeedItem>.of(page.items);
+        _nextCursor = page.nextCursor;
+        _pages = 1;
+      }
     });
   }
 

@@ -15,8 +15,10 @@ import 'package:studio3/screens/reels_page.dart' show routeObserver;
 import 'package:studio3/screens/series_view_page.dart';
 import 'package:studio3/services/api_client.dart';
 import 'package:studio3/theme/app_theme.dart';
+import 'package:studio3/utils/feed_paging.dart';
 import 'package:studio3/utils/scrolls_to_top_on_double_tap.dart';
 import 'package:studio3/widgets/home_feed/feed_event_card.dart';
+import 'package:studio3/widgets/feed_load_more_failed.dart';
 import 'package:studio3/widgets/home_feed/home_feed_widgets.dart';
 import 'package:studio3/widgets/studio/studio.dart';
 
@@ -42,6 +44,9 @@ class _Fake implements HttpClientAdapter {
   final pages = <String, Map<String, dynamic>>{};
   final feedRequests = <String>[];
   var failFirst = 0;
+
+  /// Next pages that answer 500, by cursor, so many times each.
+  final failCursor = <String, int>{};
 
   /// Every request's path, and the feed's `include` asks.
   final paths = <String>[];
@@ -78,6 +83,10 @@ class _Fake implements HttpClientAdapter {
       includes.add(options.uri.queryParameters['include']);
       if (cursor.isEmpty && failFirst > 0) {
         failFirst--;
+        return _json({'success': false, 'message': 'down'}, 500);
+      }
+      if ((failCursor[cursor] ?? 0) > 0) {
+        failCursor[cursor] = failCursor[cursor]! - 1;
         return _json({'success': false, 'message': 'down'}, 500);
       }
       return _json({'success': true, 'data': pages[cursor] ?? {'items': [], 'nextCursor': null}}, 200);
@@ -170,6 +179,157 @@ void main() {
     await _settle(tester);
     expect(_server.feedRequests, ['', 'c2']);
     store.dispose();
+  });
+
+  // Testing fix #5 (2 Dec 2026): scrolling never just stops.
+  testWidgets('a failed next page shows Try again, never loops, and the next scroll asks again', (tester) async {
+    setBoardViewport(tester);
+    _server.pages[''] = {
+      'items': [for (var i = 1; i <= 6; i++) _piece('a$i')],
+      'nextCursor': 'c2',
+    };
+    _server.pages['c2'] = {
+      'items': [for (var i = 1; i <= 6; i++) _piece('b$i')],
+      'nextCursor': 'c3',
+    };
+    _server.pages['c3'] = {
+      'items': [for (var i = 1; i <= 3; i++) _piece('c$i')],
+      'nextCursor': null,
+    };
+    _server.failCursor['c2'] = 1;
+    final store = HomeFeedStore();
+    await tester.pumpWidget(_home(store));
+    await _settle(tester);
+    await tester.fling(find.byType(ListView), const Offset(0, -6000), 3000);
+    await _settle(tester);
+    expect(_server.feedRequests, ['', 'c2']);
+    expect(store.appendFailed, isTrue);
+    await tester.dragUntilVisible(find.byType(FeedLoadMoreFailed), find.byType(ListView), const Offset(0, -300));
+    expect(find.text("Couldn't load more"), findsOneWidget);
+    expect(find.widgetWithText(StudioButton, 'Try again'), findsOneWidget);
+
+    // Left alone, it doesn't ask again on its own.
+    await _settle(tester, rounds: 10);
+    expect(_server.feedRequests, ['', 'c2']);
+
+    // The next scroll asks again, and paging goes on from there.
+    await tester.fling(find.byType(ListView), const Offset(0, -6000), 3000);
+    await _settle(tester);
+    expect(_server.feedRequests.take(3), ['', 'c2', 'c2']);
+    expect(store.appendFailed, isFalse);
+    expect(find.byType(FeedLoadMoreFailed), findsNothing);
+    await tester.fling(find.byType(ListView), const Offset(0, -6000), 3000);
+    await _settle(tester);
+    expect(_server.feedRequests, ['', 'c2', 'c2', 'c3']);
+    expect(store.apiItems, hasLength(15));
+    store.dispose();
+  });
+
+  testWidgets('Try again under a failed page asks for it at once', (tester) async {
+    setBoardViewport(tester);
+    _server.pages[''] = {
+      'items': [for (var i = 1; i <= 6; i++) _piece('a$i')],
+      'nextCursor': 'c2',
+    };
+    _server.pages['c2'] = {
+      'items': [_piece('b1')],
+      'nextCursor': null,
+    };
+    _server.failCursor['c2'] = 1;
+    final store = HomeFeedStore();
+    await tester.pumpWidget(_home(store));
+    await _settle(tester);
+    await tester.fling(find.byType(ListView), const Offset(0, -6000), 3000);
+    await _settle(tester);
+    await tester.dragUntilVisible(find.byType(FeedLoadMoreFailed), find.byType(ListView), const Offset(0, -300));
+    await tester.tap(find.widgetWithText(StudioButton, 'Try again'));
+    await _settle(tester);
+    expect(_server.feedRequests, ['', 'c2', 'c2']);
+    expect(store.apiItems.last.id, 'b1');
+    expect(find.byType(FeedLoadMoreFailed), findsNothing);
+    store.dispose();
+  });
+
+  testWidgets('a fresh first page after scrolling (back online) keeps every loaded page', (tester) async {
+    setBoardViewport(tester);
+    _server.pages[''] = {
+      'items': [for (var i = 1; i <= 6; i++) _piece('a$i')],
+      'nextCursor': 'c2',
+    };
+    _server.pages['c2'] = {
+      'items': [for (var i = 1; i <= 6; i++) _piece('b$i')],
+      'nextCursor': null,
+    };
+    final store = HomeFeedStore();
+    await tester.pumpWidget(_home(store));
+    await _settle(tester);
+    await tester.fling(find.byType(ListView), const Offset(0, -6000), 3000);
+    await _settle(tester);
+    expect(store.apiItems, hasLength(12));
+    final offset = tester.state<ScrollableState>(find.byType(Scrollable).first).position.pixels;
+
+    // Page 1 now has a new post on top, and a1 has changed.
+    _server.pages[''] = {
+      'items': [_piece('new'), {..._piece('a1'), 'title': 'Piece a1, retitled'}, for (var i = 2; i <= 6; i++) _piece('a$i')],
+      'nextCursor': 'c2',
+    };
+    await tester.runAsync(() => store.loadFeed(refresh: true, keepPlace: true));
+    await _settle(tester);
+    expect(store.apiItems.map((i) => i.id), [
+      'new',
+      for (var i = 1; i <= 6; i++) 'a$i',
+      for (var i = 1; i <= 6; i++) 'b$i',
+    ]);
+    expect(store.apiItems[1].title, 'Piece a1, retitled');
+    expect(store.nextCursor, isNull, reason: 'not back to page 2, which is loaded already');
+    expect(
+      tester.state<ScrollableState>(find.byType(Scrollable).first).position.pixels,
+      greaterThanOrEqualTo(offset),
+      reason: 'the list did not jump back',
+    );
+
+    // Pull-to-refresh at the top still starts over.
+    await tester.runAsync(() => store.refresh());
+    await _settle(tester);
+    expect(store.apiItems, hasLength(7));
+    expect(store.nextCursor, 'c2');
+    store.dispose();
+  });
+
+  testWidgets("the next 6 posts' photos are fetched ahead, at the card's width, once each", (tester) async {
+    setBoardViewport(tester);
+    final asked = <ImageProvider>[];
+    FeedImagePrefetch.precache = (provider, _) => asked.add(provider);
+    addTearDown(() => FeedImagePrefetch.precache = (provider, context) => precacheImage(provider, context));
+    _server.pages[''] = {
+      'items': [
+        for (var i = 1; i <= 12; i++) {..._piece('p$i'), 'mediaUrl': 'https://cdn.test/p$i.jpg'},
+      ],
+      'nextCursor': null,
+    };
+    final store = HomeFeedStore();
+    await tester.pumpWidget(_home(store));
+    await _settle(tester);
+    final urls = [for (final p in asked) ((p as ResizeImage).imageProvider as dynamic).url as String];
+    expect(urls.toSet().length, urls.length, reason: 'each photo once');
+    expect(urls, contains('https://cdn.test/p7.jpg'), reason: 'six past the first card');
+    expect(urls, isNot(contains('https://cdn.test/p1.jpg')), reason: 'the first is on screen already');
+    final width = (asked.first as ResizeImage).width;
+    final dpr = tester.view.devicePixelRatio;
+    expect(width, ((tester.view.physicalSize.width / dpr - 32) * dpr).round());
+    store.dispose();
+  });
+
+  test('a fresh first page: new on top, loaded ones refreshed in place; Reels keeps its order', () {
+    FeedItem item(String id, {String? title}) => FeedItem.fromJson({..._piece(id), 'title': ?title});
+    final loaded = [item('a'), item('b'), item('c')];
+    final fresh = [item('n'), item('a', title: 'A again'), item('b')];
+    final merged = mergeFreshFirstPage(loaded, fresh);
+    expect(merged.map((i) => i.id), ['n', 'a', 'b', 'c']);
+    expect(merged[1].title, 'A again');
+    final reels = mergeFreshFirstPage(loaded, fresh, newOnTop: false);
+    expect(reels.map((i) => i.id), ['a', 'b', 'c']);
+    expect(reels.first.title, 'A again');
   });
 
   testWidgets("the top bar slides away scrolling down and back scrolling up (the user's call)", (tester) async {

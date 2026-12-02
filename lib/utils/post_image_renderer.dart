@@ -2,7 +2,9 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show compute;
 import 'package:flutter/services.dart';
+import 'package:image/image.dart' as img;
 
 import '../models/post_image_transform.dart';
 import 'crop_cover_math.dart' show CropFitMode;
@@ -12,8 +14,15 @@ import 'image_adjust_math.dart';
 /// brightness/contrast/exposure) into real image bytes, matching exactly
 /// what the edit screen's live preview shows — so the uploaded image is
 /// what the user actually chose, not the original untouched file.
+///
+/// The output is a JPEG at [jpegQuality] (testing fix #5, 2 Dec 2026): a lossless PNG of a
+/// 1920 photo ran to several MB, and every feed downloaded it whole.
 abstract final class PostImageRenderer {
   static const double maxOutputLongSide = 1920;
+  static const int jpegQuality = 85;
+
+  /// What [render] returns, for the upload.
+  static const contentType = 'image/jpeg';
 
   static Future<Uint8List> render({
     required String imagePath,
@@ -71,6 +80,9 @@ abstract final class PostImageRenderer {
       recorder,
       ui.Rect.fromLTWH(0, 0, outW, outH),
     );
+
+    // A JPEG has no transparency: a see-through source shows white, not black.
+    canvas.drawRect(ui.Rect.fromLTWH(0, 0, outW, outH), ui.Paint()..color = const ui.Color(0xFFFFFFFF));
 
     final paint = ui.Paint();
     if (!ImageAdjustMath.isNeutral(
@@ -135,9 +147,10 @@ abstract final class PostImageRenderer {
     try {
       final rendered = await picture.toImage(outW.round(), outH.round());
       try {
-        final byteData =
-            await rendered.toByteData(format: ui.ImageByteFormat.png);
-        return byteData!.buffer.asUint8List();
+        final byteData = await rendered.toByteData(format: ui.ImageByteFormat.rawRgba);
+        final pixels = _Pixels(rendered.width, rendered.height, byteData!.buffer.asUint8List());
+        // Encoding a 1920 photo takes a moment: off the UI thread so the screen keeps moving.
+        return await compute(_encodeJpeg, pixels);
       } finally {
         rendered.dispose();
       }
@@ -145,4 +158,23 @@ abstract final class PostImageRenderer {
       picture.dispose();
     }
   }
+}
+
+class _Pixels {
+  const _Pixels(this.width, this.height, this.rgba);
+
+  final int width;
+  final int height;
+  final Uint8List rgba;
+}
+
+Uint8List _encodeJpeg(_Pixels pixels) {
+  final image = img.Image.fromBytes(
+    width: pixels.width,
+    height: pixels.height,
+    bytes: pixels.rgba.buffer,
+    numChannels: 4,
+    order: img.ChannelOrder.rgba,
+  );
+  return img.encodeJpg(image, quality: PostImageRenderer.jpegQuality);
 }

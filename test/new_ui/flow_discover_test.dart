@@ -19,6 +19,7 @@ import 'package:studio3/theme/app_theme.dart';
 import 'package:studio3/utils/profile_navigation.dart';
 import 'package:studio3/utils/slide_up_page_route.dart';
 import 'package:studio3/widgets/explore/explore_browse.dart';
+import 'package:studio3/widgets/feed_load_more_failed.dart';
 import 'package:studio3/widgets/studio/studio.dart';
 
 import 'golden_harness.dart';
@@ -63,6 +64,12 @@ class _Fake implements HttpClientAdapter {
   /// When set, the first page says there is more (cursor c2) and c2 brings three more pieces.
   var paged = false;
 
+  /// Page c2 answers 500 this many times (testing fix #5).
+  var failNextPage = 0;
+
+  /// Every Explore first page answers 500 (a refresh that fails).
+  var failFirstPage = false;
+
   /// Explore's Upcoming shows on the first page (BACKEND_CHANGES B27).
   List<Map<String, dynamic>>? shows;
 
@@ -77,6 +84,13 @@ class _Fake implements HttpClientAdapter {
     Object json = {'success': true, 'data': {}};
     var status = 200;
     switch ('${options.method} $path') {
+      case 'GET /api/feed/explore' when query['cursor'] == 'c2' && failNextPage > 0:
+        failNextPage--;
+        status = 500;
+        json = {'success': false, 'message': 'down'};
+      case 'GET /api/feed/explore' when query['cursor'] == null && failFirstPage:
+        status = 500;
+        json = {'success': false, 'message': 'down'};
       case 'GET /api/feed/explore' when query['cursor'] == 'c2':
         json = {
           'success': true,
@@ -540,6 +554,49 @@ void main() {
     expect(_browse(tester)!.map((i) => i.id).skip(13), ['p8', 'p9', 'p10']);
     // The new pieces' medium joins the chips.
     expect(tester.widgetList<StudioChip>(find.byType(StudioChip, skipOffstage: false)).map((c) => c.label), contains('Ink'));
+    await tester.pump(const Duration(seconds: 11));
+  });
+
+  // Testing fix #5 (2 Dec 2026): scrolling never just stops, and a failed refresh keeps the grid.
+  testWidgets('a failed next page shows Try again; the next scroll asks again', (tester) async {
+    setBoardViewport(tester);
+    _mockGps(grant: () => true);
+    _server.paged = true;
+    _server.failNextPage = 1;
+    await tester.pumpWidget(_app(dark: false));
+    await _settle(tester);
+    List<String?> cursors() => _server.to('GET', '/api/feed/explore').map((r) => r.query['cursor']).toList();
+    for (var i = 0; i < 3 && !cursors().contains('c2'); i++) {
+      await tester.fling(_page, const Offset(0, -4000), 3000);
+      await _settle(tester);
+    }
+    await _settle(tester);
+    await _settle(tester);
+    expect(cursors(), [null, 'c2'], reason: 'one try, no loop');
+    expect(find.byType(FeedLoadMoreFailed), findsOneWidget);
+    expect(find.text("Couldn't load more"), findsOneWidget);
+
+    await tester.fling(_page, const Offset(0, -4000), 3000);
+    await _settle(tester);
+    expect(cursors(), [null, 'c2', 'c2']);
+    expect(_browse(tester)!.map((i) => i.id).skip(13), ['p8', 'p9', 'p10']);
+    expect(find.byType(FeedLoadMoreFailed), findsNothing);
+    await tester.pump(const Duration(seconds: 11));
+  });
+
+  testWidgets('a failed refresh keeps what is showing', (tester) async {
+    setBoardViewport(tester);
+    _mockGps(grant: () => true);
+    await tester.pumpWidget(_app(dark: false));
+    await _settle(tester);
+    expect(_browse(tester), hasLength(13));
+    _server.failFirstPage = true;
+    await CacheService.instance.clearAll();
+    tester.state<RefreshIndicatorState>(find.byType(RefreshIndicator).first).show();
+    await _settle(tester);
+    await _settle(tester);
+    expect(_server.to('GET', '/api/feed/explore'), hasLength(2));
+    expect(_browse(tester), hasLength(13), reason: 'not emptied');
     await tester.pump(const Duration(seconds: 11));
   });
 
