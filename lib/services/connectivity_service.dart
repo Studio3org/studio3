@@ -17,9 +17,9 @@ class ConnectivityService extends ChangeNotifier {
   final List<Future<void> Function()> _reconnectHooks = [];
 
   Future<void> init() async {
-    final initial = await Connectivity().checkConnectivity();
-    _isOnline = _computeOnline(initial);
-    _sub = Connectivity().onConnectivityChanged.listen((results) {
+    // Listen first: launch gives the first check a time limit (main.dart), and changes must
+    // still arrive if that check is slow.
+    _sub ??= Connectivity().onConnectivityChanged.listen((results) {
       final wasOnline = _isOnline;
       _isOnline = _computeOnline(results);
       if (_isOnline != wasOnline) {
@@ -27,6 +27,8 @@ class ConnectivityService extends ChangeNotifier {
         if (_isOnline) _onReconnected();
       }
     });
+    final initial = await Connectivity().checkConnectivity();
+    _isOnline = _computeOnline(initial);
   }
 
   bool _computeOnline(List<ConnectivityResult> results) =>
