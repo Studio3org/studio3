@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:studio3/models/auth_user.dart';
@@ -485,6 +486,76 @@ void main() {
     await tester.pump();
     expect(find.textContaining('Welcome, Amara'), findsOneWidget);
     expect(find.text('Get Started'), findsOneWidget);
+  });
+
+  // Testing fix #1 (1 Dec 2026): the code can be pasted. The field used to be a hidden 0×0
+  // TextField, so long-press found nothing and Paste never showed.
+  group('pasting the sign-in code', () {
+    Future<TextEditingController> pumpSlots(WidgetTester tester, String clipboard) async {
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        switch (call.method) {
+          case 'Clipboard.getData':
+            return <String, dynamic>{'text': clipboard};
+          case 'Clipboard.hasStrings':
+            return <String, dynamic>{'value': true};
+        }
+        return null;
+      });
+      addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
+      final controller = TextEditingController();
+      addTearDown(controller.dispose);
+      await _surface(tester, const Size(390, 844));
+      await tester.pumpWidget(MaterialApp(
+        theme: AppTheme.light,
+        home: Scaffold(body: Padding(padding: const EdgeInsets.all(24), child: StudioOtpSlots(controller: controller))),
+      ));
+      await tester.pump();
+      return controller;
+    }
+
+    List<String> shownDigits(WidgetTester tester) => tester
+        .widgetList<Text>(find.descendant(of: find.byType(StudioOtpSlots), matching: find.byType(Text)))
+        .where((text) => text.style?.fontSize == 32)
+        .map((text) => text.data!)
+        .toList();
+
+    Future<void> longPressAndPaste(WidgetTester tester) async {
+      final field = find.byKey(const ValueKey('studio-otp-field'));
+      // The field covers the six boxes, so a long-press anywhere on them reaches it.
+      expect(tester.getSize(field).height, 56);
+      expect(tester.getSize(field).width, tester.getSize(find.byType(StudioOtpSlots)).width);
+      await tester.longPress(field);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Paste'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('long-press shows Paste, and "123456" fills all six boxes', (tester) async {
+      final controller = await pumpSlots(tester, '123456');
+      await longPressAndPaste(tester);
+      expect(controller.text, '123456');
+      expect(shownDigits(tester), ['1', '2', '3', '4', '5', '6']);
+    }, variant: const TargetPlatformVariant({TargetPlatform.android, TargetPlatform.iOS}));
+
+    testWidgets('a pasted "123 456" or "123-456" keeps the digits only', (tester) async {
+      for (final pasted in ['123 456', '123-456', 'Your code is 123456.']) {
+        final controller = await pumpSlots(tester, pasted);
+        await longPressAndPaste(tester);
+        expect(controller.text, '123456', reason: pasted);
+        expect(shownDigits(tester), ['1', '2', '3', '4', '5', '6'], reason: pasted);
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
+    testWidgets('the typed code stays invisible in the field; only the boxes draw it', (tester) async {
+      await pumpSlots(tester, '');
+      await tester.enterText(find.byKey(const ValueKey('studio-otp-field')), '42');
+      await tester.pump();
+      final field = tester.widget<TextField>(find.byKey(const ValueKey('studio-otp-field')));
+      expect(field.style!.color, Colors.transparent);
+      expect(field.showCursor, isFalse);
+      expect(shownDigits(tester), ['4', '2']);
+    });
   });
 }
 
