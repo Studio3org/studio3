@@ -377,4 +377,73 @@ void main() {
       await tester.pump(const Duration(seconds: 5));
     });
   }
+
+  // Play review (2 Dec 2026): the first screen takes a username too, as before the new sign-in;
+  // the server's password log-in takes either.
+  group('a username on the first screen', () {
+    setUp(() => _dark = false);
+
+    testWidgets('Continue waits for a username shape; a space or two letters stays grey', (tester) async {
+      setBoardViewport(tester, height: 900);
+      await tester.pumpWidget(_app(dark: false));
+      await _settle(tester);
+      expect(find.text('Email or username'), findsOneWidget);
+      bool enabled() => tester.widget<AuthPrimaryButton>(_primary('Continue')).enabled;
+      for (final (typed, ok) in [
+        ('jo', false),
+        ('jordan lee', false),
+        ('jordan@', false),
+        ('jordanlee', true),
+        ('@jordan.lee_1', true),
+        ('jordan@email.com', true),
+      ]) {
+        await tester.enterText(find.byType(TextField), typed);
+        await tester.pump();
+        expect(enabled(), ok, reason: typed);
+      }
+    });
+
+    testWidgets('a username: no email check, Welcome back for @name, its password signs in', (tester) async {
+      setBoardViewport(tester, height: 900);
+      await _continueWith(tester, ' @jordanlee ');
+
+      expect(_server.bodies('POST', '/api/auth/email/check'), isEmpty);
+      expect(find.byType(LoginPasswordPage), findsOneWidget);
+      expect(find.text('@jordanlee'), findsOneWidget);
+      expect(find.text('Email me a login code instead'), findsNothing, reason: 'the code needs an email');
+
+      await tester.enterText(find.byType(TextField), 'right-password');
+      await tester.pump();
+      await _tap(tester, _primary('Log in'));
+      expect(_server.bodies('POST', '/api/auth/login').single, {'username': 'jordanlee', 'password': 'right-password'});
+      expect(AuthSession.instance.isLoggedIn, isTrue);
+      expect(find.text('The feed'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pump(const Duration(seconds: 5));
+    });
+
+    testWidgets('a username, wrong password: the message shows; Forgot password? asks for the email',
+        (tester) async {
+      setBoardViewport(tester, height: 900);
+      await _continueWith(tester, 'jordanlee');
+
+      await tester.enterText(find.byType(TextField), 'wrong');
+      await tester.pump();
+      await _tap(tester, _primary('Log in'));
+      expect(find.text('Invalid username, email, or password.'), findsOneWidget);
+      expect(AuthSession.instance.isLoggedIn, isFalse);
+      await tester.pump(const Duration(seconds: 5));
+
+      await _tap(tester, find.text('Forgot password?'));
+      expect(find.byType(ForgotPasswordPage), findsOneWidget);
+      expect(_server.bodies('POST', '/api/auth/forget-password'), isEmpty, reason: 'no email to send to yet');
+      expect(
+        tester.widgetList<TextField>(find.byType(TextField)).any((f) => f.controller?.text == 'jordanlee'),
+        isFalse,
+        reason: 'a username is not an email',
+      );
+      expect(tester.takeException(), isNull);
+      await tester.pump(const Duration(seconds: 5));
+    });
+  });
 }

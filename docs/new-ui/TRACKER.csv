@@ -1,5 +1,5 @@
 Board,Canvas title,Phase,Note file,Owner,Status,Note applied (Y/N),Pixel diff %,PR,Light screenshot,Dark screenshot
-SignInFirst,First launch: sign in,Phase 4,reference/NoteSignInFirst.dc.html,,Built (Phase 13 17.2: email first),Y,layout 7.1% (frame 7.1%),,test/new_ui/phase13_account_test.dart,test/new_ui/phase13_account_test.dart
+SignInFirst,First launch: sign in,Phase 4,reference/NoteSignInFirst.dc.html,,"Built (Phase 13 17.2: email first); 2026-12-02 ""Email or username"": a username goes to Welcome back (Play review fix, test/new_ui/flow_sign_in_b30_test.dart)",Y,layout 7.1% (frame 7.1%),,test/new_ui/phase13_account_test.dart,test/new_ui/phase13_account_test.dart
 SignInFirstDark,"First launch: sign in, dark option",Phase 4,reference/NoteSignInFirstDark.dc.html,,Not started,,,,,
 ProfileSignedOut,"Profile, signed out",Phase 4,reference/NoteProfileSignedOut.dc.html,,Built (Phase 4); archived on canvas,,,,,
 SignIn1Sheet,Sign in 1: sheet,Phase 4,reference/NoteSignIn1Sheet.dc.html,,Built (Phase 4); archived on canvas,,,,,
@@ -27,12 +27,12 @@ PostMaterialsSearch,3b. Materials search,Phase 8,reference/NotePostMaterialsSear
 PostLocation,Details: location,Phase 8,reference/NotePostLocation.dc.html,,Built,Y,n/a (results from search),,test/new_ui/post_pickers_test.dart,test/new_ui/post_pickers_test.dart
 PostMedium,Details: medium,Phase 8,reference/NotePostMedium.dc.html,,Built (multi-select),Y,layout 1.76% (frame 1.76%),,test/new_ui/post_pickers_test.dart,test/new_ui/post_pickers_test.dart
 PostRelatedScenes,Details: related Scenes,Phase 8 only if the step exists today; else out of scope,reference/NotePostRelatedScenes.dc.html,,Built (no + Post a new Scene),Y,layout 13.19% (frame 36.67%),,test/new_ui/list_later_test.dart,test/new_ui/list_later_test.dart
-PostReview,4. Review,Phase 8 only if the step exists today; else out of scope,reference/NotePostReview.dc.html,,Built (D11 step 3),Y,layout 2.15% (frame 2.5%),,test/new_ui/post_details_test.dart,test/new_ui/post_details_test.dart
+PostReview,4. Review,Phase 8 only if the step exists today; else out of scope,reference/NotePostReview.dc.html,,"Built (D11 step 3); 2026-12-02 every filled field shows, plus a Shipping card (testing fix #4, PostReviewRows)",Y,layout 2.15% (frame 2.5%),,test/new_ui/post_details_test.dart,test/new_ui/post_details_test.dart
 PostSuccess,5. Published,Phase 8,reference/NotePostSuccess.dc.html,,Built,Y,layout 1.88% (frame 16.92%),,test/new_ui/post_details_test.dart,test/new_ui/post_details_test.dart
 PostError,Could not publish,Phase 8,reference/NotePostError.dc.html,,Built (draft saved first),Y,layout 0.74% (frame 0.74%),,test/new_ui/post_details_test.dart,test/new_ui/post_details_test.dart
 PostNFSAvail,Not for sale 1: availability,Phase 8,reference/NotePostNFSAvail.dc.html,,Built (D11 steps); no Auction row,Y,layout 0.82% (frame 1.19%),,test/new_ui/post_avail_test.dart,test/new_ui/post_avail_test.dart
 PostNFSDetails,Not for sale 2: details,Phase 8,reference/NotePostNFSDetails.dc.html,,Built,Y,aligned,,test/new_ui/post_details_test.dart,test/new_ui/post_details_test.dart
-PostNFSReview,Not for sale 3: review,Phase 8 only if the step exists today; else out of scope,reference/NotePostNFSReview.dc.html,,Built,Y,aligned,,test/new_ui/post_details_test.dart,test/new_ui/post_details_test.dart
+PostNFSReview,Not for sale 3: review,Phase 8 only if the step exists today; else out of scope,reference/NotePostNFSReview.dc.html,,"Built; 2026-12-02 every filled field shows (testing fix #4)",Y,aligned,,test/new_ui/post_details_test.dart,test/new_ui/post_details_test.dart
 PostNFSDone,Not for sale 4: published,Phase 8,reference/NotePostNFSDone.dc.html,,Built,Y,as PostSuccess with Not for sale,,test/new_ui/post_details_test.dart,test/new_ui/post_details_test.dart
 ListOwnerPiece,"List later 1: your piece, not for sale",Phase 7 (top part); owner bottom bar out of scope,reference/NoteListOwnerPiece.dc.html,,"Built (Saved by and the saved line: B17, 2026-11-05)",Y,n/a,,test/new_ui/list_later_test.dart,test/new_ui/list_later_test.dart
 ScenePhotoEditSize,"Photo 1: edit, Size",Phase 8,reference/NoteScenePhotoEditSize.dc.html,,Built,Y,layout 24.37% (frame 54.54%),,n/a (dark-only),test/new_ui/scene_edit_test.dart

@@ -18,9 +18,14 @@ import 'signup_page.dart';
 /// and after five wrong passwords the server stops password tries for 15 minutes: the field and
 /// Log in turn off and only the code is offered. When the server couldn't say (one without the
 /// check), the line is "New to Studio 3? Create an account" and the reset is by emailed link.
+///
+/// [email] may be a username typed on the first screen (shown as @name). Then there is no
+/// emailed code (it needs an email), Create an account starts at the email step, and Forgot
+/// password? asks for the email.
 class LoginPasswordPage extends StatefulWidget {
   const LoginPasswordPage({super.key, required this.email, this.accountKnown = false});
 
+  /// The email, or a username without the @.
   final String email;
 
   /// The server said this email has an account (B30).
@@ -80,15 +85,19 @@ class _LoginPasswordPageState extends State<LoginPasswordPage> {
   /// FRONTEND_HANDOFF 1.1), which also answers 429 but only means "wait a moment".
   static bool _isAccountLock(ApiException e) => e.message.toLowerCase().contains('wrong password');
 
+  bool get _byUsername => !widget.email.contains('@');
+
   void _emailCode() => EmailCodePage.open(context, email: widget.email, purpose: EmailCodePurpose.login);
 
   void _forgotPassword() => widget.accountKnown
       ? EmailCodePage.open(context, email: widget.email, purpose: EmailCodePurpose.reset)
-      : ForgotPasswordPage.open(context, email: widget.email);
+      : ForgotPasswordPage.open(context, email: _byUsername ? null : widget.email);
 
   void _createAccount() {
     Navigator.of(context).push<void>(
-      MaterialPageRoute(builder: (_) => SignUpPage(initialEmail: widget.email, startAtCode: true)),
+      MaterialPageRoute(
+        builder: (_) => _byUsername ? const SignUpPage() : SignUpPage(initialEmail: widget.email, startAtCode: true),
+      ),
     );
   }
 
@@ -145,7 +154,7 @@ class _LoginPasswordPageState extends State<LoginPasswordPage> {
             style: StudioType.sans(28, weight: StudioType.medium, letterSpacing: -0.5, color: c.textPrimary),
           ),
           const SizedBox(height: 6),
-          Text(widget.email, style: StudioType.sans(15, color: c.textSecondary)),
+          Text(_byUsername ? '@${widget.email}' : widget.email, style: StudioType.sans(15, color: c.textSecondary)),
           const SizedBox(height: 22),
           StudioUnderlineField(
             label: 'Password',

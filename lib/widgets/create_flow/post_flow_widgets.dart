@@ -330,25 +330,38 @@ class PostReviewCard extends StatelessWidget {
             ),
           ),
           for (final r in rows)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 7),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(r.label, style: StudioType.body14(color: c.textSecondary)),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      r.value,
-                      textAlign: TextAlign.right,
-                      style: r.mono
-                          ? StudioType.mono(13, color: c.textPrimary)
-                          : StudioType.sans(r.small ? 13 : 14, color: c.textPrimary),
+            if (r.block)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 7),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(r.label, style: StudioType.body14(color: c.textSecondary)),
+                    const SizedBox(height: 4),
+                    Text(r.value, style: StudioType.sans(14, height: 1.45, color: c.textPrimary)),
+                  ],
+                ),
+              )
+            else
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 7),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(r.label, style: StudioType.body14(color: c.textSecondary)),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        r.value,
+                        textAlign: TextAlign.right,
+                        style: r.mono
+                            ? StudioType.mono(13, color: c.textPrimary)
+                            : StudioType.sans(r.small ? 13 : 14, color: c.textPrimary),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
         ],
       ),
     );
@@ -356,7 +369,7 @@ class PostReviewCard extends StatelessWidget {
 }
 
 class PostReviewRow {
-  const PostReviewRow(this.label, this.value, {this.mono = false, this.small = false});
+  const PostReviewRow(this.label, this.value, {this.mono = false, this.small = false, this.block = false});
 
   final String label;
   final String value;
@@ -364,6 +377,10 @@ class PostReviewRow {
 
   /// Money values are 13 on the board.
   final bool small;
+
+  /// Long text (description, notes, lists): the label above, the value under it, left
+  /// aligned and wrapping, instead of side by side.
+  final bool block;
 }
 
 /// The pinned bottom of a step: 24 sides, [bottom] from the frame's bottom (36, or the

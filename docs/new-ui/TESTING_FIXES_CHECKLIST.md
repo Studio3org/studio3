@@ -132,11 +132,18 @@ Size, Weight, Framing, Location, Medium, Series. Missing: Description, Style, Ma
 tools, Related Scenes, Year, Edition, Signed, Handling notes, Provenance, Made with AI tools,
 Packed size, Packing, Item type, shipping materials; Medium shows one even when several are
 picked.
-- [ ] Add every missing field that was filled in; leave out empty ones (no "Not set" rows).
-- [ ] Medium lists all picked.
-- [ ] Each row opens its step to edit (as rows do today, if they do).
-- [ ] Log in plan 0.3 if the canvas review board shows fewer rows.
-- [ ] Tests: fill every field, the review shows each value (`post_details_test.dart`).
+- [x] Add every missing field that was filled in; leave out empty ones (no "Not set" rows).
+      (2 Dec: `PostReviewRows` in `widgets/create_flow/post_review_step.dart` builds Details and,
+      for a sale, a new Shipping card. Long text and lists sit under their label.)
+- [x] Medium lists all picked. (It already joined them, "Oil, Acrylic"; now tested.)
+- [x] Each row opens its step to edit: rows never opened anything; each card's Edit goes back
+      to its step, and the Shipping card's Edit to details. Left as is.
+- [x] Log in plan 0.3 if the canvas review board shows fewer rows. (It does: logged.)
+- [x] Tests: fill every field, the review shows each value; empty fields leave no row; not for
+      sale has no weight, framing or Shipping; long text wraps under its label
+      (`post_details_test.dart`, "review shows every field filled in" and group "review rows").
+      All posting tests pass. The `PostDetailsProgress`, `PostReview`, `PostSuccess` and
+      `ScenePhotoPosted` goldens fail by the same pixels before and after (already broken).
 - [ ] Device: for sale, auction and not for sale. iPhone [ ] Android [ ]
 
 ### 5. Photos load slowly, scrolling stops (Browsing)
