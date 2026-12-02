@@ -347,3 +347,8 @@ Plan section 17.10; server needs in BACKEND_CHANGES B34 (payment and shipping pa
 - [ ] Notifications and push on Android and iPhone (2026-11-30: app fixes automated in
       `test/new_ui/push_foreground_test.dart`; the device checks are in `PUSH_TEST_PLAN.md`; iPhone sound waits on B39)
 - [ ] Device-testing fixes (32 items, 1 Dec 2026): worked from `TESTING_FIXES_CHECKLIST.md`
+- [x] Google Play "doesn't open or load" rejection (1 Dec 2026): build 1.0.0+8 opens to sign-in on a fresh install
+      (release APK, Pixel 7 emulator, Android 14). Each launch step in `main()` is now guarded so none can hold the
+      splash (`lib/utils/startup_step.dart`, `test/startup_step_test.dart`); a corrupt cache box is rebuilt
+- [ ] Play Console: demo sign-in under App content → App access, and the same login for the pre-launch report;
+      resubmit build 9 (or later) with a reply to the rejection
