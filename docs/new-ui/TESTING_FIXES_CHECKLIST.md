@@ -16,28 +16,28 @@ How to use it:
 
 ## Decisions needed first
 
-These block part of an item; the rest of the item can go ahead.
+All seven decided on 2 Dec 2026. The items below are updated to match.
 
-- [ ] **#2 Photo access, when access was refused before.** iOS and Android show their own
-      prompt only once; after a "Don't allow", only the phone's Settings can turn it on. With our
-      popup gone, what should the picker show then? Suggested: an empty grid with one line,
-      "Allow photo access in Settings", as a link.
-- [ ] **#7 Free events: 2 or 4 per person.** A free RSVP is one person, with no quantity on the
-      server. Allowing 2 or 4 needs a backend change (or the free event becomes a free ticket
-      type). Paid ticket types already support a per-order limit.
-- [ ] **#15 Several answers to "What brings you".** The server stores one role. Several answers
-      need a new list field. Which answer decides what the profile shows (the profile treats
-      `collector` differently today)?
-- [ ] **#25 Which "pinned banner"?** The profile page draws no banner. The only pinned card on a
-      profile is "UPCOMING SHOW" (`ProfileUpcomingShow`). Edit profile has a "Pinned banner"
-      section. Confirm which one to remove (probably both).
-- [ ] **#29 Map provider.** Google Maps on Android needs an API key (billing on Google Cloud).
-      Apple Maps needs no key. Or a static map image from one provider on both phones.
-- [ ] **#30 "Doors" time.** Events have no doors time; the server needs a new field. Until
-      then, show the start time?
-- [ ] **#32 Icon swap scope.** 157 SVG files, about 136 `StudioIcon` uses, 47 direct
-      `SvgPicture` and 51 Material `Icons.*`. Every golden image changes. Plan it as its own
-      release, not mixed with the fixes above.
+- [x] **#2 Photo access, when access was refused before.** The picker shows an empty grid with
+      one line, "Allow photo access in Settings", as a link that opens the app's page in the
+      phone's Settings. No popup.
+- [x] **#7 Free events: 2 or 4 per person.** As the ticketing spec ("Studio 3 Events and
+      Ticketing: How It Works", Tickets and Buying tickets): a free ticket is a ticket type priced
+      0 with its own optional max per order, and "orders with only free tickets skip payment:
+      Reserve creates the tickets right away". The server already does both: it enforces
+      `max_per_order` (`ticketing_service._priced`), and `place_order` issues a free order at
+      once with no payment. **No backend change**; app only.
+- [x] **#15 Several answers to "What brings you".** Artist wins: if Artist is among the
+      answers, the profile is an artist profile; otherwise collector, then enthusiast. All
+      answers are kept (for ranking, e.g. #21).
+- [x] **#25 Which "pinned banner"?** Both: the "UPCOMING SHOW" card on profiles and the
+      "Pinned banner" section of Edit profile. The server fields stay for now.
+- [x] **#29 Map provider.** Apple Maps on iPhone (no key), Google Maps on Android (API key
+      needed, restricted to the app's package and signing keys, with billing on Google Cloud).
+- [x] **#30 "Doors" time.** As the ticketing spec: an event has a start and an end with its time
+      zone, and no doors time. The ticket shows the start time with the zone ("8:00 PM CST"),
+      labelled Starts. **No backend change.** Log in plan 0.3 if the `EvTicket` board says Doors.
+- [x] **#32 Icon swap scope.** Its own release, after items 1–31 have shipped.
 
 ---
 
@@ -48,12 +48,16 @@ Today: the input is a hidden 0×0 `TextField` under the six boxes (`widgets/auth
 `StudioOtpSlots` ~1088, field ~1178–1194), with a tap catcher over the boxes. There is no
 paste menu and nothing to paste into; iOS's code suggestion over a hidden field is unreliable.
 The formatter would already fill all six boxes once text arrives.
-- [ ] Give the field a real size laid over the six boxes (transparent text and cursor), so
-      long-press shows Paste and the keyboard's code suggestion fills it.
-- [ ] Paste of a code with spaces or a dash ("123 456", "123-456") keeps the digits only.
-- [ ] Same widget on sign up, log in and change email (`change_email_page.dart:151`).
-- [ ] Tests: paste "123456" and "123 456" fill all six boxes (new, in
-      `test/new_ui/sign_in_test.dart`).
+- [x] Give the field a real size laid over the six boxes (transparent text and cursor), so
+      long-press shows Paste and the keyboard's code suggestion fills it. (2 Dec: the field
+      fills the row, 56 high; no cursor, selection colour or magnifier shows.)
+- [x] Paste of a code with spaces or a dash ("123 456", "123-456") keeps the digits only.
+- [x] Same widget on sign up, log in and change email (`change_email_page.dart:151`): all three
+      use `StudioOtpSlots`, so one change covers them.
+- [x] Tests: paste "123456" (Android and iPhone menus), "123 456", "123-456" and "Your code is
+      123456." fill all six boxes; the typed code stays invisible in the field
+      (`test/new_ui/sign_in_test.dart`, group "pasting the sign-in code"). The other sign-in,
+      sign-up and account tests still pass.
 - [ ] Device: paste from email, and the iPhone keyboard suggestion. iPhone [ ] Android [ ]
 
 ### 2. Photo access when posting (Posting)
@@ -67,19 +71,38 @@ Likely cause of "asks again": `ios/Podfile` sets none of permission_handler's
 `PERMISSION_*` switches, and without `PERMISSION_PHOTOS=1` the plugin never reports Photos as
 granted on iPhone. "Back to Home" is probably iOS restarting the app after access is changed in
 Settings (where our sheet sends people); nothing in the app goes Home.
-- [ ] `ios/Podfile` `post_install`: add `PERMISSION_PHOTOS=1` (and `PERMISSION_CAMERA=1`,
-      `PERMISSION_NOTIFICATIONS=1`, `PERMISSION_LOCATION_WHENINUSE=1`, `PERMISSION_CALENDAR`
-      as used) to `GCC_PREPROCESSOR_DEFINITIONS`; `pod install`.
-- [ ] Check the phone's status first; ask only when not yet decided. Count "Limited" (iPhone
-      "Selected photos") as granted.
-- [ ] Scenes: one request for photos and videos; on iPhone, Photos covers both.
-- [ ] Remove `_PermissionFallback` and the "Photo access needed" sheet; only the system prompt
-      remains (plus decision #2 for an earlier "Don't allow").
-- [ ] After access is given, reload the picker in place; the person stays on the screen.
-- [ ] If iOS restarts the app after a Settings change, reopen on the tab they were on (the
-      saved tab index in `main.dart` ~511) and keep the post draft.
-- [ ] Tests: granted → no prompt and no popup; not decided → system prompt once; Limited counts
-      as granted (permission_handler mocked).
+- [x] `ios/Podfile` `post_install`: `PERMISSION_NOTIFICATIONS=1` in
+      `GCC_PREPROCESSOR_DEFINITIONS` (2 Dec). Notifications are the only permission still asked
+      through permission_handler; photos moved to photo_manager (next step), the camera is
+      mobile_scanner's, location is geolocator's. **Run `pod install` on the Mac** before the
+      next iPhone build.
+- [x] Check the phone's status first; ask only when not yet decided. Count "Limited" (iPhone
+      "Selected photos", Android 14 "Select photos") as granted. (2 Dec: the grid now uses
+      photo_manager's own `getPermissionState` / `requestPermissionExtend` in
+      `services/photo_library_service.dart`. permission_handler had no photos permission on
+      Android 12 and older, so the grid could never open there. iPhone asks only while
+      undecided; Android can't tell "never asked" from "refused once", so it asks and Android
+      decides whether its prompt shows.)
+- [x] Scenes: one request for photos and videos; on iPhone, Photos covers both.
+- [x] Remove `_PermissionFallback` and the "Photo access needed" sheet
+      (`widgets/permission_denied_sheet.dart` deleted); only the system prompt remains. The
+      system pickers (profile photo and cover in sign up and Edit profile, Scene cover) no
+      longer ask for access at all: they need none (iPhone PHPicker, Android document picker).
+- [x] Refused before (decision #2): the picker shows an empty grid with one line, "Allow photo
+      access in Settings", a link to the app's Settings page. Also shown if the library can't
+      answer, rather than a spinner. Logged in plan 0.3.
+- [x] After access is given, reload the picker in place; the person stays on the screen
+      (checked on resume, never asks).
+- [x] If iOS restarts the app after a Settings change, reopen on the tab they were on and keep
+      the post draft: the Settings link notes the post type and tab (`AppStateStore
+      .noteReturnToPost`), and the next launch within 15 minutes jumps to that tab and opens
+      posting (`MainShell._resumePosting`). Nothing is picked yet when access is refused, so
+      the post type is the whole draft.
+- [x] Tests: granted → no prompt and no popup; not decided → system prompt once; Limited counts
+      as granted; refused → Settings line, no prompt, link opens Settings; Android asks and
+      lets the system decide; back from Settings fills the grid; the library failing shows the
+      line (`test/new_ui/photo_access_test.dart`, photo_manager's channel mocked). Launch
+      reopens posting on the noted tab (`tabs_load_on_visit_test.dart`).
 - [ ] Device, pieces and Scenes: first ask, already granted, Limited. iPhone [ ] Android [ ]
 
 ### 3. Only 1 of several photos shows on the piece (Posting)
@@ -88,11 +111,18 @@ Today: upload and server are fine: every photo is sent (`services/post_publish_s
 page: `widgets/piece_detail/detail_hero_image.dart` uses the carousel only when there is **no**
 `heroImageUrl`, and `models/feed_preview_item.dart` ~374 always sets it, so `galleryImageUrls`
 is never shown. The choice is also made once in `initState`.
-- [ ] Use the carousel whenever there is more than one image (first = the cover), in the order
-      posted.
-- [ ] Rebuild it when the full piece arrives after the first paint (`didUpdateWidget`).
-- [ ] Tests: a piece with 3 images shows "1 of 3" and swipes to all 3 in order (new widget
-      test); the existing upload test (`post_flow_e2e_test.dart` ~338) stays.
+- [x] Use the carousel whenever there is more than one image (first = the cover), in the order
+      posted. (2 Dec: the server always returns the cover as `images[0]`, matching `mediaUrl`.)
+- [x] Rebuild it when the full piece arrives after the first paint (`didUpdateWidget`); it
+      stays on the photo it was showing. Both piece pages (`piece_detail_page.dart`,
+      `available_piece_detail_page.dart`) swap in the full piece, so this covers Home,
+      profile and Saved.
+- [x] Tests: a piece with 3 images shows "1 of 3" and swipes to all 3 in order; one photo has
+      no dots; the full piece arriving later pages in its photos; the piece page itself shows
+      "1 of 3" (`test/new_ui/piece_gallery_test.dart`). The existing upload test
+      (`post_flow_e2e_test.dart` ~338) stays. All 19 piece-page test files pass. The
+      `BuyPieceFull_page` and `PieceNotForSale_page` goldens fail by ~32% before and after
+      this change (already broken; left alone).
 - [ ] Device: post 3 photos, open the piece from Home, profile and Saved. iPhone [ ] Android [ ]
 
 ### 4. Review details shows everything (Posting)
@@ -154,10 +184,15 @@ its editor has no limit. Paid ticket types have a free-text "Max per order"
 - [ ] Ticket type editor: choices **1, 2, 4, No limit** (chips) in place of the text field;
       saved as `perOrderLimit` (null for No limit).
 - [ ] The row on the event's ticket list shows the chosen limit, not "One per person".
-- [ ] Free events: per decision #7 (backend change for an RSVP quantity, or a free ticket type).
+- [ ] Free events (decision #7, as the spec): the host's free (RSVP) editor gets the same 1, 2,
+      4, No limit choice, saved as `perOrderLimit` on the event's free ticket type (price 0),
+      created if the event has none. "One per person" shows only when the limit is 1.
+- [ ] Guest side: a limit of 1 keeps the one-tap Reserve; above 1, Choose tickets shows − and +
+      up to the limit and Reserve places a free order (`POST` order, total 0: tickets come back
+      at once, no payment screen).
 - [ ] Checkout never lets a buyer pick more than the limit (check `ev_choose_tickets`).
-- [ ] Tests: each choice saves the right value; the summary text (`ticketing_phase3_test.dart`,
-      `host_test.dart`).
+- [ ] Tests: each choice saves the right value; the summary text; a free event with limit 4
+      reserves 3 with no payment step (`ticketing_phase3_test.dart`, `host_test.dart`).
 - [ ] Device. iPhone [ ] Android [ ]
 
 ### 8. Full event location (Events)
@@ -249,13 +284,14 @@ without it** (backend: `modules/user/user_controller.py` ~326).
 ### 15. "What brings you to Studio 3?" with several answers (Sign in)
 Today: one `_role` (`onboarding_page.dart` `_buildRoleStep` ~220), sent as
 `PATCH /api/user/me/role {role}`; the server stores one string (artist, collector, enthusiast).
-- [ ] Decision #15 first.
-- [ ] Backend (new B entry): a list field (e.g. `roles`), the endpoint accepts a list; keep
-      `role` as the main one for older apps.
+- [ ] Backend (new B entry): a list field (e.g. `roles`), the endpoint accepts a list; `role`
+      stays as the main one (decision #15: artist if picked, else collector, else enthusiast),
+      set by the server from the list, for older apps.
 - [ ] App: options toggle; each shows selected; Continue enabled with at least one.
 - [ ] Readers of `role` (`profile_page.dart` ~221 and ~747, `auth_session.dart` ~111,
-      `models/auth_user.dart`) use the list.
-- [ ] Tests: pick two, both sent; Continue grey with none (`flow_sign_up_test.dart` ~277).
+      `models/auth_user.dart`) keep using the main role; the list is for ranking.
+- [ ] Tests: pick two, both sent; Continue grey with none (`flow_sign_up_test.dart` ~277);
+      Artist + Collector gives an artist profile.
 - [ ] Device. iPhone [ ] Android [ ]
 
 ### 16. Resend after 30 seconds (Sign in)
@@ -372,10 +408,10 @@ location; `test/new_ui/piece_not_for_sale_test.dart` ~112 expects it.
 - [ ] Device. iPhone [ ] Android [ ]
 
 ### 25. Remove the pinned banner on profiles (Profiles)
-- [ ] Decision #25 first.
-- [ ] Remove the chosen one: the "UPCOMING SHOW" card (`profile/widgets/profile_upcoming_show.dart`,
-      `profile_header.dart` ~224) and/or the "Pinned banner" section of Edit profile
-      (`edit_profile_page.dart` ~443–482, `profile_banner_picker_sheet.dart`).
+- [ ] Remove both (decision #25): the "UPCOMING SHOW" card
+      (`profile/widgets/profile_upcoming_show.dart`, `profile_header.dart` ~224) and the "Pinned
+      banner" section of Edit profile (`edit_profile_page.dart` ~443–482,
+      `profile_banner_picker_sheet.dart`).
 - [ ] Backend cleanup of the banner fields: optional, later.
 - [ ] Tests: `flow_profiles_test.dart`, `phase10_account_test.dart`.
 - [ ] Device. iPhone [ ] Android [ ]
@@ -404,7 +440,10 @@ Today: `post_cover_page.dart` ~273: a `ReorderableListView` strip, no haptic, no
 ### 29. Live map of the venue (Events)
 Today: `EventMapCard` (`widgets/events/event_detail_widgets.dart` ~463) is a drawn plan, no
 map. Directions already open Apple Maps or Google Maps. Events have latitude and longitude.
-- [ ] Decision #29 first (provider and keys).
+- [ ] Decision #29: Apple Maps on iPhone (`apple_maps_flutter`, no key), Google Maps on Android
+      (`google_maps_flutter`). The Android key goes in the manifest through a Gradle placeholder
+      read from `local.properties` (never committed); restrict it to the app's package and
+      signing keys in Google Cloud. Ask for the key before the Android part.
 - [ ] A small live map with a pin at the venue; the full address under it.
 - [ ] Tap opens directions (existing `openEventDirections`).
 - [ ] No location: keep the address only.
@@ -416,15 +455,13 @@ map. Directions already open Apple Maps or Google Maps. Events have latitude and
 ### 30. Ticket as a boarding pass (Events)
 Today: `EventTicketCard` (`screens/event_ticket_page.dart` ~368) already has the iridescent
 edge, a dashed line (no notches), the QR, type and "Ticket N of M". No logo, no Doors, no age.
-- [ ] Decision #30 first (Doors).
-- [ ] Header stays white; Studio 3 logo top left; Date and Doors (time with time zone,
-      `zoneLabel`) top right.
+- [ ] Header stays white; Studio 3 logo top left; Date and **Starts** (the start time with time
+      zone, `zoneLabel`) top right (decision #30, as the spec: no doors time).
 - [ ] Venue in small capitals above the event name.
 - [ ] Dashed tear line with notches.
 - [ ] Ticket type, Age (`ageLimit`), Admit "1 of 2".
 - [ ] QR with the ticket number; "Bring your ID" when 21+.
 - [ ] Canvas: `EvTicket` ("Events 5: the ticket"); measure against it.
-- [ ] Backend if Doors is wanted (new B entry): `doorsAt` on the event, set by the host.
 - [ ] Tests: `ev_ticket_test.dart` (fields, 21+ line), golden in light and dark.
 - [ ] Device, with Wallet buttons still working. iPhone [ ] Android [ ]
 
@@ -445,7 +482,7 @@ Today: `utils/qr_image_share.dart` makes a bare 1024 × 1024 QR. The QR codes li
 Today: own SVGs extracted from the boards (`docs/new-ui/ICONS.md`), 157 files under `assets/`,
 drawn through `StudioIcon` / `StudioIcons` (62 names), plus 47 direct `SvgPicture` and 51
 Material `Icons.*` uses.
-- [ ] Decision #32 first (its own release).
+- [ ] Its own release, after items 1–31 have shipped (decision #32).
 - [ ] Map each `StudioIcons` name to the Iconoir icon the canvas uses (regular, stroke 1.5);
       solid only for active states (saved bookmark, selected tab).
 - [ ] Replace the SVG files behind `StudioIcons` (or add the `iconoir_flutter` package); one
@@ -468,10 +505,8 @@ Write each one up as a new B entry when its item is started.
 | --- | --- | --- |
 | 5 | Small versions of every uploaded image, returned with the image | fast feeds |
 | 6 | (if wanted) co-hosted events in `scope=hosting` | My events |
-| 7 | (per decision) a quantity on free RSVPs | free events, 2 or 4 per person |
 | 9 | (optional) a new file name per profile or cover upload | cache safety |
 | 14 | `onboarding/complete` no longer requires `taste_preferences` | **blocks #14** |
 | 15 | A list of "What brings you" answers | **blocks #15** |
 | 21 | A ranked `home` section on `/api/events/browse` | **blocks #21** |
-| 30 | (per decision) `doorsAt` on events | Doors on the ticket |
 | 31 | Year, medium, dimensions in `GET /api/events/:id/qr-codes` | QR label |
