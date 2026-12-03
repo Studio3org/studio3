@@ -206,6 +206,8 @@ void main() {
     expect(find.text('+ Add ticket type'), findsNothing);
     expect(find.text('General Admission'), findsOneWidget);
     expect(find.text('Free · no limit'), findsOneWidget);
+    // Testing fix #7: the line shows the chosen limit; 1 (a plain RSVP) is "One per person".
+    expect(find.text('One per person'), findsOneWidget);
     await tester.tap(find.text('Edit'));
     await tester.pumpAndSettle();
     expect(find.byType(HostTicketPage), findsOneWidget);

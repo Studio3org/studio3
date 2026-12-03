@@ -545,6 +545,9 @@ class EventListRow extends StatelessWidget {
 
 /// A card in a sideways row (`EvTab`): 150 × 200 flyer (radius 10); then the name 14/500
 /// with the bookmark, venue and price 12 Graphite, and the Mono 11 date, 4 apart.
+///
+/// My events (testing fix #6) passes no [onSave] (no bookmark on your own event) and its own
+/// [detail] line ("Draft", "Venue · 12 going") in place of venue and price.
 class EventPosterCard extends StatelessWidget {
   const EventPosterCard({
     super.key,
@@ -553,6 +556,7 @@ class EventPosterCard extends StatelessWidget {
     required this.onTap,
     required this.onSave,
     required this.now,
+    this.detail,
   });
 
   static const double width = 150;
@@ -560,8 +564,9 @@ class EventPosterCard extends StatelessWidget {
   final StudioEvent event;
   final bool saved;
   final VoidCallback onTap;
-  final VoidCallback onSave;
+  final VoidCallback? onSave;
   final DateTime now;
+  final String? detail;
 
   @override
   Widget build(BuildContext context) {
@@ -592,16 +597,18 @@ class EventPosterCard extends StatelessWidget {
                       style: StudioType.sans(14, weight: StudioType.medium, color: c.textPrimary),
                     ),
                   ),
-                  const SizedBox(width: 2),
-                  Transform.translate(
-                    offset: const Offset(4, -3),
-                    child: EventBookmark(saved: saved, onTap: onSave, size: 18),
-                  ),
+                  if (onSave case final onSave?) ...[
+                    const SizedBox(width: 2),
+                    Transform.translate(
+                      offset: const Offset(4, -3),
+                      child: EventBookmark(saved: saved, onTap: onSave, size: 18),
+                    ),
+                  ],
                 ],
               ),
               const SizedBox(height: 4),
               Text(
-                eventVenuePrice(event),
+                detail ?? eventVenuePrice(event),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: StudioType.caption12(color: c.textSecondary),

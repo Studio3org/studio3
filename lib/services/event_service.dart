@@ -138,12 +138,33 @@ class EventService {
       },
       auth: true,
     );
+    return _eventsOf(json);
+  }
+
+  List<StudioEvent> _eventsOf(Map<String, dynamic> json) {
     final data = _api.extractData(json) as Map<String, dynamic>;
     return (data['events'] as List? ?? const [])
         .whereType<Map<String, dynamic>>()
         .map(StudioEvent.fromJson)
         .toList();
   }
+
+  /// Where [hosting] keeps its last answer (cleared on sign-out with the rest of the cache).
+  static const hostingCacheKey = 'events.hosting';
+
+  /// My events (testing fix #6): the events the viewer hosts or co-hosts, drafts included
+  /// (`scope=hosting`). Kept, so the Events tab's My events row paints at once next time
+  /// instead of pushing Featured down when the answer comes.
+  Future<List<StudioEvent>> hosting() async {
+    final json = await _api.get('/api/events', query: const {'scope': 'hosting'}, auth: true);
+    final events = _eventsOf(json);
+    unawaited(CacheService.instance.write(hostingCacheKey, json));
+    return events;
+  }
+
+  /// The last [hosting] answer, if any.
+  List<StudioEvent>? peekHostingCached() =>
+      CacheService.instance.peekCache<List<StudioEvent>>(key: hostingCacheKey, parse: _eventsOf);
 
   Future<StudioEvent> getById(String eventId) async {
     final json = await _api.get('/api/events/$eventId', auth: true);

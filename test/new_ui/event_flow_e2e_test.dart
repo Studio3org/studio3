@@ -76,6 +76,9 @@ class _FakeServer implements HttpClientAdapter {
 
   // The host's side.
   Map<String, dynamic>? hosted;
+
+  /// `scope=hosting` answers 500 this many times (testing fix #6).
+  var failHosting = 0;
   final lineup = <Map<String, dynamic>>[];
 
   Iterable<Map<String, dynamic>?> bodies(String method, String path) =>
@@ -158,6 +161,10 @@ class _FakeServer implements HttpClientAdapter {
         data = {'going': going, 'rsvpCount': count, 'spotsLeft': 20 - count, 'isFull': false};
       case 'GET /api/events':
         final scope = options.uri.queryParameters['scope'];
+        if (scope == 'hosting' && failHosting > 0) {
+          failHosting--;
+          return _json({'success': false, 'message': 'The server is busy. Try again.'}, 500);
+        }
         data = {
           'events': [
             if (scope == 'going' && going) _guestEvent(going: true, count: count),
@@ -375,6 +382,55 @@ void main() {
       greaterThanOrEqualTo(3), // going, saved, hosting
     );
     await tester.pump(const Duration(seconds: 11)); // let toasts and the image cache's cleanup timer finish
+  });
+
+  // Testing fix #6 (2 Dec 2026): My events never just vanishes when its request fails.
+  group('My events', () {
+    Map<String, dynamic> draft() => {
+      'id': 'new1',
+      'title': 'Studio Night',
+      'status': 'draft',
+      'isHost': true,
+      'startsAt': '2037-11-25T19:00:00',
+      'endsAt': '2037-11-25T22:00:00',
+      'venueName': 'Cedars Union',
+      'rsvpCount': 0,
+    };
+
+    testWidgets("Your events: a failed request shows Didn't load; My events asks again", (tester) async {
+      setBoardViewport(tester, height: 900);
+      _server.hosted = draft();
+      _server.failHosting = 1;
+      await tester.pumpWidget(MaterialApp(theme: AppTheme.light, home: const MyEventsPage()));
+      await _settle(tester);
+      expect(find.text('My events'), findsOneWidget, reason: 'the row stays');
+      expect(find.text("Didn't load"), findsOneWidget);
+      expect(find.text('No events yet'), findsNothing);
+
+      await _tap(tester, find.text('My events'));
+      expect(find.byType(HostedEventsPage), findsOneWidget);
+      expect(find.text('Studio Night'), findsOneWidget);
+      expect(find.text('Draft'), findsOneWidget);
+      expect(
+        _server.requests.where((r) => r.path == '/api/events').length,
+        4, // going, saved, hosting (failed), hosting again
+      );
+      await tester.pump(const Duration(seconds: 11));
+    });
+
+    testWidgets('the Events tab: a failed request, Try again, then the draft above Featured', (tester) async {
+      setBoardViewport(tester, height: 1400);
+      _server.hosted = draft();
+      _server.failHosting = 1;
+      await tester.pumpWidget(MaterialApp(theme: AppTheme.light, home: EventPage(debugNow: _now)));
+      await _settle(tester);
+      expect(find.text("Your events didn't load."), findsOneWidget);
+      await _tap(tester, _button('Try again'));
+      expect(find.text("Your events didn't load."), findsNothing);
+      expect(find.byKey(const ValueKey('my-event-new1')), findsOneWidget);
+      expect(find.text('Draft'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 11));
+    });
   });
 
   Future<void> openGuestEvent(WidgetTester tester, {double height = 900}) async {

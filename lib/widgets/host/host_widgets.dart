@@ -297,6 +297,54 @@ class HostLabel extends StatelessWidget {
   }
 }
 
+/// Max per order (testing fix #7, 2 Dec 2026): 1, 2, 4 or No limit as chips, in place of a
+/// number field. A limit saved earlier as something else (say 6) keeps a chip of its own, so
+/// opening the editor never changes it.
+class HostPerOrderChips extends StatelessWidget {
+  const HostPerOrderChips({super.key, required this.value, required this.onChanged, this.saved});
+
+  /// Null for No limit.
+  final int? value;
+  final ValueChanged<int?> onChanged;
+
+  /// The limit as opened, kept as a choice when it isn't 1, 2 or 4.
+  final int? saved;
+
+  static const choices = <int>[1, 2, 4];
+
+  static String labelOf(int? limit) => limit == null ? 'No limit' : '$limit';
+
+  @override
+  Widget build(BuildContext context) {
+    final options = <int?>[
+      ...choices,
+      if (saved != null && !choices.contains(saved)) saved,
+      null,
+    ];
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        for (final limit in options)
+          StudioChip(
+            key: ValueKey('per-order-${limit ?? 'none'}'),
+            label: labelOf(limit),
+            selected: limit == value,
+            onTap: () => onChanged(limit),
+          ),
+      ],
+    );
+  }
+}
+
+/// The line under a ticket for its max per order: "One per person", "Up to 4 per order",
+/// "No limit per order".
+String hostPerOrderLine(int? limit) => switch (limit) {
+  null => 'No limit per order',
+  1 => 'One per person',
+  _ => 'Up to $limit per order',
+};
+
 /// One choice in a hosting sheet or step: the left-line selection rows (`HostAge`, `HostTickets`).
 class HostOption<T> {
   const HostOption(this.value, this.title, {this.subtitle, this.enabled = true});

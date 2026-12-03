@@ -7,6 +7,7 @@ import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:studio3/models/studio_event.dart';
 import 'package:studio3/screens/event_page.dart';
+import 'package:studio3/screens/my_events_page.dart';
 import 'package:studio3/services/event_service.dart';
 import 'package:studio3/theme/app_theme.dart';
 import 'package:studio3/widgets/events/event_tab_widgets.dart';
@@ -72,14 +73,36 @@ final _browse = EventBrowse(
   ],
 );
 
-Widget _app({bool dark = false, EventBrowse? browse}) => MaterialApp(
+Widget _app({bool dark = false, EventBrowse? browse, Future<List<StudioEvent>> Function()? hosting}) => MaterialApp(
   key: UniqueKey(),
   debugShowCheckedModeBanner: false,
   theme: AppTheme.light,
   darkTheme: AppTheme.dark,
   themeMode: dark ? ThemeMode.dark : ThemeMode.light,
-  home: EventPage(debugBrowse: browse ?? _browse, debugNow: _now),
+  home: EventPage(debugBrowse: browse ?? _browse, debugNow: _now, debugLoadHosting: hosting),
 );
+
+/// One of the viewer's own events (My events, testing fix #6).
+StudioEvent _mine(String id, String title, DateTime start, {String status = 'published', bool cohost = false, int going = 0}) =>
+    StudioEvent(
+      id: id,
+      title: title,
+      startsAt: start,
+      endsAt: start.add(const Duration(hours: 2)),
+      status: status,
+      timezoneName: 'CST',
+      venueName: 'Cedars Union',
+      address: '1 Main St, Dallas, TX 75201',
+      rsvpCount: going,
+      isHost: !cohost,
+      viewerCanEdit: cohost,
+    );
+
+List<String> _myCards(WidgetTester tester) => tester
+    .widgetList<EventPosterCard>(find.byType(EventPosterCard))
+    .where((card) => card.key is ValueKey<String> && (card.key! as ValueKey<String>).value.startsWith('my-event-'))
+    .map((card) => card.event.id)
+    .toList();
 
 Finder _tab(String label) => find.descendant(
   of: find.byType(EventRangeTabs),
@@ -379,6 +402,92 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Saturday Sketch'), findsWidgets);
     expect(find.textContaining('Nothing on today'), findsNothing);
+  });
+
+  // Testing fix #6 (2 Dec 2026): a host's own events on the tab, as My events.
+  group('My events', () {
+    final mine = [
+      _mine('past', 'Last Month', _at(-30, 19)),
+      _mine('off', 'Called Off', _at(4, 19), status: 'cancelled'),
+      _mine('draft', 'Untitled draft', _at(3, 19), status: 'draft'),
+      _mine('later', 'Print Night Two', _at(9, 19), going: 3),
+      _mine('soon', 'Studio Night', _at(2, 19), going: 12),
+      _mine('co', 'Shared Show', _at(5, 19), cohost: true, going: 5),
+    ];
+
+    testWidgets('above Featured: upcoming soonest first, then drafts; no bookmark', (tester) async {
+      setBoardViewport(tester, height: 1600);
+      await tester.pumpWidget(_app(hosting: () async => mine));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('My events'), findsOneWidget);
+      expect(_myCards(tester), ['soon', 'co', 'later', 'draft'], reason: 'past and cancelled are under See all');
+      expect(
+        tester.getTopLeft(find.text('My events')).dy,
+        lessThan(tester.getTopLeft(find.byType(FeaturedEventCard)).dy),
+      );
+      expect(find.text('Cedars Union · 12 going'), findsOneWidget);
+      expect(find.text('Co-host · Cedars Union · 5 going'), findsOneWidget);
+      expect(find.text('Draft'), findsOneWidget);
+      for (final id in ['soon', 'draft']) {
+        expect(
+          find.descendant(of: find.byKey(ValueKey('my-event-$id')), matching: find.byType(EventBookmark)),
+          findsNothing,
+        );
+      }
+
+      // Theirs: the range doesn't cut it.
+      await tester.tap(_tab('Today'));
+      await tester.pump();
+      expect(_myCards(tester), ['soon', 'co', 'later', 'draft']);
+    });
+
+    testWidgets('See all opens My events with every one', (tester) async {
+      setBoardViewport(tester, height: 1600);
+      await tester.pumpWidget(_app(hosting: () async => mine));
+      await tester.pump();
+      await tester.pump();
+      await tester.tap(
+        find.descendant(of: find.widgetWithText(EventSectionTitle, 'My events'), matching: find.text('See all')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(HostedEventsPage), findsOneWidget);
+      expect(find.text('Last Month'), findsOneWidget);
+      expect(find.text('Cancelled'), findsOneWidget);
+    });
+
+    testWidgets('a failed request says so with Try again, which loads them', (tester) async {
+      setBoardViewport(tester, height: 1600);
+      var calls = 0;
+      await tester.pumpWidget(
+        _app(
+          hosting: () async {
+            if (++calls == 1) throw Exception('down');
+            return [mine[4]];
+          },
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('My events'), findsOneWidget);
+      expect(find.text("Your events didn't load."), findsOneWidget);
+      await tester.tap(find.widgetWithText(StudioButton, 'Try again'));
+      await tester.pump();
+      await tester.pump();
+      expect(calls, 2);
+      expect(find.text("Your events didn't load."), findsNothing);
+      expect(_myCards(tester), ['soon']);
+    });
+
+    testWidgets('nothing coming up of their own, or a guest: no row', (tester) async {
+      await tester.pumpWidget(_app(hosting: () async => [mine[0], mine[1]]));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('My events'), findsNothing);
+      await tester.pumpWidget(_app());
+      await tester.pump();
+      expect(find.text('My events'), findsNothing);
+    });
   });
 
   testWidgets('no events: the empty state offers hosting', (tester) async {

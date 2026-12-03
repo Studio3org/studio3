@@ -520,6 +520,179 @@ void main() {
     });
   });
 
+  // Testing fix #7 (2 Dec 2026): how many one person can get, as 1, 2, 4 or No limit.
+  group('max per order', () {
+    StudioEvent draft({List<EventTicketType> types = const []}) => StudioEvent(
+      id: 'ev1',
+      title: 'Inside the Mind of an Artist',
+      startsAt: DateTime(2037, 11, 21, 20),
+      endsAt: DateTime(2037, 11, 21, 22),
+      status: 'draft',
+      category: 'gallery_walk',
+      coverMediaUrl: 'https://example.com/flyer.jpg',
+      venueName: 'Dec on Dragon',
+      address: '1414 Dragon St',
+      isHost: true,
+      ticketTypes: types,
+    );
+
+    Future<void> openType(WidgetTester tester, EventTicketType? type, {void Function(HostTicketEdit?)? popped}) async {
+      await tester.pumpWidget(
+        _app(
+          Builder(
+            builder: (context) => TextButton(
+              onPressed: () async {
+                final edit = await HostTicketPage.openType(context, type: type, isNew: type == null);
+                popped?.call(edit);
+              },
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+    }
+
+    StudioChip chip(WidgetTester tester, String key) => tester.widget<StudioChip>(find.byKey(ValueKey('per-order-$key')));
+
+    testWidgets('the ticket type page: chips in place of a number; each saves its value', (tester) async {
+      setBoardViewport(tester, height: 1200);
+      for (final (key, want) in [('1', 1), ('2', 2), ('4', 4), ('none', null)]) {
+        HostTicketEdit? popped;
+        await openType(
+          tester,
+          const EventTicketType(id: 'ga', name: 'General Admission', perOrderLimit: 2),
+          popped: (edit) => popped = edit,
+        );
+        expect(find.widgetWithText(TextField, 'No limit'), findsNothing, reason: 'no number field');
+        expect(chip(tester, '2').selected, isTrue);
+        await tester.tap(find.byKey(ValueKey('per-order-$key')));
+        await tester.pump();
+        await tester.tap(_button('Save ticket type'));
+        await tester.pumpAndSettle();
+        expect(popped!.type!.perOrderLimit, want, reason: key);
+      }
+    });
+
+    testWidgets('a limit saved before as 6 keeps its own chip, chosen', (tester) async {
+      setBoardViewport(tester, height: 1200);
+      await openType(tester, const EventTicketType(id: 'ga', name: 'General Admission', perOrderLimit: 6));
+      expect(chip(tester, '6').selected, isTrue);
+      expect(chip(tester, 'none').selected, isFalse);
+    });
+
+    testWidgets('Free (RSVP) for up to 4 each: one free General Admission type, no payment', (tester) async {
+      setBoardViewport(tester, height: 1400);
+      await tester.pumpWidget(_app(HostEventPage(editing: draft(), debugNow: _now, debugStep: 1)));
+      await tester.pump();
+      expect(find.text('One per person'), findsOneWidget);
+
+      await _tap(tester, find.text('Edit'));
+      expect(chip(tester, '1').selected, isTrue);
+      await _tap(tester, find.byKey(const ValueKey('per-order-4')));
+      await _tap(tester, find.byType(StudioSwitch));
+      await tester.enterText(find.byType(TextField).last, '40');
+      await tester.pump();
+      await _tap(tester, _button('Save ticket type'));
+      expect(find.text('Free · 40 available'), findsOneWidget);
+      expect(find.text('Up to 4 per order'), findsOneWidget);
+      expect(find.text('One per person'), findsNothing);
+
+      await _tap(tester, _button('Save and continue'));
+      await _tap(tester, _button('Save and continue'));
+      expect(find.text('Up to 4 per order'), findsOneWidget, reason: 'on Review');
+      await _tap(tester, _button('Publish event'), rounds: 12);
+      final added = _server.bodies('POST', '/api/events/ev1/ticket-types').single!;
+      expect(
+        (added['name'], added['priceCents'], added['quantity'], added['perOrderLimit']),
+        ('General Admission', 0, 40, 4),
+      );
+      expect(_server.count('POST', '/api/events/ev1/publish'), 1);
+      await tester.pump(const Duration(seconds: 5));
+    });
+
+    testWidgets('No limit sends no cap; back to 1 takes the free type off (a plain RSVP)', (tester) async {
+      _server.types.add({'id': 'ga1', 'name': 'General Admission', 'priceCents': 0, 'quantity': 40, 'perOrderLimit': 4});
+      setBoardViewport(tester, height: 1400);
+      const saved = EventTicketType(id: 'ga1', name: 'General Admission', quantity: 40, perOrderLimit: 4);
+      await tester.pumpWidget(_app(HostEventPage(editing: draft(types: const [saved]), debugNow: _now, debugStep: 1)));
+      await tester.pump();
+      // Opens as the free RSVP it was made as, not as paid ticket types.
+      expect(tester.widget<HostOptionRows<bool>>(find.byType(HostOptionRows<bool>)).value, isFalse);
+      expect(find.text('Up to 4 per order'), findsOneWidget);
+
+      await _tap(tester, find.text('Edit'));
+      expect(chip(tester, '4').selected, isTrue);
+      await _tap(tester, find.byKey(const ValueKey('per-order-none')));
+      await _tap(tester, _button('Save ticket type'));
+      expect(find.text('No limit per order'), findsOneWidget);
+      await _tap(tester, _button('Save and continue'));
+      await _tap(tester, _button('Save and continue'));
+      await _tap(tester, _button('Publish event'), rounds: 12);
+      expect(_server.bodies('PATCH', '/api/events/ev1/ticket-types/ga1').single, {'perOrderLimit': null});
+      expect(_server.count('POST', '/api/events/ev1/ticket-types'), 0);
+      await tester.pump(const Duration(seconds: 5));
+
+      // Again, set to 1: the type comes off and the event is a plain RSVP.
+      _server.requests.clear();
+      await tester.pumpWidget(_app(HostEventPage(editing: draft(types: const [saved]), debugNow: _now, debugStep: 1)));
+      await tester.pump();
+      await _tap(tester, find.text('Edit'));
+      await _tap(tester, find.byKey(const ValueKey('per-order-1')));
+      await _tap(tester, _button('Save ticket type'));
+      expect(find.text('One per person'), findsOneWidget);
+      await _tap(tester, _button('Save and continue'));
+      await _tap(tester, _button('Save and continue'));
+      await _tap(tester, _button('Publish event'), rounds: 12);
+      expect(_server.count('DELETE', '/api/events/ev1/ticket-types/ga1'), 1);
+      expect(_server.count('POST', '/api/events/ev1/ticket-types'), 0);
+      await tester.pump(const Duration(seconds: 5));
+    });
+
+    testWidgets('a guest: a free event with up to 4 each reserves 3, with no payment step', (tester) async {
+      _server
+        ..orderStatus = 'paid'
+        ..clientSecret = null;
+      final free = StudioEvent(
+        id: 'ev1',
+        title: 'Open studio',
+        startsAt: DateTime(2037, 11, 21, 20),
+        endsAt: DateTime(2037, 11, 21, 22),
+        ticketTypes: const [
+          EventTicketType(id: 'ga1', name: 'General Admission', left: 40, perOrderLimit: 4, onSale: true),
+        ],
+      );
+      setBoardViewport(tester);
+      await tester.pumpWidget(_app(EventDetailPage(event: free, debugDetail: free)));
+      await tester.pump();
+      await _tap(tester, _button('Get tickets'));
+      // Starts at 1; + goes up to the limit and no further.
+      final more = find.bySemanticsLabel('One more General Admission');
+      await tester.tap(more);
+      await tester.tap(more);
+      await tester.pump();
+      expect(find.text('3'), findsWidgets);
+      await tester.tap(more);
+      await tester.pump();
+      await tester.tap(more);
+      await tester.pump();
+      expect(find.text('5'), findsNothing, reason: 'never past 4');
+      await tester.tap(find.bySemanticsLabel('One less General Admission'));
+      await tester.pump();
+      await _tap(tester, _button('Reserve'), rounds: 8);
+      expect(_server.count('POST', '/api/events/ev1/rsvp'), 0);
+      expect(_server.bodies('POST', '/api/events/ev1/orders').single, {
+        'items': [
+          {'ticketTypeId': 'ga1', 'quantity': 3},
+        ],
+      });
+      expect(find.byType(EventCheckoutPage), findsNothing, reason: 'no payment');
+      expect(find.byType(EventConfirmedPage), findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
+    });
+  });
+
   group('hosting', () {
     testWidgets('Tickets: the event\'s types as cards, what the host receives, the refund policy', (tester) async {
       setBoardViewport(tester, height: 1100);
