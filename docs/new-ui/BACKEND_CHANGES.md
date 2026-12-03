@@ -66,6 +66,8 @@ app can ship before the backend.
 | [x] | B37 | A profile's Collection: the pieces someone bought (built 2026-11-08, not committed) | `ProfileCollector`, `HandoffProfiles` (the user's call) | none |
 | [x] | B38 | The artist's own auction: the bids as Bidder N, and the run that ended (built 2026-11-09, not committed) | `ArtistAuctionLive`, `ArtistAuctionEnd`, `ArtistAuctionPayment`, `ArtistAuctionUnsold` (the user's call) | none |
 | [ ] | B39 | Push messages: sound on iPhone, an Android channel, and dropping dead device tokens (found 2026-11-30) | Notifications (no board) | none |
+| [ ] | B40 | Small versions of every uploaded photo, returned with it (testing fix #5, 2026-12-02) | Feeds, grids, Explore (photos load slowly) | maybe (one JSON column per image row) |
+| [ ] | B41 | Co-hosted events in `scope=hosting` (testing fix #6, 2026-12-03) | My events (Events tab row, Your events) | none |
 | [ ] | — | [Server bugs found while building auctions](#server-bugs-found-while-building-auctions) (6 besides B16) | Bidding | — |
 
 The server has to be redeployed for B3–B5 to be live.
@@ -1088,6 +1090,65 @@ stored on the server.
 **Deploy.** Migration `050_scene_extras`.
 
 ---
+
+## B41. Co-hosted events in `scope=hosting` — Pending (testing fix #6, 2026-12-03)
+
+**Why.** Device testing: a host's events were hard to find. The app now shows them as
+**My events** (a row on the Events tab above Featured, and on Your events). Decided 2 Dec 2026:
+events the person **co-hosts** belong there too. The ticketing spec ("Studio 3 Events and
+Ticketing: How It Works") says co-hosts "can edit the event and scan tickets" and "must accept
+an invite", and the server already lets an accepted co-host edit, see the guest list and scan
+(`people_service.can_edit`, `_require_editor`). But `GET /api/events?scope=hosting` only returns
+events where `host_id` is the viewer (`events_dao.list_for_host`), so a co-host never sees theirs.
+
+- [ ] `scope=hosting` (signed in): the viewer's own events, drafts included, as now, **plus**
+      events where the viewer is an `EventParticipant` with role `cohost` and status `accepted`,
+      drafts included (an accepted co-host can already edit a draft). Not invited or declined
+      ones, and not featured artists. Newest first, as now; no duplicates.
+- [ ] Each card in this scope carries `viewerCanEdit: true` (host and co-host alike), next to
+      the `isHost` it already has. The app reads `isHost: false` with `viewerCanEdit: true` as
+      co-hosted.
+- [ ] Leave `list_for_host` as is for other callers (a profile's public events use it).
+- [ ] Nothing else changes: publishing, cancelling, rescheduling, deleting and the bill stay the
+      host's (`_require_host`).
+- [ ] Tests: an accepted co-host gets the event (with `isHost` false, `viewerCanEdit` true),
+      a draft included; an invited or declined co-host and a featured artist don't; the host's
+      own list is unchanged; an event the viewer both hosts and is listed on shows once.
+
+**App (done, 2026-12-03).** My events reads the two flags: a co-hosted event says
+"Co-host · …" and has no Delete (···); Manage event already hides Reschedule and Cancel for a
+co-host, and the hosting steps already let a co-host edit without publishing.
+
+**Until live.** My events lists only the events the person created.
+
+## B40. Small versions of every uploaded photo — Pending (testing fix #5, 2026-12-02)
+
+**Why.** Device testing: photos load slowly and scrolling stalls. The server keeps only the
+original of each photo, so a feed tile 180 points wide downloads the whole 1920-pixel image.
+The app now uploads posting photos as JPEG at quality 85 (they were lossless PNG, several MB
+each), decodes every grid at the tile's size, and fetches the next posts' photos ahead. What is
+left needs the server: a smaller file to download.
+
+Uploads go from the phone straight to S3 on a presigned PUT (`s3_service.presign_put`), so the
+API never sees the bytes. The small versions have to be made after the upload lands:
+
+- [ ] Make them: an S3 event (Lambda) on new objects under `*/piece/*`, `*/post/*`, `*/event/*`,
+      `*/profile/*`, `*/cover/*`, or a worker the create/PATCH calls enqueue. Widths **480** and
+      **1080** (never wider than the original), JPEG ~80, the EXIF rotation applied and the
+      metadata stripped. Keys next to the original: `<key>@480.jpg`, `<key>@1080.jpg`.
+- [ ] API: every image the app reads (piece `images[]` and `mediaUrl`, post `mediaUrls`, feed
+      items, profile photo and cover, event cover) gains
+      `sizes: {"480": "<url>", "1080": "<url>"}` once they exist. Leave it out while they are
+      still being made: the app then uses the original, as now.
+- [ ] Existing photos: a one-off backfill job over the bucket.
+- [ ] Tests: a piece read returns `sizes` for an image that has them and leaves it out for one
+      that doesn't; the job skips an original narrower than 480.
+
+**App, once live.** Feed and grid tiles use `480` (or `1080` on a full-width card on a 3x
+screen), the piece page and full-screen viewers the original. A small change in
+`FeedPicsumImage`, `SizedNetworkImage` and the models that read image URLs.
+
+**Until live.** The app works as above with the original only.
 
 ## B39. Push messages: sound, Android channel, dead tokens — Not started (found 2026-11-30)
 
