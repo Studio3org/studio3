@@ -128,7 +128,7 @@ void main() {
       expect(find.text('Thu, Nov 26'), findsOneWidget);
 
       expect(find.text('Past events'), findsOneWidget);
-      expect(find.text('Events you host'), findsNothing);
+      expect(find.text('My events'), findsNothing);
     });
   }
 
@@ -159,23 +159,30 @@ void main() {
     expect(find.text('Summer Salon'), findsOneWidget);
   });
 
-  testWidgets('a host gets Events you host: drafts, headcounts and Delete', (tester) async {
+  // "Events you host" until testing fix #6 (2 Dec 2026).
+  testWidgets('a host gets My events: drafts, headcounts, co-hosted ones, and Delete', (tester) async {
     setBoardViewport(tester, height: 1500);
     final hosting = [
       _e('h1', 'Studio Night', DateTime(2037, 12, 1, 19), going: 12),
       _e('h2', 'Untitled draft', DateTime(2037, 12, 20, 19), status: 'draft'),
+      _e('h3', 'Shared Show', DateTime(2037, 12, 5, 19), going: 5).copyWith(viewerCanEdit: true),
     ];
     await tester.pumpWidget(_app(hosting: hosting));
     await tester.pump();
-    expect(find.text('Events you host'), findsOneWidget);
-    expect(find.text('2'), findsOneWidget);
-    await tester.tap(find.text('Events you host'));
+    expect(find.text('My events'), findsOneWidget);
+    expect(find.text('3'), findsOneWidget);
+    await tester.tap(find.text('My events'));
     await tester.pumpAndSettle();
     expect(find.byType(HostedEventsPage), findsOneWidget);
+    expect(find.widgetWithText(StudioTopBar, 'My events'), findsOneWidget);
     expect(find.text('Cedars Union · 12 going'), findsOneWidget);
     expect(find.text('Draft'), findsOneWidget);
     expect(find.byTooltip('Host an event'), findsOneWidget);
-    await tester.tap(find.byWidgetPredicate((w) => w is Semantics && w.properties.label == 'More').first);
+    // A co-host can edit and scan but not delete: no ··· on theirs.
+    expect(find.text('Co-host · Cedars Union · 5 going'), findsOneWidget);
+    final more = find.byWidgetPredicate((w) => w is Semantics && w.properties.label == 'More');
+    expect(more, findsNWidgets(2));
+    await tester.tap(more.first);
     await tester.pumpAndSettle();
     expect(find.text('Delete event'), findsOneWidget);
   });

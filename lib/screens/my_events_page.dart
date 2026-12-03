@@ -15,12 +15,13 @@ import 'scan_qr_page.dart';
 
 /// Your events (`EvMyTickets`), from the ticket icon on the Events tab: one page that scrolls.
 /// Upcoming (the next event as a large card, the rest as rows), Saved (a sideways row of
-/// flyers), then rows for the events the viewer hosts and for past events. Nothing at all:
-/// the empty state with the grey logo mark.
+/// flyers), then rows for My events (the events the viewer hosts or co-hosts) and for past
+/// events. Nothing at all: the empty state with the grey logo mark.
 ///
 /// With tickets (BACKEND_CHANGES B22) the card shows the count and Show tickets opens them
 /// (`EvTicket`); an RSVP has neither, so its button says View event and opens the event. Scanning a piece's code at an event sits in the
-/// header's right slot; hosting moved to "Events you host".
+/// header's right slot; hosting moved to "My events" (testing fix #6: renamed from "Events you
+/// host"; it shows "Didn't load" rather than vanishing when its request fails).
 class MyEventsPage extends StatefulWidget {
   const MyEventsPage({super.key, this.debugGoing, this.debugSaved, this.debugHosting, this.debugNow});
 
@@ -46,6 +47,7 @@ class _MyEventsPageState extends State<MyEventsPage> {
   List<StudioEvent>? _going;
   List<StudioEvent> _saved = const [];
   List<StudioEvent> _hosting = const [];
+  bool _hostingFailed = false;
   bool _failed = false;
 
   bool get _debug => widget.debugGoing != null;
@@ -68,17 +70,23 @@ class _MyEventsPageState extends State<MyEventsPage> {
     final service = EventService.instance;
     // Saved and hosting failing should not hide the events the viewer is going to.
     Future<List<StudioEvent>> orEmpty(Future<List<StudioEvent>> f) => f.catchError((_) => <StudioEvent>[]);
+    var hostingFailed = false;
     try {
       final results = await Future.wait([
         service.list(scope: 'going'),
         orEmpty(service.list(scope: 'saved')),
-        orEmpty(service.list(scope: 'hosting')),
+        service.hosting().catchError((_) {
+          hostingFailed = true;
+          return <StudioEvent>[];
+        }),
       ]);
       if (!mounted) return;
       setState(() {
         _going = results[0];
         _saved = results[1];
-        _hosting = results[2];
+        // A failed request keeps what was there and says so on the row.
+        if (!hostingFailed) _hosting = results[2];
+        _hostingFailed = hostingFailed;
         _failed = false;
       });
     } catch (_) {
@@ -155,7 +163,7 @@ class _MyEventsPageState extends State<MyEventsPage> {
       // Saved: bookmarked but not going; gone once it ends.
       final saved = _saved.where((e) => ahead(e) && !goingIds.contains(e.id)).toList()
         ..sort((a, b) => a.startsAt.compareTo(b.startsAt));
-      if (upcoming.isEmpty && saved.isEmpty && past.isEmpty && _hosting.isEmpty) {
+      if (upcoming.isEmpty && saved.isEmpty && past.isEmpty && _hosting.isEmpty && !_hostingFailed) {
         body = Center(
           child: StudioEmptyState(
             title: 'No events yet',
@@ -208,14 +216,20 @@ class _MyEventsPageState extends State<MyEventsPage> {
             ),
           );
         }
-        if (_hosting.isNotEmpty) {
+        final hostingRow = _hosting.isNotEmpty || _hostingFailed;
+        if (hostingRow) {
           children.add(const SizedBox(height: 30));
+          // Failed: the row stays, and My events asks again (with Try again if it fails there).
           children.add(
-            YourEventsLinkRow(label: 'Events you host', detail: '${_hosting.length}', onTap: _openHosting),
+            YourEventsLinkRow(
+              label: 'My events',
+              detail: _hostingFailed ? "Didn't load" : '${_hosting.length}',
+              onTap: _openHosting,
+            ),
           );
         }
         if (past.isNotEmpty) {
-          children.add(SizedBox(height: _hosting.isNotEmpty ? 0 : 30));
+          children.add(SizedBox(height: hostingRow ? 0 : 30));
           children.add(YourEventsLinkRow(label: 'Past events', onTap: () => _openPast(past)));
         }
         body = RefreshIndicator(
@@ -251,13 +265,45 @@ class _MyEventsPageState extends State<MyEventsPage> {
   }
 }
 
-/// Events you host (no board; `EvMyTickets` row style): drafts, published and cancelled, newest
-/// first, each with its state or headcount; + hosts another; ··· deletes.
+/// The line under a hosted event: "Draft", "Cancelled", or "Venue · 12 going"; "Co-host · …"
+/// for an event the viewer co-hosts.
+String hostedEventLine(StudioEvent e) {
+  final String line;
+  if (e.isDraft) {
+    line = 'Draft';
+  } else if (e.isCancelled) {
+    line = 'Cancelled';
+  } else {
+    final going = e.rsvpCount == 1 ? '1 going' : '${e.rsvpCount} going';
+    line = [e.venue, going].where((p) => p.isNotEmpty).join(' · ');
+  }
+  return isCohosted(e) ? 'Co-host · $line' : line;
+}
+
+/// An event the viewer co-hosts rather than hosts (BACKEND_CHANGES B41 sends these in
+/// `scope=hosting` with `viewerCanEdit`).
+bool isCohosted(StudioEvent e) => !e.isHost && e.viewerCanEdit;
+
+/// My events (no board; `EvMyTickets` row style; "Events you host" until testing fix #6):
+/// drafts, published and cancelled, newest first, each with its state or headcount; + hosts
+/// another; ··· deletes (the host only: a co-host can edit and scan, not delete).
 class HostedEventsPage extends StatefulWidget {
   const HostedEventsPage({super.key, this.debugEvents});
 
   @visibleForTesting
   final List<StudioEvent>? debugEvents;
+
+  static Future<void> open(BuildContext context) =>
+      Navigator.of(context).push<void>(MaterialPageRoute<void>(builder: (_) => const HostedEventsPage()));
+
+  /// A draft goes back into the hosting steps; anything else opens Manage event.
+  static Future<void> openEvent(BuildContext context, StudioEvent event) async {
+    if (event.isDraft) {
+      await HostEventPage.open(context, editing: event);
+    } else {
+      await HostManagePage.open(context, event);
+    }
+  }
 
   @override
   State<HostedEventsPage> createState() => _HostedEventsPageState();
@@ -277,7 +323,7 @@ class _HostedEventsPageState extends State<HostedEventsPage> {
   Future<void> _load() async {
     if (widget.debugEvents != null) return;
     try {
-      final events = await EventService.instance.list(scope: 'hosting');
+      final events = await EventService.instance.hosting();
       if (!mounted) return;
       setState(() {
         _events = events;
@@ -293,13 +339,8 @@ class _HostedEventsPageState extends State<HostedEventsPage> {
     _load();
   }
 
-  /// A draft goes back into the hosting steps; anything else opens Manage event.
   Future<void> _open(StudioEvent event) async {
-    if (event.isDraft) {
-      await HostEventPage.open(context, editing: event);
-    } else {
-      await HostManagePage.open(context, event);
-    }
+    await HostedEventsPage.openEvent(context, event);
     _load();
   }
 
@@ -338,13 +379,6 @@ class _HostedEventsPageState extends State<HostedEventsPage> {
     );
   }
 
-  String _line(StudioEvent e) {
-    if (e.isDraft) return 'Draft';
-    if (e.isCancelled) return 'Cancelled';
-    final going = e.rsvpCount == 1 ? '1 going' : '${e.rsvpCount} going';
-    return [e.venue, going].where((p) => p.isNotEmpty).join(' · ');
-  }
-
   @override
   Widget build(BuildContext context) {
     final c = context.studio;
@@ -353,7 +387,7 @@ class _HostedEventsPageState extends State<HostedEventsPage> {
       backgroundColor: c.background,
       appBar: StudioTopBar(
         context: context,
-        title: 'Events you host',
+        title: 'My events',
         actions: [
           IconButton(
             onPressed: _host,
@@ -391,22 +425,25 @@ class _HostedEventsPageState extends State<HostedEventsPage> {
                   for (var i = 0; i < events.length; i++)
                     YourEventRow(
                       event: events[i],
-                      line: _line(events[i]),
+                      line: hostedEventLine(events[i]),
                       first: i == 0,
                       onTap: () => _open(events[i]),
-                      trailing: Semantics(
-                        button: true,
-                        label: 'More',
-                        excludeSemantics: true,
-                        child: GestureDetector(
-                          onTap: () => _menu(events[i]),
-                          behavior: HitTestBehavior.opaque,
-                          child: SizedBox.square(
-                            dimension: 44,
-                            child: Center(child: StudioIcon(StudioIcons.more, size: 20, color: c.textTertiary)),
-                          ),
-                        ),
-                      ),
+                      // A co-host can't delete the event, so no ··· (the row's chevron instead).
+                      trailing: isCohosted(events[i])
+                          ? null
+                          : Semantics(
+                              button: true,
+                              label: 'More',
+                              excludeSemantics: true,
+                              child: GestureDetector(
+                                onTap: () => _menu(events[i]),
+                                behavior: HitTestBehavior.opaque,
+                                child: SizedBox.square(
+                                  dimension: 44,
+                                  child: Center(child: StudioIcon(StudioIcons.more, size: 20, color: c.textTertiary)),
+                                ),
+                              ),
+                            ),
                     ),
                 ],
               ),
