@@ -105,6 +105,13 @@ class _HostEventPageState extends State<HostEventPage> {
   bool _ticketed = false;
   final _types = <EventTicketType>[];
 
+  /// The free RSVP's max per order (testing fix #7; null for no limit). 1 keeps the plain
+  /// RSVP (no ticket types). 2, 4 or no limit is one free General Admission ticket type with
+  /// that max per order, [_freeType] once on the server: the ticketing spec's free ticket
+  /// (price 0), which the server issues at once with no payment.
+  int? _freeLimit = 1;
+  EventTicketType? _freeType;
+
   /// The ticket types on the server, by id: as opened, then kept up to date while saving, so
   /// only what changed is sent and a retry doesn't add a type twice.
   final _originalTypes = <String, EventTicketType>{};
@@ -180,14 +187,45 @@ class _HostEventPageState extends State<HostEventPage> {
 
   void _takeTypes(List<EventTicketType> types) {
     final open = types.where((t) => !t.closed && t.id.isNotEmpty).toList();
-    _types
-      ..clear()
-      ..addAll(open);
     _originalTypes
       ..clear()
       ..addAll({for (final t in open) t.id: t});
+    // A free RSVP for more than one each: its one free General Admission type.
+    if (open.length == 1 && _isFreeRsvpType(open.single)) {
+      _freeType = open.single;
+      _freeLimit = open.single.perOrderLimit;
+      _capacity = open.single.quantity ?? _capacity;
+      _types.clear();
+      _ticketed = false;
+      return;
+    }
+    _types
+      ..clear()
+      ..addAll(open);
     _ticketed = open.isNotEmpty;
   }
+
+  /// The type a free RSVP with a max per order other than 1 saves as (see [_freeLimit]).
+  static bool _isFreeRsvpType(EventTicketType t) =>
+      t.isFree &&
+      t.name == 'General Admission' &&
+      (t.includes ?? '').trim().isEmpty &&
+      t.saleStartsAt == null &&
+      t.saleEndsAt == null &&
+      t.perOrderLimit != 1;
+
+  /// What the free RSVP sends as ticket types: none for 1 each, else its one free type.
+  List<EventTicketType> get _freeTypes => _freeLimit == 1
+      ? const []
+      : [
+          EventTicketType(
+            id: _freeType?.id ?? '',
+            name: 'General Admission',
+            quantity: _capacity,
+            perOrderLimit: _freeLimit,
+            sortOrder: _freeType?.sortOrder,
+          ),
+        ];
 
   /// Everything the host can change, to tell whether leaving would lose anything.
   late String _initial;
@@ -204,6 +242,7 @@ class _HostEventPageState extends State<HostEventPage> {
     _delivery,
     _capacity,
     _ticketed,
+    _freeLimit,
     _types.map((t) => '${t.id}:${t.toJson()}').join(','),
     _refundPolicy,
     _ageLimit,
@@ -665,8 +704,12 @@ class _HostEventPageState extends State<HostEventPage> {
   }
 
   Future<void> _editTicket() async {
-    final result = await HostTicketPage.open(context, capacity: _capacity);
-    if (result != null && mounted) setState(() => _capacity = result.capacity);
+    final result = await HostTicketPage.open(context, capacity: _capacity, perOrderLimit: _freeLimit);
+    if (result == null || !mounted) return;
+    setState(() {
+      _capacity = result.capacity;
+      _freeLimit = result.perOrderLimit;
+    });
   }
 
   /// Paid tickets: ask for a seller profile first (the host's own event), then the first type.
@@ -761,7 +804,7 @@ class _HostEventPageState extends State<HostEventPage> {
     final t = _types[index];
     final extra = [
       if ((t.includes ?? '').trim().isNotEmpty) t.includes!.trim(),
-      if (t.perOrderLimit != null) 'Up to ${t.perOrderLimit} per order',
+      if (t.perOrderLimit != null) t.perOrderLimit == 1 ? 'One per order' : 'Up to ${t.perOrderLimit} per order',
     ].join(' · ');
     return Padding(
       padding: EdgeInsets.only(top: index == 0 ? 0 : 10),
@@ -842,7 +885,7 @@ class _HostEventPageState extends State<HostEventPage> {
                         const SizedBox(height: 3),
                         Text(_ticketLine, style: StudioType.label13(color: c.textPrimary)),
                         const SizedBox(height: 3),
-                        Text('One per person', style: StudioType.caption12(color: c.textSecondary)),
+                        Text(hostPerOrderLine(_freeLimit), style: StudioType.caption12(color: c.textSecondary)),
                       ],
                     ),
                   ),
@@ -1192,9 +1235,10 @@ class _HostEventPageState extends State<HostEventPage> {
             if (_date != null) Text(_date!.rangeLabel, style: StudioType.mono(12, color: c.textPrimary)),
           ]),
           card('Tickets', 1, [
-            if (!_ticketed || _types.isEmpty)
-              Text('General Admission · $_ticketLine', style: small)
-            else
+            if (!_ticketed || _types.isEmpty) ...[
+              Text('General Admission · $_ticketLine', style: small),
+              Text(hostPerOrderLine(_freeLimit), style: muted),
+            ] else
               for (final t in _types) Text('${t.name} · ${_typeLine(t)}', style: small),
             if (_anyPaid) Text('Refunds: ${_refundLabel(_refundPolicy)}', style: muted),
           ]),
@@ -1485,7 +1529,7 @@ class _HostEventPageState extends State<HostEventPage> {
   /// [_originalTypes], so a retry after a failure part way doesn't add a type twice.
   Future<void> _saveTypes(String eventId) async {
     final service = EventService.instance;
-    final wanted = _ticketed ? _types : <EventTicketType>[];
+    final wanted = _ticketed ? _types : [..._freeTypes];
     final wantedIds = {for (final t in wanted) t.id};
     for (final id in _originalTypes.keys.toList()) {
       if (wantedIds.contains(id)) continue;
@@ -1516,6 +1560,7 @@ class _HostEventPageState extends State<HostEventPage> {
         rethrow;
       }
     }
+    if (!_ticketed) _freeType = wanted.isEmpty ? null : wanted.single;
   }
 
   /// What differs between the server's [before] and the host's [now], as a PATCH body. The price

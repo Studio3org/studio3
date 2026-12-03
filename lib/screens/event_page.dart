@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../models/studio_event.dart';
 import '../services/api_exception.dart';
+import '../services/auth_session.dart';
 import '../services/event_service.dart';
 import '../services/saved_content_store.dart';
 import '../utils/require_login.dart';
@@ -23,13 +24,25 @@ import 'my_events_page.dart';
 /// Featured; the range's list; From artists you follow, Workshops and classes, Exhibitions
 /// as sideways rows; Browse by category.
 ///
+/// My events (testing fix #6, no board; plan 0.3): for someone who hosts or co-hosts, a
+/// sideways row of their own events above Featured, upcoming first, then drafts marked
+/// Draft; See all opens the whole list. It is theirs, so the range, place and search leave it
+/// alone. A failed request says so with Try again.
+///
 /// The range, place and search go to the server (BACKEND_CHANGES B23): browse comes back
 /// narrowed, with the team's Featured pick, and Near me lists the server's cities. The same
 /// rules also run here over what came back, so the cached tab paints right before the
 /// narrowed one arrives; with no Featured pick in range, the soonest event that starts today
 /// or later stands in.
 class EventPage extends StatefulWidget {
-  const EventPage({super.key, this.debugBrowse, this.debugNow, this.debugRefine, this.debugCities});
+  const EventPage({
+    super.key,
+    this.debugBrowse,
+    this.debugNow,
+    this.debugRefine,
+    this.debugCities,
+    this.debugLoadHosting,
+  });
 
   /// For tests: the browse response and the clock.
   @visibleForTesting
@@ -43,6 +56,10 @@ class EventPage extends StatefulWidget {
   debugRefine;
   @visibleForTesting
   final Future<List<String>> Function()? debugCities;
+
+  /// For tests: My events (the viewer's hosted events), as if signed in.
+  @visibleForTesting
+  final Future<List<StudioEvent>> Function()? debugLoadHosting;
 
   @override
   State<EventPage> createState() => _EventPageState();
@@ -71,12 +88,22 @@ class _EventPageState extends State<EventPage> with ScrollsToTopOnDoubleTap<Even
   EventFilters _filters = const EventFilters();
   String _place = 'Near me';
 
+  /// My events: the viewer's hosted and co-hosted events (null until known), and whether the
+  /// last request for them failed.
+  List<StudioEvent>? _hosting;
+  bool _hostingFailed = false;
+
   DateTime get _now => widget.debugNow ?? DateTime.now();
 
   @override
   void initState() {
     super.initState();
     _store.addListener(_onStore);
+    if (_hostingLoader != null && widget.debugLoadHosting == null) {
+      // Last time's list paints at once, so the row doesn't push Featured down later.
+      _hosting = EventService.instance.peekHostingCached();
+    }
+    _loadHosting();
     final given = widget.debugBrowse;
     if (given != null) {
       _browse = given;
@@ -178,7 +205,106 @@ class _EventPageState extends State<EventPage> with ScrollsToTopOnDoubleTap<Even
     if (mounted) setState(() {});
   }
 
+  /// How My events loads: only for someone signed in.
+  Future<List<StudioEvent>> Function()? get _hostingLoader {
+    if (widget.debugLoadHosting != null) return widget.debugLoadHosting;
+    if (widget.debugBrowse != null || !AuthSession.instance.isLoggedIn) return null;
+    return EventService.instance.hosting;
+  }
+
+  /// A failure keeps the list on screen, if there is one; with none, the row says so.
+  Future<void> _loadHosting() async {
+    final load = _hostingLoader;
+    if (load == null) return;
+    try {
+      final events = await load();
+      if (!mounted) return;
+      setState(() {
+        _hosting = events;
+        _hostingFailed = false;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _hostingFailed = true);
+    }
+  }
+
+  /// My events on the tab: upcoming soonest first, then drafts. Past and cancelled ones are
+  /// under See all.
+  List<StudioEvent> get _myEvents {
+    final all = _hosting ?? const <StudioEvent>[];
+    int bySoonest(StudioEvent a, StudioEvent b) => a.startsAt.compareTo(b.startsAt);
+    return [
+      ...all.where((e) => e.isPublished && e.endsAt.isAfter(_now)).toList()..sort(bySoonest),
+      ...all.where((e) => e.isDraft).toList()..sort(bySoonest),
+    ];
+  }
+
+  Future<void> _openHostedEvent(StudioEvent event) async {
+    await HostedEventsPage.openEvent(context, event);
+    _loadHosting();
+  }
+
+  Future<void> _openMyEvents() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => HostedEventsPage(debugEvents: widget.debugLoadHosting != null ? _hosting : null),
+      ),
+    );
+    _loadHosting();
+  }
+
+  List<Widget> _myEventsSection() {
+    final mine = _myEvents;
+    if (mine.isNotEmpty) {
+      return [
+        EventSectionTitle(title: 'My events', onSeeAll: _openMyEvents),
+        EventCardRow(
+          children: [
+            for (final e in mine.take(10))
+              EventPosterCard(
+                key: ValueKey('my-event-${e.id}'),
+                event: e,
+                saved: false,
+                onTap: () => _openHostedEvent(e),
+                onSave: null,
+                now: _now,
+                detail: hostedEventLine(e),
+              ),
+          ],
+        ),
+        const SizedBox(height: 18),
+      ];
+    }
+    if (_hostingFailed && _hosting == null) {
+      return [
+        const EventSectionTitle(title: 'My events'),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 18),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  "Your events didn't load.",
+                  style: StudioType.body14(color: context.studio.textSecondary),
+                ),
+              ),
+              StudioButton(
+                label: 'Try again',
+                variant: StudioButtonVariant.outline,
+                expand: false,
+                height: 36,
+                onPressed: _loadHosting,
+              ),
+            ],
+          ),
+        ),
+      ];
+    }
+    return const [];
+  }
+
   Future<void> _load({bool fresh = false}) async {
+    if (fresh) _loadHosting();
     if (widget.debugBrowse != null) return;
     try {
       final browse = fresh
@@ -249,7 +375,7 @@ class _EventPageState extends State<EventPage> with ScrollsToTopOnDoubleTap<Even
     }
     if (!mounted) return;
     await HostEventPage.open(context);
-    // A newly published event belongs on the tab straight away.
+    // A newly published event (or a saved draft) belongs on the tab straight away.
     if (mounted) _load(fresh: true);
   }
 
@@ -261,7 +387,9 @@ class _EventPageState extends State<EventPage> with ScrollsToTopOnDoubleTap<Even
     )) {
       return;
     }
-    if (mounted) MyEventsPage.open(context);
+    if (!mounted) return;
+    await Navigator.of(context).push<void>(MaterialPageRoute<void>(builder: (_) => const MyEventsPage()));
+    _loadHosting();
   }
 
   List<StudioEvent> get _all {
@@ -574,6 +702,7 @@ class _EventPageState extends State<EventPage> with ScrollsToTopOnDoubleTap<Even
                 onFilters: _openFilters,
                 filtersActive: _filters.isActive,
               ),
+              ..._myEventsSection(),
               ...body,
             ],
           ),

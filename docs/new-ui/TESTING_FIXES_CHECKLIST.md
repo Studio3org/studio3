@@ -156,16 +156,34 @@ Today: feeds already use `CachedNetworkImage` with `memCacheWidth`. Causes found
   ~198) and `_canLoadMore` (~418) then stays false until pull-to-refresh; a background refresh
   (`_mergeBackgroundPage` ~209) replaces the list with page 1, so a scrolled list can shrink or
   jump.
-- [ ] Upload JPEG (quality ~85, long edge ≤ 2048) instead of PNG; keep the 3:4 crop as is.
-- [ ] Backend: make small versions on upload (e.g. 480 and 1080 wide) and return them with each
-      image; the feed and grids use the small one, the piece page the full one. (New B entry.)
-- [ ] Until then: `memCacheWidth` sized to the tile on every grid (profile, Explore, Saved).
-- [ ] Prefetch the images of the next ~6 posts (`precacheImage` with the cached provider).
-- [ ] A failed "load more" retries (on the next scroll, plus a "Try again" row), never stops.
-- [ ] A background refresh adds new posts on top without dropping what is loaded below.
-- [ ] Same check for Explore, Reels and profile grids.
-- [ ] Tests: a failed page then a good one keeps loading on scroll; a background refresh keeps
-      the scrolled items (`home_feed_flow_test.dart`).
+- [x] Upload JPEG (quality ~85, long edge ≤ 2048) instead of PNG; keep the 3:4 crop as is.
+      (2 Dec: `PostImageRenderer` encodes JPEG 85 off the UI thread; the long edge was already
+      1920. Pieces, Scenes and event flyers. A see-through photo comes out white.)
+- [x] Backend: make small versions on upload (e.g. 480 and 1080 wide) and return them with each
+      image; the feed and grids use the small one, the piece page the full one. Written up as
+      **B40** in `BACKEND_CHANGES.md` (uploads go straight to S3, so it is an S3 event or a
+      worker). The app part waits for it.
+- [x] Until then: `memCacheWidth` sized to the tile on every grid. Home, Explore, Saved and the
+      profile masonry grid already had it; added to the profile collection grid, seller pieces,
+      the series shelf and the series page (new `widgets/sized_network_image.dart`).
+- [x] Prefetch the images of the next 6 posts on Home (`FeedImagePrefetch` in
+      `utils/feed_paging.dart`), at the card's decode width so the cached image is the one drawn.
+- [x] A failed "load more" shows "Couldn't load more" with Try again under the list, and the
+      next scroll the person starts asks once more; it never retries in a loop on its own.
+      Home (All and Available) and Explore.
+- [x] A background refresh (and coming back online) adds new posts on top and refreshes the
+      loaded ones in place, without dropping what is loaded below (`mergeFreshFirstPage`).
+      Pull-to-refresh at the top still starts over.
+- [x] Same check for Explore, Reels and profile grids. Explore: Try again, the merge, and a
+      failed refresh no longer empties the grid. Reels: retried on the next swipe already; a
+      background refresh now only refreshes the loaded videos in place (never reorders the one
+      playing), and a failed refresh keeps them. Profile grids load whole lists (no paging).
+- [x] Tests: a failed page shows Try again, doesn't loop, and the next scroll or Try again
+      loads it; a fresh first page after scrolling keeps every page and the scroll position;
+      the next 6 photos are fetched at the card's width, once each; the merge rule
+      (`home_feed_flow_test.dart`). Explore: Try again and the next scroll; a failed refresh
+      keeps the grid (`flow_discover_test.dart`). The upload is a JPEG
+      (`post_flow_e2e_test.dart`).
 - [ ] Device: scroll 100+ posts on mobile data. iPhone [ ] Android [ ]
 
 ### 6. Hosted events show, as "My events" (Events)
@@ -174,13 +192,28 @@ Today: hosted events are not on the Events tab itself, only a link row inside "Y
 swallowed (`screens/my_events_page.dart` ~70), so the row vanishes. Label "Events you host" at
 `my_events_page.dart` ~214 and title ~356. Server `scope=hosting` looks right (drafts
 included; co-hosted events are not).
-- [ ] Rename to **"My events"** (row, page title, comments).
-- [ ] Show the person's hosted events on the Events tab (upcoming first, drafts marked), and
-      check the canvas for where they belong.
-- [ ] A failed request shows an error with Try again, not nothing.
-- [ ] Ask whether co-hosted events count; if so, backend: include them in `scope=hosting`.
-- [ ] Tests: update `ev_my_tickets_test.dart` (~131, ~162–174) for "My events"; hosted list
-      shows after a failed then good request.
+- [x] Rename to **"My events"** (row, page title, comments). (3 Dec: the row on Your events
+      and the list's title; Your events itself keeps its name.)
+- [x] Show the person's hosted events on the Events tab (upcoming first, drafts marked), and
+      check the canvas for where they belong. The canvas has no place for them; decided 2 Dec:
+      a **My events** sideways row of flyers above Featured, only for someone with an event
+      coming up or a draft. Upcoming soonest first, then drafts (the card's line says
+      "Draft"), no bookmark; See all opens the whole list (past and cancelled too). The range,
+      place and search leave it alone. Kept on the phone, so it paints at once next time
+      instead of pushing Featured down. Plan 0.3.
+- [x] A failed request shows an error with Try again, not nothing. Events tab: "Your events
+      didn't load." with Try again under My events. Your events: the My events row stays with
+      "Didn't load", and opening it asks again (its own Try again if that fails too).
+- [x] Ask whether co-hosted events count. Yes (2 Dec). Written up as **B41** in
+      `BACKEND_CHANGES.md` (`scope=hosting` adds accepted co-hosts, with `viewerCanEdit`).
+      The app part is done: "Co-host · …" on the card, and no Delete for a co-host (the spec:
+      co-hosts edit and scan; deleting and cancelling stay the host's).
+- [x] Tests: `ev_my_tickets_test.dart` for "My events" and a co-hosted event (no ···);
+      `ev_tab_test.dart` "My events" group: above Featured in order, no bookmark, the range
+      leaves it alone, See all, a failed then good request through Try again, no row for a
+      guest or with nothing coming up; `event_flow_e2e_test.dart`: a failed hosting request
+      on Your events shows "Didn't load" and My events loads it, and the Events tab's Try again
+      brings the draft in.
 - [ ] Device: host account with a draft, a published and a past event. iPhone [ ] Android [ ]
 
 ### 7. Ticket limit per person (Events)
@@ -188,18 +221,28 @@ Today: free RSVP shows a fixed "One per person" (`screens/host/host_event_page.d
 its editor has no limit. Paid ticket types have a free-text "Max per order"
 (`host_ticket_page.dart` ~327 → `perOrderLimit`), which the server already stores
 (`TicketType.max_per_order`, 1–50, empty = no limit).
-- [ ] Ticket type editor: choices **1, 2, 4, No limit** (chips) in place of the text field;
-      saved as `perOrderLimit` (null for No limit).
-- [ ] The row on the event's ticket list shows the chosen limit, not "One per person".
-- [ ] Free events (decision #7, as the spec): the host's free (RSVP) editor gets the same 1, 2,
+- [x] Ticket type editor: choices **1, 2, 4, No limit** (chips) in place of the text field;
+      saved as `perOrderLimit` (null for No limit). (3 Dec: `HostPerOrderChips` in
+      `widgets/host/host_widgets.dart`, under a "Max per order" label with one grey line. A
+      limit saved before as another number, say 6, keeps a chip of its own.)
+- [x] The row on the event's ticket list shows the chosen limit, not "One per person". The free
+      card says "One per person" (1), "Up to 4 per order" or "No limit per order"; a type card
+      "One per order" or "Up to 4 per order"; Review shows the free one's line too.
+- [x] Free events (decision #7, as the spec): the host's free (RSVP) editor gets the same 1, 2,
       4, No limit choice, saved as `perOrderLimit` on the event's free ticket type (price 0),
       created if the event has none. "One per person" shows only when the limit is 1.
-- [ ] Guest side: a limit of 1 keeps the one-tap Reserve; above 1, Choose tickets shows − and +
+      1 stays the plain RSVP (no ticket type, as before); 2, 4 or No limit saves one free
+      General Admission type with that limit and the cap as its quantity. An event with that
+      one type opens as Free (RSVP), and going back to 1 takes the type off (tickets already
+      issued stay valid). No backend change.
+- [x] Guest side: a limit of 1 keeps the one-tap Reserve; above 1, Choose tickets shows − and +
       up to the limit and Reserve places a free order (`POST` order, total 0: tickets come back
-      at once, no payment screen).
-- [ ] Checkout never lets a buyer pick more than the limit (check `ev_choose_tickets`).
-- [ ] Tests: each choice saves the right value; the summary text; a free event with limit 4
-      reserves 3 with no payment step (`ticketing_phase3_test.dart`, `host_test.dart`).
+      at once, no payment screen). Already built with B22; now tested for this case.
+- [x] Checkout never lets a buyer pick more than the limit (check `ev_choose_tickets`): + stops
+      at the limit (or the places left, if fewer), and the server answers 409 past it.
+- [x] Tests: each choice saves the right value; the summary text; a free event with limit 4
+      reserves 3 with no payment step (`ticketing_phase3_test.dart` "max per order" group, 5
+      tests; `host_test.dart` checks "One per person").
 - [ ] Device. iPhone [ ] Android [ ]
 
 ### 8. Full event location (Events)
@@ -511,7 +554,7 @@ Write each one up as a new B entry when its item is started.
 | Item | Change | Needed for |
 | --- | --- | --- |
 | 5 | Small versions of every uploaded image, returned with the image | fast feeds |
-| 6 | (if wanted) co-hosted events in `scope=hosting` | My events |
+| 6 | Co-hosted events in `scope=hosting`: written up as **B41** (2026-12-03) | My events |
 | 9 | (optional) a new file name per profile or cover upload | cache safety |
 | 14 | `onboarding/complete` no longer requires `taste_preferences` | **blocks #14** |
 | 15 | A list of "What brings you" answers | **blocks #15** |

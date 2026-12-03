@@ -16,15 +16,17 @@ typedef HostTicketEdit = ({EventTicketType? type, bool removed});
 /// Ticket type (`HostEditTicket`).
 ///
 /// Two uses:
-/// - An event with no ticket types (a free RSVP, [HostTicketPage.new]): the name (General
-///   Admission, fixed), "Limit how many" with Tickets available in Mono under it when on, and
-///   Save ticket type. Pops `(capacity: …)`, null capacity for no limit.
+/// - A free RSVP ([HostTicketPage.new]): the name (General Admission, fixed), "Limit how many"
+///   with Tickets available in Mono under it when on, Max per order (1, 2, 4 or No limit), and
+///   Save ticket type. Pops `(capacity: …, perOrderLimit: …)`, null for no limit.
 /// - One of the event's ticket types (BACKEND_CHANGES B22, [HostTicketPage.type]): the name,
 ///   Free or Paid with its price, what's included, Limit how many, Max per order, and when the
 ///   sale starts and ends. "You receive $X per ticket" shows when the server sent the host's
 ///   share. Pops a [HostTicketEdit].
+///
+/// Max per order is chips since testing fix #7 (it was a number field).
 class HostTicketPage extends StatefulWidget {
-  const HostTicketPage({super.key, this.capacity}) : type = null, editsType = false, isNew = false, canRemove = false, checkSeller = true, startPaid = false, debugNow = null;
+  const HostTicketPage({super.key, this.capacity, this.perOrderLimit = 1}) : type = null, editsType = false, isNew = false, canRemove = false, checkSeller = true, startPaid = false, debugNow = null;
 
   const HostTicketPage.type({
     super.key,
@@ -35,9 +37,13 @@ class HostTicketPage extends StatefulWidget {
     this.startPaid = false,
     @visibleForTesting this.debugNow,
   }) : capacity = null,
+       perOrderLimit = null,
        editsType = true;
 
   final int? capacity;
+
+  /// The free RSVP's max per order (1 keeps it a plain RSVP); null for no limit.
+  final int? perOrderLimit;
 
   /// The type being edited; null for a new one.
   final EventTicketType? type;
@@ -57,9 +63,13 @@ class HostTicketPage extends StatefulWidget {
   /// For tests: the sale date sheet's today.
   final DateTime? debugNow;
 
-  static Future<({int? capacity})?> open(BuildContext context, {int? capacity}) {
-    return Navigator.of(context).push<({int? capacity})>(
-      MaterialPageRoute(builder: (_) => HostTicketPage(capacity: capacity)),
+  static Future<({int? capacity, int? perOrderLimit})?> open(
+    BuildContext context, {
+    int? capacity,
+    int? perOrderLimit = 1,
+  }) {
+    return Navigator.of(context).push<({int? capacity, int? perOrderLimit})>(
+      MaterialPageRoute(builder: (_) => HostTicketPage(capacity: capacity, perOrderLimit: perOrderLimit)),
     );
   }
 
@@ -103,7 +113,7 @@ class _HostTicketPageState extends State<HostTicketPage> {
     text: (_type?.priceCents ?? 0) > 0 ? (_type!.priceCents / 100).toStringAsFixed(2) : '',
   );
   late final _includes = TextEditingController(text: _type?.includes ?? '');
-  late final _perOrder = TextEditingController(text: _type?.perOrderLimit?.toString() ?? '');
+  late int? _perOrder = widget.editsType ? _type?.perOrderLimit : widget.perOrderLimit;
   late DateTime? _saleStarts = _type?.saleStartsAt;
   late DateTime? _saleEnds = _type?.saleEndsAt;
 
@@ -116,7 +126,6 @@ class _HostTicketPageState extends State<HostTicketPage> {
     _name.dispose();
     _price.dispose();
     _includes.dispose();
-    _perOrder.dispose();
     super.dispose();
   }
 
@@ -127,14 +136,11 @@ class _HostTicketPageState extends State<HostTicketPage> {
     return v == null ? null : (v * 100).round();
   }
 
-  int? get _perOrderValue => int.tryParse(_perOrder.text.trim());
-
   bool get _valid {
     if (_limit && (_value ?? 0) < 1) return false;
     if (!widget.editsType) return true;
     if (_name.text.trim().isEmpty) return false;
     if (_paid && (_priceCents ?? 0) < 50) return false;
-    if (_perOrder.text.trim().isNotEmpty && (_perOrderValue ?? 0) < 1) return false;
     final starts = _saleStarts;
     final ends = _saleEnds;
     if (starts != null && ends != null && !ends.isAfter(starts)) return false;
@@ -170,7 +176,7 @@ class _HostTicketPageState extends State<HostTicketPage> {
 
   void _save() {
     if (!widget.editsType) {
-      Navigator.pop(context, (capacity: _limit ? _value : null));
+      Navigator.pop(context, (capacity: _limit ? _value : null, perOrderLimit: _perOrder));
       return;
     }
     final before = _type;
@@ -181,7 +187,7 @@ class _HostTicketPageState extends State<HostTicketPage> {
       priceCents: _paid ? (_priceCents ?? 0) : 0,
       includes: includes.isEmpty ? null : includes,
       left: before?.left,
-      perOrderLimit: _perOrder.text.trim().isEmpty ? null : _perOrderValue,
+      perOrderLimit: _perOrder,
       quantity: _limit ? _value : null,
       sold: before?.sold,
       hostNetCents: before?.hostNetCents,
@@ -321,18 +327,22 @@ class _HostTicketPageState extends State<HostTicketPage> {
                 style: StudioType.caption12(color: c.textSecondary),
               ),
             ),
-          if (widget.editsType) ...[
-            const SizedBox(height: 18),
-            StudioUnderlineField(
-              label: 'Max per order',
-              controller: _perOrder,
-              hint: 'No limit',
-              mono: true,
-              valueSize: 16,
-              keyboardType: TextInputType.number,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              onChanged: (_) => setState(() {}),
+          const HostLabel('Max per order', top: 18),
+          HostPerOrderChips(
+            value: _perOrder,
+            saved: widget.editsType ? _type?.perOrderLimit : widget.perOrderLimit,
+            onChanged: (limit) => setState(() => _perOrder = limit),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              widget.editsType
+                  ? 'How many one person can get in one go.'
+                  : 'How many one person can reserve. 1 keeps it a one-tap RSVP.',
+              style: StudioType.caption12(color: c.textSecondary),
             ),
+          ),
+          if (widget.editsType) ...[
             const SizedBox(height: 8),
             HostNavRow(
               label: 'Sale starts',
