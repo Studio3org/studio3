@@ -69,6 +69,8 @@ app can ship before the backend.
 | [x] | B40 | Small versions of every uploaded photo, returned as `imageSizes` (testing fix #5, 2026-12-02; built 2026-12-04, not committed) | Feeds, grids, Explore (photos load slowly) | 062 (`media_sizes`) |
 | [x] | B41 | Co-hosted events in `scope=hosting` (testing fix #6, 2026-12-03; built 2026-12-04, not committed) | My events (Events tab row, Your events) | none |
 | [x] | B42 | A new file name for every profile photo and cover upload (testing fix #9; built 2026-12-04, not committed) | Sign up and Edit profile (a second cover showed the first) | none |
+| [ ] | B43 | Finishing sign up no longer needs a taste (testing fix #14, 2026-12-04) | Sign up (the taste step is gone) | none |
+| [ ] | B44 | Several answers to "What brings you to Studio 3?" kept as `roles` (testing fix #15, 2026-12-04) | `SignIn4Intention`; ranking (#21) | 063 (`users.roles`) |
 | [ ] | — | [Server bugs found while building auctions](#server-bugs-found-while-building-auctions) (6 besides B16) | Bidding | — |
 
 The server has to be redeployed for B3–B5 to be live.
@@ -1091,6 +1093,49 @@ stored on the server.
 **Deploy.** Migration `050_scene_extras`.
 
 ---
+
+## B44. Several answers to "What brings you to Studio 3?" — Pending
+
+**Why.** Device testing (fix #15): people come for more than one reason, so the role step now
+takes one or more answers. Decided 2 Dec 2026 (#15): artist wins (an artist profile if Artist is
+among them), else collector, else enthusiast; every answer is kept, for ranking (e.g. the Events
+Home feed, #21). Today `PATCH /api/user/me/role` takes one `role` and `users.role` is one string.
+
+- [ ] A list column, `users.roles` (strings from `ALLOWED_ROLES`), migration 063; empty for
+      existing accounts (read as `[role]` where a list is needed)
+- [ ] `PATCH /api/user/me/role` accepts `roles` (a list, each one of `ALLOWED_ROLES`, duplicates
+      dropped, may be empty). With a non-empty `roles`, `role` is set by the server as the main
+      one: `artist` if in it, else `collector`, else `enthusiast`, whatever `role` says. With no
+      `roles` (older apps), `roles` becomes `[role]`. With `roles: []` (Skip for now), `role` as
+      sent (the app sends `enthusiast`)
+- [ ] `role` stays the one the profile, the feed and everything else read; `roles` is returned
+      on the own profile (`GET`/`PATCH /api/user/me`) and used only for ranking
+- [ ] Tests: two answers kept, main role artist; collector + enthusiast → collector; an older
+      app's `{role}` alone; an unknown role refused; `roles: []`
+
+**App (done, 2026-12-04, works with today's server).** The answers toggle on their own,
+Continue is grey until one is picked, and it sends `{"role": <main>, "roles": [...]}`: today's
+server ignores `roles` and saves the main role, which the app works out by the same rule
+(`UserService.mainRole`). Skip for now sends `{"role": "enthusiast", "roles": []}` (the server
+needs a role to finish sign up).
+
+## B43. Finishing sign up no longer needs a taste — Pending
+
+**Why.** Device testing (fix #14): the taste step (3+ mediums, styles and themes) is gone from
+sign up. `POST /api/user/me/onboarding/complete` still refuses with "Set your preferences before
+completing onboarding." while `users.taste_preferences` is empty
+(`modules/user/user_controller.py` `onboarding_complete`).
+
+- [ ] `onboarding_complete`: drop the `taste_preferences` check (keep the role check)
+- [ ] Keep `taste_preferences` and `POST /api/user/me/onboarding/preferences`: older apps still
+      send it, and the feed (`feeds/feed_extras.py`) and the profile's mediums read it; an
+      empty taste already means "no taste"
+- [ ] Test: complete with a role and no taste → 200, `onboardingComplete: true`
+
+**App (done, 2026-12-04, works with today's server).** No taste step. When finishing is refused
+for the taste, the app saves an empty one (`PATCH /api/user/me {"mediums": []}`, which today's
+server stores as `{"mediums": []}`) and finishes (`UserService.completeOnboarding`). It only
+happens on that refusal, so a saved taste is never touched; the fallback can go once B43 is live.
 
 ## B42. A new file name for every profile photo and cover upload — Done 2026-12-04 (not committed yet)
 

@@ -187,7 +187,7 @@ void main() {
           initialRoute: '/onboarding',
           routes: {
             '/': (_) => const Scaffold(body: Text('Home')),
-            '/onboarding': (_) => const OnboardingPage(initialStep: 2),
+            '/onboarding': (_) => const OnboardingPage(initialStep: 1),
           },
         ),
       );

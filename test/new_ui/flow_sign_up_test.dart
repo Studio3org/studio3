@@ -6,7 +6,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:studio3/data/post_picker_options.dart';
 import 'package:studio3/main.dart' show AuthGate;
 import 'package:studio3/models/auth_user.dart';
 import 'package:studio3/screens/home_feed_page.dart';
@@ -80,7 +79,6 @@ class _Fake implements HttpClientAdapter {
           'data': {'accessToken': 'token', 'user': _account(onboarded: false)},
         };
       case 'PATCH /api/user/me/role' ||
-          'POST /api/user/me/onboarding/preferences' ||
           'POST /api/user/me/onboarding/photos' ||
           'POST /api/user/me/onboarding/complete':
         break;
@@ -277,30 +275,21 @@ void main() {
       expect(Navigator.of(tester.element(find.byType(WelcomePage))).canPop(), isFalse);
       await _tap(tester, _primary('Get Started'));
 
-      // Role: needs one, then saves it.
+      // What brings you: one or more answers (testing fix #15); Continue waits for one.
       expect(find.text('What brings you to Studio 3?'), findsOneWidget);
-      await _tap(tester, _button('Continue'));
-      expect(find.text('Please select a role'), findsOneWidget);
-      expect(_server.bodies('PATCH', '/api/user/me/role'), isEmpty);
+      expect(tester.widget<StudioButton>(_button('Continue')).onPressed, isNull);
       await _tap(tester, find.text('Collecting art'));
+      await _tap(tester, find.text('Sharing my work'));
       await _tap(tester, _button('Continue'));
-      expect(_server.bodies('PATCH', '/api/user/me/role').single, {'role': 'collector'});
-
-      // Taste: three in each group.
-      expect(find.text('Your taste'), findsOneWidget);
-      await _tap(tester, _button('Continue'));
-      expect(find.text('Select at least 3 in each category'), findsOneWidget);
-      final mediums = PostMediumOptions.all.take(3).toList();
-      final styles = PostStyleOptions.all.take(3).toList();
-      for (final name in [...mediums.map((o) => o.name), ...styles.map((o) => o.name), 'Nature', 'Urban', 'Memory']) {
-        await _tap(tester, find.widgetWithText(StudioChip, name).first);
-      }
-      await _tap(tester, _button('Continue'));
-      expect(_server.bodies('POST', '/api/user/me/onboarding/preferences').single, {
-        'mediums': mediums.map((o) => o.id).toList(),
-        'styles': styles.map((o) => o.id).toList(),
-        'themes': ['Nature', 'Urban', 'Memory'],
+      // Both are sent; the main one is artist (decision #15).
+      expect(_server.bodies('PATCH', '/api/user/me/role').single, {
+        'role': 'artist',
+        'roles': ['collector', 'artist'],
       });
+      expect(AuthSession.instance.user!.role, 'artist');
+
+      // No taste step any more (testing fix #14): straight to the photo.
+      expect(find.text('Your taste'), findsNothing);
 
       // Photo: optional; Finish skips it and completes onboarding.
       expect(find.text('Add a photo'), findsWidgets);
@@ -326,9 +315,9 @@ void main() {
         _server.requests.where((r) => r.path == '/api/feed/for-you').last.auth,
         'Bearer token',
       );
+      expect(_server.requests.where((r) => r.path == '/api/user/me/onboarding/preferences'), isEmpty);
       for (final path in [
         '/api/user/me/role',
-        '/api/user/me/onboarding/preferences',
         '/api/user/me/onboarding/photos',
         '/api/user/me/onboarding/complete',
       ]) {

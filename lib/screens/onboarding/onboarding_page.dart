@@ -2,7 +2,6 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
-import '../../data/post_picker_options.dart';
 import '../../services/api_exception.dart';
 import '../../services/auth_session.dart';
 import '../../services/media_service.dart';
@@ -16,11 +15,12 @@ import '../../widgets/profile_cover_image.dart';
 import '../../widgets/studio_loading.dart';
 import '../signup_page.dart';
 
-/// Multi-step onboarding: role → preferences → photos → complete.
+/// Onboarding after the account is made: what brings you (one or more answers) → photos →
+/// complete. The taste step (mediums, styles, themes) was removed (testing fix #14).
 class OnboardingPage extends StatefulWidget {
   const OnboardingPage({super.key, this.initialStep = 0});
 
-  /// 0 role, 1 preferences, 2 photos.
+  /// 0 what brings you, 1 photos.
   final int initialStep;
 
   @override
@@ -28,12 +28,11 @@ class OnboardingPage extends StatefulWidget {
 }
 
 class _OnboardingPageState extends State<OnboardingPage> {
-  late int _step = widget.initialStep.clamp(0, 2);
+  late int _step = widget.initialStep.clamp(0, 1);
   bool _loading = false;
-  String? _role;
-  final Set<String> _mediums = {};
-  final Set<String> _styles = {};
-  final Set<String> _themes = {};
+
+  /// Every answer to "What brings you" (testing fix #15), in the order of [_roleOptions].
+  final Set<String> _roles = {};
   String? _profilePhotoUrl;
   String? _coverPhotoUrl;
 
@@ -46,67 +45,22 @@ class _OnboardingPageState extends State<OnboardingPage> {
 
   bool get _uploadingPhoto => _uploadingProfile || _uploadingCover;
 
-  static const _roles = [
+  static const _roleOptions = [
     ('collector', 'Collecting art', 'Available pieces and prices first'),
     ('artist', 'Sharing my work', 'Post pieces and build a following'),
     ('enthusiast', 'Exploring and events', "A bit of everything, plus what's on at The Space"),
   ];
 
-  static const _themeOptions = [
-    'Nature',
-    'Urban',
-    'Portrait',
-    'Abstract',
-    'Memory',
-    'Identity',
-    'Landscape',
-    'Still life',
-    'Figurative',
-    'Surreal',
-  ];
-
   Future<void> _next() async {
     if (_step == 0) {
-      if (_role == null) {
-        _showError('Please select a role');
-        return;
-      }
-      setState(() => _loading = true);
-      try {
-        await UserService.instance.setRole(_role!);
-        if (!mounted) return;
-        setState(() => _step = 1);
-      } catch (e) {
-        _showError(e);
-      } finally {
-        if (mounted) setState(() => _loading = false);
-      }
+      await _saveRoles([
+        for (final option in _roleOptions)
+          if (_roles.contains(option.$1)) option.$1,
+      ]);
       return;
     }
 
     if (_step == 1) {
-      if (_mediums.length < 3 || _styles.length < 3 || _themes.length < 3) {
-        _showError('Select at least 3 in each category');
-        return;
-      }
-      setState(() => _loading = true);
-      try {
-        await UserService.instance.setOnboardingPreferences(
-          mediums: _mediums.toList(),
-          styles: _styles.toList(),
-          themes: _themes.toList(),
-        );
-        if (!mounted) return;
-        setState(() => _step = 2);
-      } catch (e) {
-        _showError(e);
-      } finally {
-        if (mounted) setState(() => _loading = false);
-      }
-      return;
-    }
-
-    if (_step == 2) {
       setState(() => _loading = true);
       try {
         if (_profilePhotoUrl == null && SignupExtras.photoPath != null) {
@@ -143,6 +97,21 @@ class _OnboardingPageState extends State<OnboardingPage> {
       } finally {
         if (mounted) setState(() => _loading = false);
       }
+    }
+  }
+
+  /// Saves the answers and goes on to the photos. None is Skip for now: the server needs a
+  /// role to finish sign up, so it gets the neutral one (Exploring and events).
+  Future<void> _saveRoles(List<String> roles) async {
+    setState(() => _loading = true);
+    try {
+      await UserService.instance.setRoles(roles);
+      if (!mounted) return;
+      setState(() => _step = 1);
+    } catch (e) {
+      _showError(e);
+    } finally {
+      if (mounted) setState(() => _loading = false);
     }
   }
 
@@ -211,25 +180,21 @@ class _OnboardingPageState extends State<OnboardingPage> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             StudioButton(
-              label: _step == 2 ? 'Finish' : 'Continue',
+              label: _step == 1 ? 'Finish' : 'Continue',
               height: 54,
-              // Finish waits for a photo still uploading.
-              onPressed: _uploadingPhoto ? null : _next,
+              // Continue needs an answer; Finish waits for a photo still uploading.
+              onPressed: (_step == 0 && _roles.isEmpty) || _uploadingPhoto ? null : _next,
             ),
             if (_step == 0) ...[
               const SizedBox(height: 4),
               AuthGhostButton(
                 label: 'Skip for now',
-                onPressed: () => setState(() => _step = 1),
+                onPressed: _loading ? null : () => _saveRoles(const []),
               ),
             ],
           ],
         ),
-        body: switch (_step) {
-          0 => _buildRoleStep(),
-          1 => _buildPreferencesStep(),
-          _ => _buildPhotosStep(),
-        },
+        body: _step == 0 ? _buildRoleStep() : _buildPhotosStep(),
       ),
     );
   }
@@ -246,84 +211,19 @@ class _OnboardingPageState extends State<OnboardingPage> {
           style: StudioType.body16(color: c.textSecondary),
         ),
         const SizedBox(height: 28),
-        for (var i = 0; i < _roles.length; i++)
+        // One or more (testing fix #15): each answer turns on and off on its own.
+        for (var i = 0; i < _roleOptions.length; i++)
           StudioSelectRow(
-            title: _roles[i].$2,
-            subtitle: _roles[i].$3,
-            selected: _role == _roles[i].$1,
-            divider: i < _roles.length - 1,
-            onTap: () => setState(() => _role = _roles[i].$1),
+            title: _roleOptions[i].$2,
+            subtitle: _roleOptions[i].$3,
+            selected: _roles.contains(_roleOptions[i].$1),
+            exclusive: false,
+            divider: i < _roleOptions.length - 1,
+            onTap: () => setState(() {
+              final role = _roleOptions[i].$1;
+              if (!_roles.remove(role)) _roles.add(role);
+            }),
           ),
-      ],
-    );
-  }
-
-  Widget _buildPreferencesStep() {
-    final c = context.studio;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text('Your taste', style: StudioType.title22(color: c.textPrimary)),
-        const SizedBox(height: 8),
-        Text(
-          'Pick at least 3 mediums, styles, and themes.',
-          style: StudioType.body14(color: c.textSecondary),
-        ),
-        const SizedBox(height: 20),
-        _ChipSection(
-          title: 'Mediums (${_mediums.length}/3+)',
-          options: PostMediumOptions.all.map((e) => e.name).toList(),
-          selected: _mediums,
-          onToggle: (name) {
-            final id = PostMediumOptions.all
-                .firstWhere((e) => e.name == name)
-                .id;
-            setState(() {
-              if (_mediums.contains(id)) {
-                _mediums.remove(id);
-              } else {
-                _mediums.add(id);
-              }
-            });
-          },
-          idForName: (name) =>
-              PostMediumOptions.all.firstWhere((e) => e.name == name).id,
-        ),
-        const SizedBox(height: 16),
-        _ChipSection(
-          title: 'Styles (${_styles.length}/3+)',
-          options: PostStyleOptions.all.map((e) => e.name).toList(),
-          selected: _styles,
-          onToggle: (name) {
-            final id =
-                PostStyleOptions.all.firstWhere((e) => e.name == name).id;
-            setState(() {
-              if (_styles.contains(id)) {
-                _styles.remove(id);
-              } else {
-                _styles.add(id);
-              }
-            });
-          },
-          idForName: (name) =>
-              PostStyleOptions.all.firstWhere((e) => e.name == name).id,
-        ),
-        const SizedBox(height: 16),
-        _ChipSection(
-          title: 'Themes (${_themes.length}/3+)',
-          options: _themeOptions,
-          selected: _themes,
-          onToggle: (name) {
-            setState(() {
-              if (_themes.contains(name)) {
-                _themes.remove(name);
-              } else {
-                _themes.add(name);
-              }
-            });
-          },
-          idForName: (name) => name,
-        ),
       ],
     );
   }
@@ -423,46 +323,6 @@ class _OnboardingPageState extends State<OnboardingPage> {
               ),
             ],
           ),
-        ),
-      ],
-    );
-  }
-}
-
-class _ChipSection extends StatelessWidget {
-  const _ChipSection({
-    required this.title,
-    required this.options,
-    required this.selected,
-    required this.onToggle,
-    required this.idForName,
-  });
-
-  final String title;
-  final List<String> options;
-  final Set<String> selected;
-  final ValueChanged<String> onToggle;
-  final String Function(String name) idForName;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.studio;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(title, style: StudioType.body15(color: c.textPrimary).copyWith(fontWeight: StudioType.medium)),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: options.map((name) {
-            final id = idForName(name);
-            return StudioChip(
-              label: name,
-              selected: selected.contains(id),
-              onTap: () => onToggle(name),
-            );
-          }).toList(),
         ),
       ],
     );

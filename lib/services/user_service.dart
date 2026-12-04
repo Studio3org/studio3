@@ -263,24 +263,25 @@ class UserService {
     return profile;
   }
 
-  Future<void> setRole(String role) async {
-    await _api.patch('/api/user/me/role', body: {'role': role});
+  /// The main role of several answers to "What brings you to Studio 3?" (decision #15):
+  /// artist if picked, else collector, else enthusiast (also for no answer: Skip for now).
+  static String mainRole(Iterable<String> roles) {
+    for (final role in const ['artist', 'collector']) {
+      if (roles.contains(role)) return role;
+    }
+    return 'enthusiast';
+  }
+
+  /// Saves every answer (testing fix #15): `roles` is the list, kept for ranking
+  /// (BACKEND_CHANGES B44); `role` is the main one, which the profile and older servers use.
+  /// An empty list is Skip for now.
+  Future<void> setRoles(List<String> roles) async {
+    final role = mainRole(roles);
+    await _api.patch('/api/user/me/role', body: {'role': role, 'roles': roles});
     final user = _session.user;
     if (user != null) {
       await _session.updateUser(user.copyWith(role: role));
     }
-  }
-
-  Future<void> setOnboardingPreferences({
-    required List<String> mediums,
-    required List<String> styles,
-    required List<String> themes,
-  }) async {
-    await _api.post(
-      '/api/user/me/onboarding/preferences',
-      body: {'mediums': mediums, 'styles': styles, 'themes': themes},
-      auth: true,
-    );
   }
 
   Future<void> setOnboardingPhotos({
@@ -301,7 +302,16 @@ class UserService {
   }
 
   Future<void> completeOnboarding() async {
-    await _api.post('/api/user/me/onboarding/complete', auth: true);
+    try {
+      await _api.post('/api/user/me/onboarding/complete', auth: true);
+    } on ApiException catch (e) {
+      // Testing fix #14 took the taste step out of sign up. A server without BACKEND_CHANGES
+      // B43 still refuses to finish while no taste is saved: save an empty one (the feed
+      // treats it as none) and finish. Only when refused, so a saved taste is never touched.
+      if (e.statusCode != 400 || !e.message.toLowerCase().contains('preferences')) rethrow;
+      await _api.patch('/api/user/me', body: {'mediums': <String>[]});
+      await _api.post('/api/user/me/onboarding/complete', auth: true);
+    }
     final user = _session.user;
     if (user != null) {
       await _session.updateUser(user.copyWith(onboardingComplete: true));

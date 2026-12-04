@@ -367,7 +367,7 @@ void main() {
     expect(tester.widget<StudioButton>(find.widgetWithText(StudioButton, 'Continue')).onPressed, isNull);
   });
 
-  testWidgets('role step keeps the current roles and requires one before continuing', (tester) async {
+  testWidgets('role step keeps the current roles; one or more, Continue grey with none', (tester) async {
     await _surface(tester, const Size(390, 844));
     await tester.pumpWidget(_routed(home: const OnboardingPage()));
     await tester.pump();
@@ -379,29 +379,28 @@ void main() {
     expect(find.bySemanticsLabel('Step 3 of 3'), findsOneWidget);
     expect(tester.getSize(find.widgetWithText(StudioButton, 'Continue')).height, StudioSize.buttonPrimaryTall);
 
-    await tester.tap(find.text('Continue'));
-    await tester.pump();
-    expect(find.text('Please select a role'), findsOneWidget);
+    StudioSelectRow row(String title) => tester.widget<StudioSelectRow>(find.widgetWithText(StudioSelectRow, title));
+    expect(tester.widget<StudioButton>(find.widgetWithText(StudioButton, 'Continue')).onPressed, isNull);
 
+    // Testing fix #15: several answers, each on its own.
     await tester.tap(find.text('Sharing my work'));
     await tester.pump();
-    expect(tester.widget<StudioSelectRow>(find.widgetWithText(StudioSelectRow, 'Sharing my work')).selected, isTrue);
-  });
-
-  testWidgets('preferences step still requires three in each group', (tester) async {
-    await _surface(tester, const Size(390, 844));
-    await tester.pumpWidget(_routed(home: const OnboardingPage(initialStep: 1), textScaler: const TextScaler.linear(1.3)));
+    await tester.tap(find.text('Collecting art'));
     await tester.pump();
-    expect(tester.takeException(), isNull);
-    expect(find.text('Your taste'), findsOneWidget);
-    await tester.tap(find.text('Continue'));
+    expect(row('Sharing my work').selected, isTrue);
+    expect(row('Collecting art').selected, isTrue);
+    expect(row('Exploring and events').selected, isFalse);
+    expect(row('Collecting art').exclusive, isFalse);
+    expect(tester.widget<StudioButton>(find.widgetWithText(StudioButton, 'Continue')).onPressed, isNotNull);
+    await tester.tap(find.text('Collecting art'));
     await tester.pump();
-    expect(find.text('Select at least 3 in each category'), findsOneWidget);
+    expect(row('Collecting art').selected, isFalse);
+    expect(row('Sharing my work').selected, isTrue);
   });
 
   testWidgets('photo step is a 72 circle and stays optional', (tester) async {
     await _surface(tester, const Size(390, 844));
-    await tester.pumpWidget(_routed(home: const OnboardingPage(initialStep: 2)));
+    await tester.pumpWidget(_routed(home: const OnboardingPage(initialStep: 1)));
     await tester.pump();
     expect(find.text('Add a photo'), findsWidgets);
     expect(find.text('Optional'), findsOneWidget);

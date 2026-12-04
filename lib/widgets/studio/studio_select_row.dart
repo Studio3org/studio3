@@ -23,6 +23,7 @@ class StudioSelectRow extends StatelessWidget {
     this.ruleInset = 18,
     this.subtitleSize = 14,
     this.subtitleGap = 6,
+    this.exclusive = true,
   });
 
   final String title;
@@ -46,11 +47,14 @@ class StudioSelectRow extends StatelessWidget {
   final double subtitleSize;
   final double subtitleGap;
 
+  /// One of a set (the default); false where several can be picked ("What brings you").
+  final bool exclusive;
+
   @override
   Widget build(BuildContext context) {
     final c = context.studio;
     return Semantics(
-      inMutuallyExclusiveGroup: true,
+      inMutuallyExclusiveGroup: exclusive,
       checked: selected,
       button: true,
       child: GestureDetector(
