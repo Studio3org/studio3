@@ -22,7 +22,7 @@ import '../utils/content_detail_loader.dart';
 import '../utils/require_login.dart';
 import 'auction_flow.dart';
 import 'conversation_thread_page.dart';
-import 'edit_piece_page.dart';
+import 'edit_piece_flow.dart';
 import 'list_piece_flow.dart' show startListingLater, startRelistAuction;
 import 'piece_detail_page.dart';
 import 'order_detail_page.dart';
@@ -472,11 +472,7 @@ class _AvailablePieceDetailPageState extends State<AvailablePieceDetailPage>
     try {
       final piece = await PieceService.instance.getById(item.id);
       if (!mounted) return;
-      final saved = await Navigator.push<bool>(
-        context,
-        MaterialPageRoute<bool>(builder: (_) => EditPiecePage(piece: piece)),
-      );
-      if (saved == true) _loadDetail();
+      if (await EditPieceFlow.open(context, piece)) _loadDetail();
     } catch (e) {
       if (!mounted) return;
       final message = e is ApiException ? e.message : 'Could not load for editing';

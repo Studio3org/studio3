@@ -155,6 +155,9 @@ class PieceSummary {
     this.materials = const [],
     this.styleTags = const [],
     this.aiDisclosed = false,
+    this.edition,
+    this.signed,
+    this.mediums = const [],
     this.altText,
     this.relatedPosts,
     this.createdAt,
@@ -252,6 +255,12 @@ class PieceSummary {
   final List<PieceExhibition> exhibitions;
   final List<String> styleTags;
   final bool aiDisclosed;
+
+  /// "1 of 10", whether it is signed, and every medium in order (B4); for Edit (testing fix
+  /// #17), which fills the posting flow from the piece.
+  final String? edition;
+  final bool? signed;
+  final List<String> mediums;
   final String? altText;
   final List<PostSummary>? relatedPosts;
 
@@ -394,6 +403,9 @@ class PieceSummary {
       styleTags: (json['styleTags'] as List?)?.whereType<String>().toList() ??
           const [],
       aiDisclosed: json['aiDisclosed'] as bool? ?? false,
+      edition: json['edition'] as String?,
+      signed: json['signed'] as bool?,
+      mediums: (json['mediums'] as List?)?.whereType<String>().toList() ?? const [],
       altText: json['altText'] as String?,
       createdAt: DateTime.tryParse(json['createdAt'] as String? ?? '')?.toLocal(),
       updatedAt: DateTime.tryParse(json['updatedAt'] as String? ?? '')?.toLocal(),
@@ -502,6 +514,9 @@ class PieceSummary {
         if (exhibitions.isNotEmpty) 'exhibitions': exhibitions.map((e) => e.toJson()).toList(),
         'styleTags': styleTags,
         'aiDisclosed': aiDisclosed,
+        if (edition != null) 'edition': edition,
+        if (signed != null) 'signed': signed,
+        if (mediums.isNotEmpty) 'mediums': mediums,
         if (altText != null) 'altText': altText,
         if (createdAt != null) 'createdAt': createdAt!.toUtc().toIso8601String(),
         if (updatedAt != null) 'updatedAt': updatedAt!.toUtc().toIso8601String(),

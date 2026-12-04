@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 
 import '../models/auction.dart';
 import '../models/feed_preview_item.dart';
+import '../models/listing_details.dart';
 import '../models/piece_summary.dart';
 import '../models/user_profile.dart' show CommissionQuote;
 import '../services/api_exception.dart';
@@ -226,11 +227,7 @@ class _ListLaterDetailsSheetState extends State<ListLaterDetailsSheet> {
 
 /// Pounds for the weight field, from the stored kilograms.
 abstract final class ListingDetailsWeight {
-  static String lb(double kg) {
-    final lb = kg / 0.45359237;
-    final rounded = double.parse(lb.toStringAsFixed(1));
-    return rounded == rounded.roundToDouble() ? '${rounded.round()}' : '$rounded';
-  }
+  static String lb(double kg) => ListingDetails.lbText(kg);
 }
 
 /// "Relist as an auction" (`ArtistAuctionUnsold`): the auction settings, filled in from the

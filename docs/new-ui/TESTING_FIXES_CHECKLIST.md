@@ -367,9 +367,9 @@ Today: step 1 of `screens/onboarding/onboarding_page.dart` (`_buildPreferencesSt
 `_ChipSection` ~398, `_themeOptions` ~49, the step-1 branch of `_next` ~81, step numbering);
 `UserService.setOnboardingPreferences` (~253). **The server refuses to finish onboarding
 without it** (backend: `modules/user/user_controller.py` ~326).
-- [ ] Backend (new B entry): `onboarding/complete` no longer requires `taste_preferences`.
-      Keep the field (the feed and profile use it). **B43** written 4 Dec, not built (backend
-      work waits to be named). Until it is live the app gets past it: when finishing is refused
+- [x] Backend (new B entry): `onboarding/complete` no longer requires `taste_preferences`.
+      Keep the field (the feed and profile use it). **B43**, built 4 Dec (not committed). Until
+      it is deployed the app gets past it: when finishing is refused
       for the taste, it saves an empty one and finishes (`UserService.completeOnboarding`).
 - [x] Remove the step, its widgets and `setOnboardingPreferences`; renumber the steps (0 what
       brings you, 1 photos). (4 Dec)
@@ -387,8 +387,9 @@ Today: one `_role` (`onboarding_page.dart` `_buildRoleStep` ~220), sent as
 `PATCH /api/user/me/role {role}`; the server stores one string (artist, collector, enthusiast).
 - [ ] Backend (new B entry): a list field (e.g. `roles`), the endpoint accepts a list; `role`
       stays as the main one (decision #15: artist if picked, else collector, else enthusiast),
-      set by the server from the list, for older apps. **B44** written 4 Dec, not built. The
-      app already sends `{role: <main>, roles: [...]}`; today's server keeps the main one.
+      set by the server from the list, for older apps. **B44**, built 4 Dec (not committed;
+      migration 063). The app sends `{role: <main>, roles: [...]}`; a server without it keeps
+      the main one.
 - [x] App: options toggle; each shows selected; Continue enabled with at least one. (4 Dec:
       `StudioSelectRow(exclusive: false)`, so a screen reader doesn't call it one-of.)
 - [x] Readers of `role` (`profile_page.dart` ~221 and ~747, `auth_session.dart` ~111,
@@ -403,9 +404,11 @@ Today: one `_role` (`onboarding_page.dart` `_buildRoleStep` ~220), sent as
 ### 16. Resend after 30 seconds (Sign in)
 Today: 120 s in both places (`email_code_page.dart:43`, `signup_page.dart:92`); the countdown
 text already exists. The server allows a resend after 30 s (3 a minute).
-- [ ] Both constants to 30.
-- [ ] Tests: update `flow_sign_up_test.dart` ~221 and `sign_in_test.dart` ~304; link unlocks at
-      30 s.
+- [x] Both constants to 30 (4 Dec). The server allows 3 sends a minute
+      (`otp_service.RESEND_MAX`, `RESEND_WINDOW`), so a send every 30 s stays under it.
+- [x] Tests: `flow_sign_up_test.dart`: the countdown starts at 0:30 and Resend code shows once
+      it runs out. (`sign_in_test.dart` ~304 checks a code step with no countdown running: no
+      change.)
 - [ ] Device. iPhone [ ] Android [ ]
 
 ### 17. Edit a piece with the full posting flow (Posting)
@@ -413,16 +416,30 @@ Today: Edit opens `EditPiecePage` (`screens/edit_piece_page.dart`), a single for
 `piece_detail_page.dart` ~130, `available_piece_detail_page.dart` ~477, `drafts_page.dart` ~69.
 The posting flow (`PostCreatePage`) takes only local photos, no existing piece. The server's
 `PATCH /api/pieces/:id` already accepts images.
-- [ ] `PostCreatePage` edit mode: takes a piece, fills every step (photos from their URLs,
-      details, availability, series), last button **"Save changes"**, saves with
-      `PieceService.update`.
-- [ ] Cover step accepts photos already uploaded (URLs), plus new ones; reorder and remove.
-- [ ] Remove `EditPiecePage` and point the three callers at the flow.
-- [ ] Remove the dead `post_edit_legacy_page.dart` and `post_image_editor_page.dart` (never
-      opened), after a last check.
-- [ ] Payment-related rows (price, payout) stay as they are now; no payment backend work.
-- [ ] Tests: edit a piece, change title and photos, Save changes sends the PATCH; replace the
-      `EditPiecePage` tests.
+- [x] `PostCreatePage` edit mode (4 Dec): takes a piece, fills every step (photos, details
+      incl. size, weight, year, edition, signed, notes, framing, shipping; availability;
+      location, mediums, style, materials, series), last button **"Save changes"**
+      ("Publish" for a draft: saves, then goes live). Saved by
+      `PostPublishService.saveEdits` → `PieceService.update` (`PATCH /api/pieces/:id`);
+      the series move is `removePiece` + `addPiece`/`create`. New screen
+      `screens/edit_piece_flow.dart` (`EditPieceFlow`) hosts the steps.
+- [x] Cover step takes the piece's photos (fetched to files through the image cache; an
+      untouched one keeps its URL, a new or reframed one is uploaded), plus new ones from the
+      gallery up to 4; reorder, and remove (a badge on each thumbnail, edit only).
+- [x] `EditPiecePage` removed; piece page, available piece page and Drafts open the flow.
+- [x] Removed `post_edit_legacy_page.dart`, `post_image_editor_page.dart` and
+      `piece_scene_style_editor.dart` (only the legacy page used it); nothing else referred
+      to them.
+- [x] Payment-related rows stay as they were: Edit offers Fixed price or Not for sale (as
+      the old form), sale terms are sent only when changed, a running auction's terms can't
+      be changed (its availability step is skipped). No backend change: the PATCH already
+      takes `images`.
+- [x] Tests: `edit_piece_flow_test.dart` (8): the PATCH body (no status, sale terms only
+      when changed, emptied fields cleared, auction terms kept), dimensions parsing, the flow
+      (remove a photo, change the title, Save changes saves and closes; a draft ends on
+      Publish; Back asks before discarding). The `EditPiecePage` tests in
+      `convelio_phase8_test.dart` and `post_no_board_test.dart` are gone.
+- Not carried over from the old form (plan 0.3): setting Hidden or Draft, and alt text.
 - [ ] Device: edit for sale, not for sale, a draft. iPhone [ ] Android [ ]
 
 ### 18. Published screen preview (Posting)
@@ -612,7 +629,7 @@ Write each one up as a new B entry when its item is started.
 | 5 | Small versions of every uploaded image: **B40**, built 2026-12-04 (app part to do) | fast feeds |
 | 6 | Co-hosted events in `scope=hosting`: **B41**, built 2026-12-04 | My events |
 | 9 | A new file name per profile or cover upload: **B42**, built 2026-12-04 | cache safety |
-| 14 | `onboarding/complete` no longer requires `taste_preferences`: **B43**, written 2026-12-04 (the app works without it) | sign up |
-| 15 | A list of "What brings you" answers: **B44**, written 2026-12-04 (the app works without it) | ranking |
+| 14 | `onboarding/complete` no longer requires `taste_preferences`: **B43**, built 2026-12-04 | sign up |
+| 15 | A list of "What brings you" answers: **B44**, built 2026-12-04 (migration 063) | ranking |
 | 21 | A ranked `home` section on `/api/events/browse` | **blocks #21** |
 | 31 | Year, medium, dimensions in `GET /api/events/:id/qr-codes` | QR label |
