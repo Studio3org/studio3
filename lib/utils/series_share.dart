@@ -6,7 +6,7 @@ String buildSeriesShareText(SeriesSummary series) {
       ? ' by ${series.authorName}'
       : '';
   final lines = <String>[
-    '${series.name}$byline on Studio',
+    '${series.name}$byline on Studio 3',
     if (series.description != null && series.description!.trim().isNotEmpty)
       series.description!.trim(),
     AppLinkConfig.seriesUrl(series.id),

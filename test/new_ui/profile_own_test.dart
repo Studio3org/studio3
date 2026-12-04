@@ -141,9 +141,12 @@ void main() {
     }
   });
 
-  test('Share links to the website profile page', () {
+  // Testing fix #20: the backend's profile share page (B46), not the website, which isn't
+  // hosted yet. Lower case, as usernames are stored.
+  test('Share links to the profile share page', () {
     dotenv.loadFromString(envString: '', isOptional: true);
-    expect(AppLinkConfig.profileUrl('sarahsunnyart'), 'https://studio-3.co/profile/sarahsunnyart');
-    expect(AppLinkConfig.profileUrl('a b'), 'https://studio-3.co/profile/a%20b');
+    expect(AppLinkConfig.profileUrl('sarahsunnyart'), '${AppLinkConfig.shareBaseUrl}/share/profile/sarahsunnyart');
+    expect(AppLinkConfig.profileUrl('SarahSunnyArt'), endsWith('/share/profile/sarahsunnyart'));
+    expect(AppLinkConfig.profileUrl('a b'), endsWith('/share/profile/a%20b'));
   });
 }

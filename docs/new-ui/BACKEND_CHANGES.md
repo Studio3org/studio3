@@ -66,11 +66,14 @@ app can ship before the backend.
 | [x] | B37 | A profile's Collection: the pieces someone bought (built 2026-11-08, not committed) | `ProfileCollector`, `HandoffProfiles` (the user's call) | none |
 | [x] | B38 | The artist's own auction: the bids as Bidder N, and the run that ended (built 2026-11-09, not committed) | `ArtistAuctionLive`, `ArtistAuctionEnd`, `ArtistAuctionPayment`, `ArtistAuctionUnsold` (the user's call) | none |
 | [ ] | B39 | Push messages: sound on iPhone, an Android channel, and dropping dead device tokens (found 2026-11-30) | Notifications (no board) | none |
-| [x] | B40 | Small versions of every uploaded photo, returned as `imageSizes` (testing fix #5, 2026-12-02; built 2026-12-04, not committed) | Feeds, grids, Explore (photos load slowly) | 062 (`media_sizes`) |
-| [x] | B41 | Co-hosted events in `scope=hosting` (testing fix #6, 2026-12-03; built 2026-12-04, not committed) | My events (Events tab row, Your events) | none |
-| [x] | B42 | A new file name for every profile photo and cover upload (testing fix #9; built 2026-12-04, not committed) | Sign up and Edit profile (a second cover showed the first) | none |
-| [x] | B43 | Finishing sign up no longer needs a taste (testing fix #14; built 2026-12-04, not committed) | Sign up (the taste step is gone) | none |
-| [x] | B44 | Several answers to "What brings you to Studio 3?" kept as `roles` (testing fix #15; built 2026-12-04, not committed) | `SignIn4Intention`; ranking (#21) | 063 (`users.roles`) |
+| [x] | B40 | Small versions of every uploaded photo, returned as `imageSizes` (testing fix #5, 2026-12-02; built 2026-12-04, committed `fdb7208`) | Feeds, grids, Explore (photos load slowly) | 062 (`media_sizes`) |
+| [x] | B41 | Co-hosted events in `scope=hosting` (testing fix #6, 2026-12-03; built 2026-12-04, committed `fdb7208`) | My events (Events tab row, Your events) | none |
+| [x] | B42 | A new file name for every profile photo and cover upload (testing fix #9; built 2026-12-04, committed `2b1b297`) | Sign up and Edit profile (a second cover showed the first) | none |
+| [x] | B43 | Finishing sign up no longer needs a taste (testing fix #14; built 2026-12-04, committed `7b0cbf7`) | Sign up (the taste step is gone) | none |
+| [x] | B44 | Several answers to "What brings you to Studio 3?" kept as `roles` (testing fix #15; built 2026-12-04, committed `7b0cbf7`) | `SignIn4Intention`; ranking (#21) | 063 (`users.roles`) |
+| [x] | B45 | New series from the profile: `pieceIds` checked first and moved from an old series; pieces list says which series; Edit saves Made with AI (testing fix #19; built 2026-12-04, committed `b326e57`) | `ProfileOwn` Series, New series, Edit piece | none |
+| [x] | B46 | Share pages show only public things; a profile share page; Scene and profile links in the iPhone app-link file (testing fix #20; built 2026-12-04, not committed) | Every Share | none |
+| [x] | B47 | The Events tab's Home order: `home` on browse and `scope=home` (testing fix #21; built 2026-12-04, not committed) | `EvTab` Home | none |
 | [ ] | — | [Server bugs found while building auctions](#server-bugs-found-while-building-auctions) (6 besides B16) | Bidding | — |
 
 The server has to be redeployed for B3–B5 to be live.
@@ -1094,7 +1097,75 @@ stored on the server.
 
 ---
 
-## B45. New series from the profile; Edit saves Made with AI — Done 2026-12-04 (not committed yet)
+## B47. The Events tab's Home order — Done 2026-12-04 (not committed yet)
+
+**Why.** Testing fix #21: the Events tab opens on **Home**, everything coming up in the order
+that fits the viewer. Browse only listed by date; the one ranking (`rank_feed_events`, the home
+feed's event card) knew followed hosts and distance only.
+
+- [x] `GET /api/events/browse` has `home`: the soonest 200 upcoming events in the asked range,
+      place and search, ranked (`event_discovery.rank_home_events`), first `limit`. Each signal
+      outranks all the weaker ones together:
+  - someone the viewer follows is on it: the host, an accepted co-host or artist in the
+    lineup, or an artist with approved work on its bill ("followed or featured artists");
+  - a medium they saved (picked at sign-up, `taste_preferences.mediums`, or on their last 50
+    saved pieces) matches the mediums of the work on its bill or of its people's profiles;
+  - it fits "What brings you" (`users.roles`, B44): collectors, sales and auctions (auction,
+    market, pop-up, or work for sale or bid on its bill); artists, openings and community
+    (exhibition, gallery walk, studio visit, workshop, talks, demos);
+  - within 80 km (`NEAR_KM`, `distance_km` shared with the feed card).
+  Ties soonest first. Signed out, or none of those: by the event's own day (its time zone),
+  then nearest, then soonest. Blocked accounts' events never show (either way)
+- [x] `?lat=&lng=` (together, in range, else 400): where the viewer is; else the location on
+      their account. The app sends the phone's last known position only when location is
+      already allowed; it never asks for it on the Events tab
+- [x] `GET /api/events?scope=home`: Home's See all, the same order and arguments
+- [x] Browse builds each event's card once, however many sections it is in (Home repeats
+      upcoming)
+- [x] `docs/API.md` updated
+- [x] Tests: `tests/unit/test_events_home_b47.py` (pass here, no database: signal order, a
+      followed artist on the bill, what brings you for each role and category, mediums in any
+      case, no history by day then distance, enthusiast alone is no history, the event's own
+      day, the location args); `tests/api/test_events_home_b47.py` (4, need the `studio3_test`
+      database: run before deploy)
+
+No migration. `rank_feed_events` (the home feed's card) is unchanged. **App (done):** the tab
+opens on Home (`EventRange.home`, in All's place); For you and the stand-in Featured follow
+`home`; See all asks `scope=home`.
+
+---
+
+## B46. Share pages show only public things; profiles get one — Done 2026-12-04 (not committed yet)
+
+**Why.** Testing fix #20 sends every Share through the phone's own share screen with the item's
+`/share/...` link. Checking those pages: a piece's link previewed a **draft or hidden piece**
+(title, photo, caption) to anyone with its id, and a **private account's** pieces, Scenes and
+series previewed to people who couldn't see them in the app. A profile had no share page at all
+(the app linked to the website, which isn't hosted), and on iPhone a Scene's link
+(`/share/post`, B33) and a profile's opened Safari instead of the app because the AASA file
+didn't list them.
+
+- [x] `GET /share/piece/:id`: only a public piece (live, reserved, sold, auction won:
+      `piece_state.PUBLIC_STATUSES`) whose artist is public; otherwise the not-found page
+      (redirect to the web app; crawlers get nothing)
+- [x] `/share/post/:id` and `/share/series/:id`: nothing from a private or deleted account
+- [x] New `GET /share/profile/:username` (any case; old usernames work through
+      `find_user_by_username_or_history`): name, bio and photo, open in app
+      (`studio3://profile/<username>`). A private account shows its name and photo with "This
+      account is private.", as the app does for a visitor; deleted or unknown → not found
+- [x] `/.well-known/apple-app-site-association` (`app_links.LINK_PATHS`): adds
+      `/share/post/*` and `/share/profile/*`. Android's intent filter already covers `/share`
+- [x] Tests: `tests/unit/test_share_pages_b46.py` (12, pass here, no database);
+      `tests/api/test_share_pages_b46.py` (3, need the `studio3_test` database: run before
+      deploy). `tests/unit/test_scenes_b33_unit.py`'s fake author gets the two new fields
+
+No migration. The AASA change reaches iPhones when Apple refetches the file (on install or
+update). **App (done):** `AppLinkConfig.profileUrl` is `/share/profile/<username>`;
+`utils/system_share.dart` opens the phone's share screen from every Share.
+
+---
+
+## B45. New series from the profile; Edit saves Made with AI — Done 2026-12-04 (committed `b326e57`)
 
 **Why.** Testing fix #19 makes series from the profile by picking pieces, through
 `POST /api/series {name, description, pieceIds}`. The server took `pieceIds` but skipped any
@@ -1121,7 +1192,7 @@ when the piece was made (the old edit form's switch never saved either).
 No migration. **App (done):** New series shows "In [series]" on a piece already in one and the
 name sheet says it moves (`new_series_page.dart`); the profile reloads its pieces after.
 
-## B44. Several answers to "What brings you to Studio 3?" — Done 2026-12-04 (not committed yet)
+## B44. Several answers to "What brings you to Studio 3?" — Done 2026-12-04 (committed `7b0cbf7`)
 
 **Why.** Device testing (fix #15): people come for more than one reason, so the role step now
 takes one or more answers. Decided 2 Dec 2026 (#15): artist wins (an artist profile if Artist is
@@ -1149,7 +1220,7 @@ server ignores `roles` and saves the main role, which the app works out by the s
 (`UserService.mainRole`). Skip for now sends `{"role": "enthusiast", "roles": []}` (the server
 needs a role to finish sign up).
 
-## B43. Finishing sign up no longer needs a taste — Done 2026-12-04 (not committed yet)
+## B43. Finishing sign up no longer needs a taste — Done 2026-12-04 (committed `7b0cbf7`)
 
 **Why.** Device testing (fix #14): the taste step (3+ mediums, styles and themes) is gone from
 sign up. `POST /api/user/me/onboarding/complete` still refuses with "Set your preferences before
@@ -1168,7 +1239,7 @@ for the taste, the app saves an empty one (`PATCH /api/user/me {"mediums": []}`,
 server stores as `{"mediums": []}`) and finishes (`UserService.completeOnboarding`). It only
 happens on that refusal, so a saved taste is never touched; the fallback can go once B43 is live.
 
-## B42. A new file name for every profile photo and cover upload — Done 2026-12-04 (not committed yet)
+## B42. A new file name for every profile photo and cover upload — Done 2026-12-04 (committed `2b1b297`)
 
 **Why.** Device testing (fix #9): in sign up, a second cover showed the first one again. Every
 profile photo and cover was saved to one fixed object per person (`<user>/cover/banner.jpg`), so
@@ -1196,7 +1267,7 @@ any server; this stops the server handing out the same URL twice.
 **App (done, 2026-12-04).** `?v=` on every profile photo and cover URL, the replaced URL out of
 the caches, the picked photo shown at once while it uploads.
 
-## B41. Co-hosted events in `scope=hosting` — Done 2026-12-04 (not committed yet)
+## B41. Co-hosted events in `scope=hosting` — Done 2026-12-04 (committed `fdb7208`)
 
 **Why.** Device testing: a host's events were hard to find. The app now shows them as
 **My events** (a row on the Events tab above Featured, and on Your events). Decided 2 Dec 2026:
@@ -1230,7 +1301,7 @@ co-host, and the hosting steps already let a co-host edit without publishing.
 
 **Until live.** My events lists only the events the person created.
 
-## B40. Small versions of every uploaded photo — Done 2026-12-04 (not committed yet)
+## B40. Small versions of every uploaded photo — Done 2026-12-04 (committed `fdb7208`)
 
 **Why.** Device testing: photos load slowly and scrolling stalls. The server keeps only the
 original of each photo, so a feed tile 180 points wide downloads the whole 1920-pixel image.

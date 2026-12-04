@@ -20,7 +20,7 @@ import '../widgets/events/event_waitlist_sheets.dart';
 import '../widgets/accept_decline_buttons.dart';
 import '../widgets/follow_button.dart';
 import '../widgets/piece_detail/detail_follow_state.dart';
-import '../widgets/share/share_sheet.dart';
+import '../utils/system_share.dart';
 import '../widgets/studio/studio.dart';
 import 'event_checkout_page.dart';
 import 'event_confirmed_page.dart';
@@ -442,14 +442,7 @@ class _EventDetailPageState extends State<EventDetailPage> with DetailFollowStat
   Future<void> _share() {
     // A real https:// link: the backend's /share/event page opens the app when it is
     // installed and shows the event on the web otherwise.
-    return ShareSheet.show(
-      context,
-      shareText:
-          '${_event.title} · ${_event.venue}\n${_event.scheduleLine}\n'
-          '${AppLinkConfig.eventUrl(_event.id)}',
-      copyLabel: 'Copy',
-      copiedMessage: 'Copied',
-    );
+    return SystemShare.text(context, eventShareText(_event.title, _event.venue, _event.scheduleLine, _event.id));
   }
 
   Future<void> _manage() async {

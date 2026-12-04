@@ -8,6 +8,7 @@ import 'screens/payout_setup_page.dart';
 import 'services/push_router_service.dart';
 import 'utils/open_at_top_observer.dart';
 import 'utils/startup_step.dart';
+import 'utils/system_share.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
@@ -71,6 +72,8 @@ import 'widgets/wide_screen_column.dart';
 
 Future<void> main() async {
   final widgetsBinding = WidgetsFlutterBinding.ensureInitialized();
+  // Share anchors the iPad popover on the button just tapped (testing fix #20).
+  SystemShare.trackTaps();
   // Keeps the native/web launch splash on screen through the async setup below — without
   // this the generated splash never gets its removal signal on web.
   FlutterNativeSplash.preserve(widgetsBinding: widgetsBinding);

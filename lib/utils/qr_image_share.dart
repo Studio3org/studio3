@@ -7,6 +7,8 @@ import 'package:path_provider/path_provider.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:share_plus/share_plus.dart';
 
+import 'system_share.dart';
+
 /// Sharing one code as an image.
 ///
 /// The PDF covers a whole room's worth of cards. This covers the other half of the job: a
@@ -61,7 +63,7 @@ abstract final class QrImageShare {
       ShareParams(
         text: '$title\n$url',
         files: [XFile(file.path, mimeType: 'image/png')],
-        sharePositionOrigin: origin ?? _screenCentre(),
+        sharePositionOrigin: origin ?? SystemShare.recentTap() ?? _screenCentre(),
       ),
     );
   }
@@ -85,7 +87,7 @@ abstract final class QrImageShare {
       ShareParams(
         text: codes.map((c) => '${c.title}\n${c.url}').join('\n\n'),
         files: files,
-        sharePositionOrigin: origin ?? _screenCentre(),
+        sharePositionOrigin: origin ?? SystemShare.recentTap() ?? _screenCentre(),
       ),
     );
   }

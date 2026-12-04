@@ -9,7 +9,7 @@ import '../services/event_service.dart';
 import '../utils/event_qr_pdf.dart';
 import '../utils/qr_image_share.dart';
 import '../widgets/loading/app_skeletons.dart';
-import '../widgets/share/share_sheet.dart';
+import '../utils/system_share.dart';
 import '../widgets/studio/studio.dart';
 
 /// The codes a host puts beside each work in the room.
@@ -233,12 +233,7 @@ class _QrCard extends StatelessWidget {
                     ),
                     _SmallAction(
                       label: 'Share link',
-                      onTap: () => ShareSheet.show(
-                        context,
-                        shareText: '$title\n$url',
-                        copyLabel: 'Copy',
-                        copiedMessage: 'Copied',
-                      ),
+                      onTap: () => SystemShare.text(context, '$title\n$url'),
                     ),
                     // The other half of the job the PDF does not cover: sending one artist
                     // the code for their own piece, or dropping a single code into a poster.

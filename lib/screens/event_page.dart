@@ -7,6 +7,7 @@ import '../services/api_exception.dart';
 import '../services/auth_session.dart';
 import '../services/event_service.dart';
 import '../services/saved_content_store.dart';
+import '../utils/known_position.dart';
 import '../utils/require_login.dart';
 import '../utils/scrolls_to_top_on_double_tap.dart';
 import '../widgets/save_flow.dart';
@@ -19,10 +20,14 @@ import 'host/host_event_page.dart';
 import 'my_events_page.dart';
 
 /// The Events tab (`EvTab`): + to host, "Near me ▾", the ticket for Your events; search;
-/// the filters icon with All / Today / This week / This month (they filter everything below;
-/// the tab opens on All, everything coming up);
+/// the filters icon with Home / Today / This week / This month (they filter everything below);
 /// Featured; the range's list; From artists you follow, Workshops and classes, Exhibitions
 /// as sideways rows; Browse by category.
+///
+/// Home (testing fix #21): the tab opens on it. Everything coming up, in the server's order
+/// for this viewer (BACKEND_CHANGES B47: artists they follow, mediums they saved, what brought
+/// them, distance; by date with none of those). Its list is For you, and the stand-in
+/// Featured is the best fit, not the soonest. The other ranges stay by date.
 ///
 /// My events (testing fix #6, no board; plan 0.3): for someone who hosts or co-hosts, a
 /// sideways row of their own events above Featured, upcoming first, then drafts marked
@@ -83,8 +88,8 @@ class _EventPageState extends State<EventPage> with ScrollsToTopOnDoubleTap<Even
   bool _loading = true;
   String? _error;
 
-  /// All: everything coming up, however far ahead.
-  EventRange _range = EventRange.all;
+  /// Home: everything coming up, however far ahead, in the order that fits the viewer.
+  EventRange _range = EventRange.home;
   EventFilters _filters = const EventFilters();
   String _place = 'Near me';
 
@@ -144,6 +149,7 @@ class _EventPageState extends State<EventPage> with ScrollsToTopOnDoubleTap<Even
     final from = _now;
     final to = _range.endFrom(_now);
     final city = _place == 'Near me' ? null : _place;
+    final cacheAs = _cacheKey;
     try {
       final next = debug != null
           ? await debug(from, to, city, q.isEmpty ? null : q)
@@ -153,7 +159,8 @@ class _EventPageState extends State<EventPage> with ScrollsToTopOnDoubleTap<Even
               city: city,
               q: q.isEmpty ? null : q,
               limit: 50,
-              cacheAs: _cacheKey,
+              cacheAs: cacheAs,
+              near: await KnownPosition.get(),
             );
       if (mounted && call == _refineCalls) {
         setState(() {
@@ -397,9 +404,20 @@ class _EventPageState extends State<EventPage> with ScrollsToTopOnDoubleTap<Even
     if (browse == null) return const [];
     final seen = <String>{};
     return [
-      for (final e in [...browse.today, ...browse.upcoming, ...browse.following])
+      for (final e in [...browse.home, ...browse.today, ...browse.upcoming, ...browse.following])
         if (seen.add(e.id)) e,
     ]..sort((a, b) => a.startsAt.compareTo(b.startsAt));
+  }
+
+  /// Home's order (B47): the server's ranked list first, in its order, then anything it left
+  /// out (past its size, or only in the cached tab) by date. By date when there is none (an
+  /// older server).
+  List<StudioEvent> _ranked(List<StudioEvent> events, EventBrowse? browse) {
+    final rank = {for (final (i, e) in (browse?.home ?? const <StudioEvent>[]).indexed) e.id: i};
+    if (rank.isEmpty) return events;
+    final ranked = events.where((e) => rank.containsKey(e.id)).toList()
+      ..sort((a, b) => rank[a.id]!.compareTo(rank[b.id]!));
+    return [...ranked, ...events.where((e) => !rank.containsKey(e.id))];
   }
 
   /// The next event after the chosen range, to point at when the range is empty.
@@ -479,7 +497,9 @@ class _EventPageState extends State<EventPage> with ScrollsToTopOnDoubleTap<Even
   Widget build(BuildContext context) {
     final c = context.studio;
     final browse = _refinedHere ?? _browse;
-    final shown = _all.where(_shows).toList();
+    final home = _range == EventRange.home;
+    final byDate = _all.where(_shows).toList();
+    final shown = home ? _ranked(byDate, browse) : byDate;
     // The team's pick in this range and place (B23); else the soonest event that starts from
     // today on (a run that is already open is not "featured" news), or any event in range.
     final dayStart = DateTime(_now.year, _now.month, _now.day);
@@ -489,12 +509,17 @@ class _EventPageState extends State<EventPage> with ScrollsToTopOnDoubleTap<Even
         : shown.isEmpty
         ? null
         : shown.firstWhere((e) => !e.startsAt.isBefore(dayStart), orElse: () => shown.first);
-    // Same rule for the range's list: what starts in range first, then runs already open.
+    // Same rule for the range's list: what starts in range first, then runs already open. Home
+    // keeps its own order: an open run by an artist you follow is worth seeing.
     bool starts(StudioEvent e) => !e.startsAt.isBefore(dayStart);
-    final listed = [
-      ...shown.where((e) => e != featured && starts(e)),
-      ...shown.where((e) => e != featured && !starts(e)),
-    ].take(3).toList();
+    final listed = (home
+            ? shown.where((e) => e != featured)
+            : [
+                ...shown.where((e) => e != featured && starts(e)),
+                ...shown.where((e) => e != featured && !starts(e)),
+              ])
+        .take(3)
+        .toList();
     final following = (browse?.following ?? const <StudioEvent>[]).where(_shows).toList();
     final workshops = shown.where((e) => e.category == 'workshop').toList();
     final exhibitions = shown.where((e) => e.category == 'exhibition').toList();
@@ -575,7 +600,7 @@ class _EventPageState extends State<EventPage> with ScrollsToTopOnDoubleTap<Even
                 Text(
                   filtering
                       ? 'No events match. Try another place, search or filter.'
-                      : _range == EventRange.all
+                      : home
                       ? 'Nothing coming up yet.'
                       : next == null
                       ? 'Nothing on $rangeName.'
@@ -606,19 +631,24 @@ class _EventPageState extends State<EventPage> with ScrollsToTopOnDoubleTap<Even
         );
       }
       if (listed.isNotEmpty) {
-        final listTitle = _range == EventRange.all ? 'Coming up' : _range.label;
+        final listTitle = home ? 'For you' : _range.label;
         body.add(
           EventSectionTitle(
             title: listTitle,
             onSeeAll: () => _seeAll(
               listTitle,
               () async => (await service.list(
-                scope: _range == EventRange.today ? 'today' : 'upcoming',
+                scope: switch (_range) {
+                  EventRange.home => 'home',
+                  EventRange.today => 'today',
+                  _ => 'upcoming',
+                },
                 from: _now,
                 to: _range.endFrom(_now),
                 city: _place == 'Near me' ? null : _place,
                 q: _search.text,
                 limit: 50,
+                near: home ? await KnownPosition.get() : null,
               )).where((e) => _range.includes(e, _now)).toList(),
             ),
           ),

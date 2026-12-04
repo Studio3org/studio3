@@ -37,6 +37,9 @@ class EventService {
   ///
   /// With [cacheAs], the answer is also kept under that key (see [browseViewKey]), so the tab
   /// can paint the same narrowed view next time before the network answers.
+  ///
+  /// [near] is where the viewer is, for Home's order (B47); without it the server uses the
+  /// location on their account, if any.
   Future<EventBrowse> browse({
     DateTime? from,
     DateTime? to,
@@ -44,10 +47,11 @@ class EventService {
     String? q,
     int? limit,
     String? cacheAs,
+    ({double lat, double lng})? near,
   }) async {
     final json = await _api.get(
       '/api/events/browse',
-      query: eventFilterQuery(from: from, to: to, city: city, q: q, limit: limit),
+      query: eventFilterQuery(from: from, to: to, city: city, q: q, limit: limit, near: near),
       auth: true,
     );
     final browse = EventBrowse.fromJson(_api.extractData(json) as Map<String, dynamic>);
@@ -115,7 +119,8 @@ class EventService {
     );
   }
 
-  /// One slice of the list. [scope] is `upcoming` (the default), `today`, `following`,
+  /// One slice of the list. [scope] is `upcoming` (the default), `today`, `home` (Home's
+  /// order, B47; [near] as in [browse]), `following`,
   /// `saved`, `hosting` (events this viewer hosts, drafts included) or `going` (events this
   /// viewer has RSVP'd to); every scope but `upcoming`/`today` needs a signed-in viewer.
   Future<List<StudioEvent>> list({
@@ -127,6 +132,7 @@ class EventService {
     DateTime? to,
     String? city,
     String? q,
+    ({double lat, double lng})? near,
   }) async {
     final json = await _api.get(
       '/api/events',
@@ -134,7 +140,7 @@ class EventService {
         'scope': scope,
         if (category != null) 'category': category,
         if (offset != null) 'offset': '$offset',
-        ...eventFilterQuery(from: from, to: to, city: city, q: q, limit: limit),
+        ...eventFilterQuery(from: from, to: to, city: city, q: q, limit: limit, near: near),
       },
       auth: true,
     );
@@ -683,7 +689,15 @@ class EventService {
 }
 
 /// `?from=&to=&city=&q=&limit=` for the Events tab (BACKEND_CHANGES B23); times in UTC.
-Map<String, String> eventFilterQuery({DateTime? from, DateTime? to, String? city, String? q, int? limit}) {
+/// `&lat=&lng=` with [near] (Home, B47).
+Map<String, String> eventFilterQuery({
+  DateTime? from,
+  DateTime? to,
+  String? city,
+  String? q,
+  int? limit,
+  ({double lat, double lng})? near,
+}) {
   final place = city?.trim();
   final search = q?.trim();
   return {
@@ -692,5 +706,6 @@ Map<String, String> eventFilterQuery({DateTime? from, DateTime? to, String? city
     if (place != null && place.isNotEmpty) 'city': place,
     if (search != null && search.isNotEmpty) 'q': search,
     if (limit != null) 'limit': '$limit',
+    if (near != null) ...{'lat': '${near.lat}', 'lng': '${near.lng}'},
   };
 }

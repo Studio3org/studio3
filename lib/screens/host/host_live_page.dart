@@ -1,9 +1,9 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
-import 'package:share_plus/share_plus.dart';
 
 import '../../config/app_link_config.dart';
 import '../../models/studio_event.dart';
+import '../../utils/system_share.dart';
 import '../../widgets/post_crop_preview.dart';
 import '../../widgets/studio/studio.dart';
 import 'host_flyer_page.dart';
@@ -70,10 +70,8 @@ class _HostLivePageState extends State<HostLivePage> with SingleTickerProviderSt
 
   String get _link => AppLinkConfig.eventUrl(widget.event.id);
 
-  Future<void> _share() async {
-    final e = widget.event;
-    await SharePlus.instance.share(ShareParams(text: '${e.title}\n${widget.whenLabel}\n$_link'));
-  }
+  // No anchor here used to mean no share screen at all on iPad.
+  Future<void> _share() => SystemShare.text(context, '${widget.event.title}\n${widget.whenLabel}\n$_link');
 
   @override
   Widget build(BuildContext context) {

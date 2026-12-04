@@ -67,26 +67,26 @@ String eventFeaturedWhen(StudioEvent e) {
 String eventVenuePrice(StudioEvent e) =>
     [e.venue, e.isFree ? 'Free' : e.priceLabel].where((p) => p.isNotEmpty).join(' · ');
 
-/// All, Today, This week, This month (`EvTab`, plus All): they filter everything below. All
-/// (everything not yet over, however far ahead) is first and the tab opens on it, so an event
-/// months away still shows (1 Dec 2026: the only events were in February and June, and the
-/// tab looked empty).
-enum EventRange { all, today, week, month }
+/// Home, Today, This week, This month (`EvTab`, plus Home): they filter everything below.
+/// Home is first and the tab opens on it (testing fix #21): everything not yet over, however
+/// far ahead (so an event months away still shows; 1 Dec 2026), in the order that fits the
+/// viewer (BACKEND_CHANGES B47). It replaced All, which was the same reach by date.
+enum EventRange { home, today, week, month }
 
 extension EventRangeLabel on EventRange {
   String get label => switch (this) {
-    EventRange.all => 'All',
+    EventRange.home => 'Home',
     EventRange.today => 'Today',
     EventRange.week => 'This week',
     EventRange.month => 'This month',
   };
 
   /// Where this range ends, in the viewer's own time: tomorrow, a week from today, the first
-  /// of next month, or never (All).
+  /// of next month, or never (Home).
   DateTime? endFrom(DateTime now) {
     final today = DateTime(now.year, now.month, now.day);
     return switch (this) {
-      EventRange.all => null,
+      EventRange.home => null,
       EventRange.today => today.add(const Duration(days: 1)),
       EventRange.week => today.add(const Duration(days: 7)),
       EventRange.month => DateTime(now.year, now.month + 1),
@@ -99,12 +99,12 @@ extension EventRangeLabel on EventRange {
     return (end == null || e.startsAt.isBefore(end)) && e.endsAt.isAfter(now);
   }
 
-  /// How far ahead the range reaches: Today, This week, This month, then All.
+  /// How far ahead the range reaches: Today, This week, This month, then Home.
   int get reach => switch (this) {
     EventRange.today => 0,
     EventRange.week => 1,
     EventRange.month => 2,
-    EventRange.all => 3,
+    EventRange.home => 3,
   };
 }
 
@@ -262,6 +262,9 @@ class EventRangeTabs extends StatelessWidget {
               child: Semantics(
                 button: true,
                 selected: r == range,
+                // Home is also the first tab of the bar below: a screen reader tells them apart.
+                label: r == EventRange.home ? 'Home, events for you' : null,
+                excludeSemantics: r == EventRange.home,
                 child: GestureDetector(
                   onTap: () => onRange(r),
                   behavior: HitTestBehavior.opaque,

@@ -19,7 +19,7 @@ import '../utils/series_share.dart';
 import '../widgets/feed_skeleton.dart';
 import '../widgets/follow_button.dart';
 import '../widgets/piece_detail/detail_follow_state.dart';
-import '../widgets/share/share_sheet.dart';
+import '../utils/system_share.dart';
 import '../widgets/studio/studio.dart';
 import 'profile/widgets/profile_masonry_grid.dart';
 import 'series_editor_page.dart';
@@ -172,7 +172,7 @@ class _SeriesViewPageState extends State<SeriesViewPage> with DetailFollowState<
   void _onShare() {
     final series = _series;
     if (series == null) return;
-    ShareSheet.show(context, shareText: buildSeriesShareText(series));
+    SystemShare.text(context, buildSeriesShareText(series));
   }
 
   @override
