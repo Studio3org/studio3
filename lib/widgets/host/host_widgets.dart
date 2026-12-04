@@ -175,10 +175,18 @@ class HostNavRow extends StatelessWidget {
     this.mono = false,
     this.enabled = true,
     this.required = false,
+    this.detail,
+    this.wrap = false,
   });
 
   final String label;
   final String? value;
+
+  /// A second, grey line under the value (Location: the address under the venue's name).
+  final String? detail;
+
+  /// Lets the value wrap instead of cutting it with "…" (Location, testing fix #8).
+  final bool wrap;
   final bool mono;
   final bool enabled;
   final bool required;
@@ -188,6 +196,7 @@ class HostNavRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.studio;
     final shown = value?.trim() ?? '';
+    final below = detail?.trim() ?? '';
     final valueStyle = mono
         ? StudioType.mono(14, color: c.textPrimary)
         : StudioType.body14(color: c.textPrimary);
@@ -211,12 +220,28 @@ class HostNavRow extends StatelessWidget {
               if (required && enabled && shown.isEmpty) const StudioRequiredDot(),
               const SizedBox(width: 6),
               Expanded(
-                child: Text(
-                  shown,
-                  textAlign: TextAlign.right,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: enabled ? valueStyle : valueStyle.copyWith(color: c.textTertiary),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text(
+                      shown,
+                      textAlign: TextAlign.right,
+                      maxLines: wrap ? null : 1,
+                      overflow: wrap ? null : TextOverflow.ellipsis,
+                      style: enabled ? valueStyle : valueStyle.copyWith(color: c.textTertiary),
+                    ),
+                    if (below.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Text(
+                          below,
+                          textAlign: TextAlign.right,
+                          maxLines: wrap ? null : 1,
+                          overflow: wrap ? null : TextOverflow.ellipsis,
+                          style: StudioType.caption12(color: enabled ? c.textSecondary : c.textTertiary),
+                        ),
+                      ),
+                  ],
                 ),
               ),
               const SizedBox(width: 8),

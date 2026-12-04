@@ -98,22 +98,34 @@ class _HostLivePageState extends State<HostLivePage> with SingleTickerProviderSt
                   : CachedNetworkImage(imageUrl: e.imageUrl, fit: BoxFit.cover),
             ),
           );
-    Widget row(String label, String value, {bool mono = false, bool last = false}) => Container(
+    // Where wraps: the venue's name, then its address under it (testing fix #8).
+    Widget row(String label, String value, {bool mono = false, bool last = false, String? below}) => Container(
       padding: const EdgeInsets.symmetric(vertical: 10),
       decoration: BoxDecoration(
         border: last ? null : Border(bottom: BorderSide(color: c.textPrimary.withValues(alpha: 0.08))),
       ),
       child: Row(
+        crossAxisAlignment: below == null ? CrossAxisAlignment.center : CrossAxisAlignment.start,
         children: [
           Text(label, style: StudioType.label13(color: c.textSecondary)),
           const SizedBox(width: 16),
           Expanded(
-            child: Text(
-              value,
-              textAlign: TextAlign.right,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: mono ? StudioType.mono(13, color: c.textPrimary) : StudioType.label13(color: c.textPrimary),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  value,
+                  textAlign: TextAlign.right,
+                  maxLines: below == null ? 1 : null,
+                  overflow: below == null ? TextOverflow.ellipsis : null,
+                  style: mono ? StudioType.mono(13, color: c.textPrimary) : StudioType.label13(color: c.textPrimary),
+                ),
+                if (below != null && below.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Text(below, textAlign: TextAlign.right, style: StudioType.label13(color: c.textSecondary)),
+                  ),
+              ],
             ),
           ),
         ],
@@ -211,7 +223,12 @@ class _HostLivePageState extends State<HostLivePage> with SingleTickerProviderSt
                                   ),
                                 ),
                                 row('When', widget.whenLabel, mono: true),
-                                if (e.venue.isNotEmpty) row('Where', e.venue),
+                                if (e.venue.isNotEmpty || e.addressLine.isNotEmpty)
+                                  row(
+                                    'Where',
+                                    e.venue.isNotEmpty ? e.venue : e.addressLine,
+                                    below: e.venue.isNotEmpty ? e.addressLine : '',
+                                  ),
                                 row('Tickets', widget.ticketsLabel),
                                 row('Link', _link.replaceFirst(RegExp(r'^https?://'), ''), mono: true, last: true),
                               ],

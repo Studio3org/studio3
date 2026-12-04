@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -435,6 +436,79 @@ void main() {
     expect(find.text('Free · 120 total'), findsOneWidget);
     expect(_button('Share event'), findsOneWidget);
     expect(_button('Manage event'), findsOneWidget);
+  });
+
+  // Testing fix #8: the venue and its address, in full, on the Location row, Review and
+  // Your event is live.
+  group('a long venue and address', () {
+    const venue = 'The Dallas Contemporary Annex Gallery and Sculpture Garden';
+    const address = '161 Glass Street, Suite 200, Design District, Dallas, Texas 75207, United States';
+    StudioEvent long({String status = 'draft'}) {
+      final e = _event(status: status);
+      return StudioEvent(
+        id: e.id,
+        title: e.title,
+        startsAt: e.startsAt,
+        endsAt: e.endsAt,
+        status: e.status,
+        category: e.category,
+        coverMediaUrl: e.coverMediaUrl,
+        timezoneName: e.timezoneName,
+        venueName: venue,
+        address: '$venue, $address',
+        capacity: e.capacity,
+        isHost: true,
+      );
+    }
+
+    void inFull(WidgetTester tester, String text, {bool wraps = true}) {
+      final found = find.text(text);
+      expect(found, findsOneWidget, reason: text);
+      final paragraph = tester.renderObject<RenderParagraph>(found);
+      expect(paragraph.didExceedMaxLines, isFalse, reason: '$text: no "…"');
+      if (wraps) expect(paragraph.size.height, greaterThan(24), reason: '$text wraps');
+    }
+
+    testWidgets('the Location row: the venue, its address under it, both wrapping', (tester) async {
+      setBoardViewport(tester, height: 1100);
+      await tester.pumpWidget(_app(HostEventPage(editing: long(), debugNow: _now)));
+      await tester.pump();
+      final row = find.ancestor(of: find.text('Location'), matching: find.byType(HostNavRow));
+      expect(find.descendant(of: row, matching: find.text(venue)), findsOneWidget);
+      expect(find.descendant(of: row, matching: find.text(address)), findsOneWidget);
+      inFull(tester, venue);
+      inFull(tester, address);
+      // The other rows still keep to one line.
+      final date = tester.widget<Text>(find.text('Sat, Nov 21 · 8:00 PM CST'));
+      expect(date.maxLines, 1);
+    });
+
+    testWidgets('Review: venue, then the address once', (tester) async {
+      setBoardViewport(tester, height: 1100);
+      await tester.pumpWidget(_app(HostEventPage(editing: long(), debugNow: _now, debugStep: 3)));
+      await tester.pump();
+      inFull(tester, '$venue, $address');
+    });
+
+    testWidgets('Your event is live: Where has the venue and the address', (tester) async {
+      setBoardViewport(tester);
+      await tester.pumpWidget(
+        _app(
+          MediaQuery(
+            data: const MediaQueryData(size: Size(390, 844), disableAnimations: true),
+            child: HostLivePage(
+              event: long(status: 'published'),
+              whenLabel: 'Sat, Nov 21 · 8:00 PM CST',
+              ticketsLabel: 'Free · 120 total',
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(find.text('Where'), findsOneWidget);
+      inFull(tester, venue);
+      inFull(tester, address);
+    });
   });
 
   // Goldens for the boards.
