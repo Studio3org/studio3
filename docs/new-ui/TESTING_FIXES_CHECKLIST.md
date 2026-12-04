@@ -367,14 +367,19 @@ Today: step 1 of `screens/onboarding/onboarding_page.dart` (`_buildPreferencesSt
 `_ChipSection` ~398, `_themeOptions` ~49, the step-1 branch of `_next` ~81, step numbering);
 `UserService.setOnboardingPreferences` (~253). **The server refuses to finish onboarding
 without it** (backend: `modules/user/user_controller.py` ~326).
-- [ ] Backend first (new B entry): `onboarding/complete` no longer requires
-      `taste_preferences`. Keep the field (the feed and profile use it).
-- [ ] Remove the step, its widgets and `setOnboardingPreferences`; renumber the steps.
-- [ ] Keep `PostMediumOptions` / `PostStyleOptions` (posting uses them).
-- [ ] "Skip for now" on the role step: the server also requires a role; check skipping still
-      finishes (or remove Skip).
-- [ ] Tests: update `flow_sign_up_test.dart` (~283–300, ~327), `sign_in_test.dart` (~392),
-      `fixtures/component_boards.dart`.
+- [ ] Backend (new B entry): `onboarding/complete` no longer requires `taste_preferences`.
+      Keep the field (the feed and profile use it). **B43** written 4 Dec, not built (backend
+      work waits to be named). Until it is live the app gets past it: when finishing is refused
+      for the taste, it saves an empty one and finishes (`UserService.completeOnboarding`).
+- [x] Remove the step, its widgets and `setOnboardingPreferences`; renumber the steps (0 what
+      brings you, 1 photos). (4 Dec)
+- [x] Keep `PostMediumOptions` / `PostStyleOptions` (posting uses them).
+- [x] "Skip for now" on the role step: the server requires a role, so Skip saves the neutral
+      one (`enthusiast`, Exploring and events) with no answers, and finishing works. Kept, as
+      the canvas allows it (`NoteSignIn4Intention`).
+- [x] Tests: `flow_sign_up_test.dart` (no taste step), `sign_in_test.dart` (photo step is now
+      1), `fixtures/component_boards.dart`; `onboarding_answers_test.dart`: Skip, and Finish
+      on a server with and without B43.
 - [ ] Device: a new account finishes sign up. iPhone [ ] Android [ ]
 
 ### 15. "What brings you to Studio 3?" with several answers (Sign in)
@@ -382,12 +387,17 @@ Today: one `_role` (`onboarding_page.dart` `_buildRoleStep` ~220), sent as
 `PATCH /api/user/me/role {role}`; the server stores one string (artist, collector, enthusiast).
 - [ ] Backend (new B entry): a list field (e.g. `roles`), the endpoint accepts a list; `role`
       stays as the main one (decision #15: artist if picked, else collector, else enthusiast),
-      set by the server from the list, for older apps.
-- [ ] App: options toggle; each shows selected; Continue enabled with at least one.
-- [ ] Readers of `role` (`profile_page.dart` ~221 and ~747, `auth_session.dart` ~111,
-      `models/auth_user.dart`) keep using the main role; the list is for ranking.
-- [ ] Tests: pick two, both sent; Continue grey with none (`flow_sign_up_test.dart` ~277);
-      Artist + Collector gives an artist profile.
+      set by the server from the list, for older apps. **B44** written 4 Dec, not built. The
+      app already sends `{role: <main>, roles: [...]}`; today's server keeps the main one.
+- [x] App: options toggle; each shows selected; Continue enabled with at least one. (4 Dec:
+      `StudioSelectRow(exclusive: false)`, so a screen reader doesn't call it one-of.)
+- [x] Readers of `role` (`profile_page.dart` ~221 and ~747, `auth_session.dart` ~111,
+      `models/auth_user.dart`) keep using the main role; the list is for ranking. (Unchanged:
+      the app stores only the main role.)
+- [x] Tests: pick two, both sent, Artist + Collector gives an artist role
+      (`flow_sign_up_test.dart`); Continue grey with none and answers toggling on their own
+      (`sign_in_test.dart`); a dropped answer not sent, the main-role rule
+      (`onboarding_answers_test.dart`).
 - [ ] Device. iPhone [ ] Android [ ]
 
 ### 16. Resend after 30 seconds (Sign in)
@@ -602,7 +612,7 @@ Write each one up as a new B entry when its item is started.
 | 5 | Small versions of every uploaded image: **B40**, built 2026-12-04 (app part to do) | fast feeds |
 | 6 | Co-hosted events in `scope=hosting`: **B41**, built 2026-12-04 | My events |
 | 9 | A new file name per profile or cover upload: **B42**, built 2026-12-04 | cache safety |
-| 14 | `onboarding/complete` no longer requires `taste_preferences` | **blocks #14** |
-| 15 | A list of "What brings you" answers | **blocks #15** |
+| 14 | `onboarding/complete` no longer requires `taste_preferences`: **B43**, written 2026-12-04 (the app works without it) | sign up |
+| 15 | A list of "What brings you" answers: **B44**, written 2026-12-04 (the app works without it) | ranking |
 | 21 | A ranked `home` section on `/api/events/browse` | **blocks #21** |
 | 31 | Year, medium, dimensions in `GET /api/events/:id/qr-codes` | QR label |

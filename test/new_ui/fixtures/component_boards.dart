@@ -110,6 +110,7 @@ class SignIn4IntentionFromComponents extends StatelessWidget {
                         title: title,
                         subtitle: subtitle,
                         selected: i == 0,
+                        exclusive: false,
                         divider: i < rows.length - 1,
                         onTap: () {},
                       ),
