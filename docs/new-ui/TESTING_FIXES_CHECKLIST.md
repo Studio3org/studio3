@@ -286,6 +286,13 @@ cache, so Edit profile likely has the same bug (and the profile photo too).
       the loader while it uploads and Finish waiting; a failed upload going back; the fresh URL
       (`profile_photo_upload_test.dart`, 5). Backend: `tests/unit/test_media_keys.py` (pass
       here), `tests/api/test_profile_media_b42.py` (3, needs the test database).
+- [x] Follow-up (4 Dec): the profile was slow to show an edit. A save dropped the cached
+      profile, so after Edit profile closed the profile showed the old one until another
+      `GET /api/user/me` came back, and sign up's photos never reached the cache at all. Now
+      `UserService._keepAsMe` caches the profile a save sends back (`updateMe`,
+      `changeUsername`, `setOnboardingPhotos`; the Upcoming show card is kept), and an uploaded
+      photo goes into the photo cache from the file, so it shows without a download.
+      Tests: `profile_refresh_test.dart` (2).
 - [ ] Device. iPhone [ ] Android [ ]
 
 ### 10. Swipe back from a piece page (Browsing)

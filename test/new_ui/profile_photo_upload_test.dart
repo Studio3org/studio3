@@ -141,7 +141,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     dotenv.loadFromString(envString: '', isOptional: true);
     await loadStudioFonts();
-    debugSkipDiskEviction = true;
+    debugSkipDiskCache = true;
     final tmp = Directory.systemTemp.createTempSync('photo_upload_cache').path;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
       const MethodChannel('plugins.flutter.io/path_provider'),
