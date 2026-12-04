@@ -97,8 +97,8 @@ class PostActionCard extends StatelessWidget {
 }
 
 /// "[Title] is live" (`PostSuccess`, `PostNFSDone`): the feed card as collectors see it
-/// (photo 300 tall with the photo dots, avatar 32, name 14/500, title 13, and Available +
-/// price or Not for sale) in the iridescent frame, then Add a Scene, Share your piece and View
+/// (every photo in a 3:4 frame, never cropped, swiped with the dots following (testing fix
+/// #18); avatar 32, name 14/500, title 13, and Available + price or Not for sale) in the iridescent frame, then Add a Scene, Share your piece and View
 /// piece. A piece not for sale has no line under the heading (`PostNFSDone`).
 class PostPublishedView extends StatelessWidget {
   const PostPublishedView({
@@ -114,13 +114,20 @@ class PostPublishedView extends StatelessWidget {
     required this.onShare,
     required this.onView,
     this.coverAspect = 3 / 4,
+    this.photos = const [],
     this.heading,
     this.subheading,
   });
 
   final String title;
   final Widget cover;
+
+  /// Width / height of the photos as given; shown whole inside the 3:4 frame.
   final double coverAspect;
+
+  /// Every photo in order, each filling a box of [coverAspect] (the first is the cover);
+  /// empty shows [cover] alone.
+  final List<Widget> photos;
 
   /// "[title] is live" by default; "[title] is listed" after listing later (`ListDone`).
   final String? heading;
@@ -167,7 +174,7 @@ class PostPublishedView extends StatelessWidget {
                     ],
                     const SizedBox(height: 20),
                     _FeedPreview(
-                      cover: cover,
+                      photos: photos.isNotEmpty ? photos : [cover],
                       coverAspect: coverAspect,
                       photoCount: photoCount,
                       authorName: authorName,
@@ -244,9 +251,9 @@ extension on PostBottomAction {
   );
 }
 
-class _FeedPreview extends StatelessWidget {
+class _FeedPreview extends StatefulWidget {
   const _FeedPreview({
-    required this.cover,
+    required this.photos,
     required this.coverAspect,
     required this.photoCount,
     required this.authorName,
@@ -255,7 +262,7 @@ class _FeedPreview extends StatelessWidget {
     required this.priceLabel,
   });
 
-  final Widget cover;
+  final List<Widget> photos;
   final double coverAspect;
   final int photoCount;
   final String authorName;
@@ -264,8 +271,30 @@ class _FeedPreview extends StatelessWidget {
   final String? priceLabel;
 
   @override
+  State<_FeedPreview> createState() => _FeedPreviewState();
+}
+
+class _FeedPreviewState extends State<_FeedPreview> {
+  int _page = 0;
+
+  /// A photo whole inside the frame: one framed 3:4 fills it exactly; another shape is
+  /// letterboxed on the card colour rather than cut.
+  Widget _whole(Widget photo) => ClipRect(
+    child: FittedBox(
+      fit: BoxFit.contain,
+      child: SizedBox(width: 400 * widget.coverAspect, height: 400, child: photo),
+    ),
+  );
+
+  @override
   Widget build(BuildContext context) {
     final c = context.studio;
+    final photos = widget.photos;
+    final photoCount = widget.photoCount;
+    final authorName = widget.authorName;
+    final avatarUrl = widget.avatarUrl;
+    final title = widget.title;
+    final priceLabel = widget.priceLabel;
     return Semantics(
       label: 'Feed preview',
       child: _PostedFrame(
@@ -279,18 +308,30 @@ class _FeedPreview extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            SizedBox(
-              height: 300,
+            AspectRatio(
+              key: const ValueKey('feed-preview-photo'),
+              aspectRatio: 3 / 4,
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  PostCoverFit(aspect: coverAspect, child: cover),
+                  if (photos.length > 1)
+                    PageView(
+                      key: const ValueKey('feed-preview-pages'),
+                      onPageChanged: (page) => setState(() => _page = page),
+                      children: [for (final p in photos) _whole(p)],
+                    )
+                  else
+                    _whole(photos.first),
                   if (photoCount > 1)
                     Positioned(
                       left: 0,
                       right: 0,
                       bottom: 12,
-                      child: Center(child: FeedDotIndicators(count: photoCount, page: 0)),
+                      child: IgnorePointer(
+                        child: Center(
+                          child: FeedDotIndicators(count: photoCount, page: _page.clamp(0, photoCount - 1).toDouble()),
+                        ),
+                      ),
                     ),
                 ],
               ),
@@ -330,7 +371,7 @@ class _FeedPreview extends StatelessWidget {
                         const StudioStatusChip(StudioStatus.available),
                         const SizedBox(height: 4),
                         Text(
-                          priceLabel!,
+                          priceLabel,
                           style: StudioType.label13(
                             weight: StudioType.medium,
                             color: c.textPrimary,

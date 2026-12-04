@@ -262,7 +262,6 @@ class _ProfileSettingsPageState extends State<ProfileSettingsPage> {
               children: [
                 const SettingsSectionLabel('Account', top: 26),
                 SettingsRow(label: 'Account', value: _name, onTap: _openAccount),
-                SettingsRow(label: 'Series', onTap: () => Navigator.pushNamed(context, '/manage-series')),
 
                 const SettingsSectionLabel('Selling', top: 26),
                 if (_sellerEnabled) ...[

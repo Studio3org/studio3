@@ -253,24 +253,33 @@ class _SeriesPaletteCard extends StatelessWidget {
 }
 
 /// The Series shelf at the top of the Pieces tab (`ProfileSeller`, `ProfileOwn`; there is no
-/// Series tab). Hidden by the caller when the profile has no series. A card opens its series;
-/// See all opens every series.
+/// Series tab). A card opens its series; See all opens every series.
+///
+/// Testing fix #19: on your own profile with no series it is the heading alone with
+/// **+ New series** on the right ([onNewSeries]); a visitor never sees it without a series.
 class ProfileSeriesShelf extends StatelessWidget {
   const ProfileSeriesShelf({
     super.key,
     required this.items,
     this.onSeeAll,
     this.onSeriesTap,
+    this.onNewSeries,
   });
 
   final List<ProfileSeriesData> items;
   final VoidCallback? onSeeAll;
   final void Function(ProfileSeriesData series)? onSeriesTap;
 
+  /// Your own profile: shown, in See all's place, while there are no series.
+  final VoidCallback? onNewSeries;
+
   @override
   Widget build(BuildContext context) {
     final c = context.studio;
     final textHeight = MediaQuery.textScalerOf(context).scale(14) * StudioType.normalLineHeight(14);
+    final link = items.isEmpty
+        ? (onNewSeries == null ? null : ('+ New series', onNewSeries!, const Key('profile-series-new')))
+        : (onSeeAll == null ? null : ('See all', onSeeAll!, const Key('profile-series-see-all')));
     return Padding(
       padding: const EdgeInsets.only(top: 22),
       child: Column(
@@ -284,24 +293,28 @@ class ProfileSeriesShelf extends StatelessWidget {
                   style: StudioType.header17(color: c.textPrimary),
                 ),
               ),
-              if (onSeeAll != null)
-                GestureDetector(
-                  key: const Key('profile-series-see-all'),
-                  onTap: onSeeAll,
-                  behavior: HitTestBehavior.opaque,
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(minHeight: 44),
-                    child: Align(
-                      alignment: Alignment.centerRight,
-                      child: Text(
-                        'See all',
-                        style: StudioType.body14(weight: StudioType.medium, color: c.textSecondary),
+              if (link != null)
+                Semantics(
+                  button: true,
+                  child: GestureDetector(
+                    key: link.$3,
+                    onTap: link.$2,
+                    behavior: HitTestBehavior.opaque,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 44),
+                      child: Align(
+                        alignment: Alignment.centerRight,
+                        child: Text(
+                          link.$1,
+                          style: StudioType.body14(weight: StudioType.medium, color: c.textSecondary),
+                        ),
                       ),
                     ),
                   ),
                 ),
             ],
           ),
+          if (items.isNotEmpty) ...[
           const SizedBox(height: 12),
           SizedBox(
             height: 160 + 8 + textHeight,
@@ -315,6 +328,7 @@ class ProfileSeriesShelf extends StatelessWidget {
               ),
             ),
           ),
+          ],
         ],
       ),
     );

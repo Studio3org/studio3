@@ -26,6 +26,7 @@ import '../widgets/studio/studio_action_row.dart';
 import '../widgets/studio/studio_icon.dart';
 import '../widgets/studio/studio_sheet.dart';
 import 'profile/models/profile_series_data.dart';
+import 'profile/new_series_page.dart';
 import 'profile/profile_all_series_page.dart';
 import 'series_view_page.dart';
 import 'profile/profile_constants.dart';
@@ -344,16 +345,27 @@ class _ProfilePageState extends State<ProfilePage>
     } catch (_) {}
   }
 
-  /// See all on the Series shelf: every series on this profile.
-  void _openAllSeries(UserProfile? profile) {
+  /// See all on the Series shelf: every series on this profile (+ New series on your own).
+  void _openAllSeries(UserProfile? profile, {required bool own}) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => ProfileAllSeriesPage(
           series: _series,
           onSeriesTap: (series) => _openSeries(series, profile),
+          onNewSeries: !own || profile == null
+              ? null
+              : () async => await _newSeries(profile) ? _series : null,
         ),
       ),
     );
+  }
+
+  /// + New series (testing fix #19): pick pieces, name it; the shelf reloads. True once made.
+  Future<bool> _newSeries(UserProfile profile) async {
+    final made = await NewSeriesPage.open(context, _pieces);
+    if (made == null || !mounted) return false;
+    await _loadSeries(profile, force: true);
+    return true;
   }
 
   void _onTabChanged(String tab) {
@@ -887,8 +899,12 @@ class _ProfilePageState extends State<ProfilePage>
                         onPublishScene: _publishScene,
                         sceneFilter: _sceneFilter,
                         onSceneFilterChanged: _onSceneFilterChanged,
-                        onSeeAllSeries: () => _openAllSeries(profile),
+                        onSeeAllSeries: () =>
+                            _openAllSeries(profile, own: isOwnProfile && !widget.viewerMode),
                         onSeriesTap: (series) => _openSeries(series, profile),
+                        onNewSeries: isOwnProfile && !widget.viewerMode && profile != null
+                            ? () => _newSeries(profile)
+                            : null,
                       ),
                     ),
                   ],

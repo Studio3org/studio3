@@ -188,7 +188,7 @@ void main() {
         }
         final rows = tester.widgetList<SettingsRow>(find.byType(SettingsRow)).map((r) => r.label).toList();
         expect(rows, [
-          'Account', 'Series',
+          'Account',
           'Seller profile', 'Sales', 'Insights', 'Payouts',
           'Purchases', 'Payment and shipping',
           'Notifications', 'Privacy', 'Appearance',

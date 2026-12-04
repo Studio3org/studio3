@@ -445,6 +445,10 @@ class ListDonePage extends StatelessWidget {
           ? ColoredBox(color: context.studio.surface)
           : CachedNetworkImage(imageUrl: cover, fit: BoxFit.cover),
       coverAspect: _aspect(piece.mediaAspectRatio),
+      // Every photo, swiped (testing fix #18); each shown whole.
+      photos: [
+        for (final url in piece.imageUrls) CachedNetworkImage(imageUrl: url, fit: BoxFit.contain),
+      ],
       photoCount: piece.imageUrls.isEmpty ? 1 : piece.imageUrls.length,
       authorName: name,
       avatarUrl: user?.profilePhotoUrl,

@@ -33,6 +33,7 @@ class ProfileSellerPieces extends StatefulWidget {
     this.onPublishPiece,
     this.onSeeAllSeries,
     this.onSeriesTap,
+    this.onNewSeries,
   });
 
   final List<PieceSummary> pieces;
@@ -43,6 +44,10 @@ class ProfileSellerPieces extends StatefulWidget {
   final void Function(PieceSummary piece)? onPublishPiece;
   final VoidCallback? onSeeAllSeries;
   final void Function(ProfileSeriesData series)? onSeriesTap;
+
+  /// Your own profile (testing fix #19): the Series heading shows even with no series, with
+  /// + New series.
+  final VoidCallback? onNewSeries;
 
   @override
   State<ProfileSellerPieces> createState() => _ProfileSellerPiecesState();
@@ -62,14 +67,16 @@ class _ProfileSellerPiecesState extends State<ProfileSellerPieces> {
       return const SliverToBoxAdapter(child: SizedBox.shrink());
     }
 
+    final showShelf = widget.series.isNotEmpty || widget.onNewSeries != null;
     return SliverMainAxisGroup(
       slivers: [
-        if (widget.series.isNotEmpty)
+        if (showShelf)
           SliverToBoxAdapter(
             child: ProfileSeriesShelf(
               items: widget.series,
               onSeeAll: widget.onSeeAllSeries,
               onSeriesTap: widget.onSeriesTap,
+              onNewSeries: widget.onNewSeries,
             ),
           ),
         if (widget.pieces.isNotEmpty)

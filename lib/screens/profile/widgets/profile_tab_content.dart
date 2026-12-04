@@ -36,6 +36,7 @@ class ProfileTabContent extends StatelessWidget {
     this.onSceneFilterChanged,
     this.onSeeAllSeries,
     this.onSeriesTap,
+    this.onNewSeries,
   });
 
   /// `pieces`, `scenes` or `collection`.
@@ -59,6 +60,9 @@ class ProfileTabContent extends StatelessWidget {
   final ValueChanged<String>? onSceneFilterChanged;
   final VoidCallback? onSeeAllSeries;
   final void Function(ProfileSeriesData series)? onSeriesTap;
+
+  /// Your own profile: + New series (testing fix #19).
+  final VoidCallback? onNewSeries;
 
   /// A sliver — must be placed directly in a `CustomScrollView.slivers` list
   /// (or a `SliverPadding`'s `sliver:`), not wrapped in `SliverToBoxAdapter`.
@@ -88,6 +92,7 @@ class ProfileTabContent extends StatelessWidget {
         onPublishPiece: onPublishPiece,
         onSeeAllSeries: onSeeAllSeries,
         onSeriesTap: onSeriesTap,
+        onNewSeries: onNewSeries,
       );
     }
 

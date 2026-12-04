@@ -858,6 +858,10 @@ class _PostCreatePageState extends State<PostCreatePage> {
         title: piece.title,
         cover: _cover(),
         coverAspect: _coverAspect,
+        photos: [
+          for (final (i, path) in widget.imagePaths.indexed)
+            PostCropPreview(imagePath: path, transform: widget.transforms[i]),
+        ],
         photoCount: widget.imagePaths.length,
         authorName: authorName,
         avatarUrl: user?.profilePhotoUrl,

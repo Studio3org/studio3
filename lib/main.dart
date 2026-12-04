@@ -48,7 +48,6 @@ import 'widgets/post_share_type_sheet.dart';
 import 'screens/inbox_page.dart';
 import 'screens/onboarding/onboarding_page.dart';
 import 'screens/edit_profile_page.dart';
-import 'screens/manage_series_page.dart';
 import 'screens/address_list_page.dart';
 import 'screens/my_orders_page.dart';
 import 'screens/my_sales_page.dart';
@@ -184,7 +183,6 @@ class Studio3App extends StatelessWidget {
                 );
               },
               '/profile-settings': (context) => const ProfileSettingsPage(),
-              '/manage-series': (context) => const ManageSeriesPage(),
               '/edit-profile': (context) => const EditProfilePage(),
               '/addresses': (context) => const AddressListPage(),
               '/orders': (context) => const MyOrdersPage(),
