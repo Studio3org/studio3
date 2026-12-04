@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
@@ -60,6 +61,12 @@ class _EditProfilePageState extends State<EditProfilePage> {
   String? _usernameError;
   String? _profilePhotoUrl;
   String? _coverPhotoUrl;
+
+  /// Photos picked here, shown from the phone at once and while they upload (testing fix #9).
+  File? _profileFile;
+  File? _coverFile;
+  bool _uploadingProfile = false;
+  bool _uploadingCover = false;
   double? _latitude;
   double? _longitude;
   Timer? _usernameDebounce;
@@ -249,8 +256,49 @@ class _EditProfilePageState extends State<EditProfilePage> {
     });
   }
 
-  Future<String?> _uploadPhoto(String purpose) {
-    return pickAndUploadPhoto(context, purpose);
+  /// Testing fix #9: the picked photo shows at once with a loader over it; once uploaded its
+  /// URL is fresh (`?v=`), so no cache shows the photo it replaces. A failed upload goes back
+  /// to what showed before.
+  Future<void> _changePhoto(String purpose) async {
+    final profile = purpose == 'profile';
+    if (profile ? _uploadingProfile : _uploadingCover) return;
+    final before = profile ? _profileFile : _coverFile;
+    var picked = false;
+    final url = await pickAndUploadPhoto(
+      context,
+      purpose,
+      replacing: profile ? _profilePhotoUrl : _coverPhotoUrl,
+      onPicked: (file) {
+        picked = true;
+        setState(() {
+          if (profile) {
+            _profileFile = file;
+            _uploadingProfile = true;
+          } else {
+            _coverFile = file;
+            _uploadingCover = true;
+          }
+        });
+      },
+    );
+    if (!mounted || !picked) return;
+    setState(() {
+      if (profile) {
+        _uploadingProfile = false;
+        if (url != null) {
+          _profilePhotoUrl = url;
+        } else {
+          _profileFile = before;
+        }
+      } else {
+        _uploadingCover = false;
+        if (url != null) {
+          _coverPhotoUrl = url;
+        } else {
+          _coverFile = before;
+        }
+      }
+    });
   }
 
   /// Location is a real place: a city found by search, or the city the phone is in
@@ -347,7 +395,10 @@ class _EditProfilePageState extends State<EditProfilePage> {
               ),
             ),
             actions: [
-              StudioSaveAction(onPressed: _saving || _loading ? null : _save),
+              // Save waits for a photo still uploading.
+              StudioSaveAction(
+                onPressed: _saving || _loading || _uploadingProfile || _uploadingCover ? null : _save,
+              ),
             ],
           ),
           body: ListView(
@@ -358,14 +409,12 @@ class _EditProfilePageState extends State<EditProfilePage> {
               ProfileEditHeader(
                 coverUrl: _coverPhotoUrl,
                 avatarUrl: _profilePhotoUrl,
-                onChangeCover: () async {
-                  final url = await _uploadPhoto('cover');
-                  if (url != null) setState(() => _coverPhotoUrl = url);
-                },
-                onChangeAvatar: () async {
-                  final url = await _uploadPhoto('profile');
-                  if (url != null) setState(() => _profilePhotoUrl = url);
-                },
+                coverFile: _coverFile,
+                avatarFile: _profileFile,
+                coverUploading: _uploadingCover,
+                avatarUploading: _uploadingProfile,
+                onChangeCover: () => _changePhoto('cover'),
+                onChangeAvatar: () => _changePhoto('profile'),
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(

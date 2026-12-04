@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:io';
 
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -10,26 +12,69 @@ import '../widgets/uploading_dialog.dart';
 
 final _picker = ImagePicker();
 
+// Testing fix #9 (cover photo reverts in sign up): the server saved every profile photo and
+// cover under one file name per person, so a second upload came back with the same URL and
+// every image cache kept showing the first photo. Each upload's URL now gets `?v=<time>`, so
+// no cache has seen it, and the URL it replaces is dropped from the caches. The server now
+// names each upload anew too (BACKEND_CHANGES B42); the `v` keeps older servers right.
+
+/// The system photo picker (no photo access needed: testing fix #2).
+Future<XFile?> pickPhoto() => _picker.pickImage(source: ImageSource.gallery);
+
+/// [url] with `v` set to [at] (now): a URL no image cache has seen.
+String freshPhotoUrl(String url, {DateTime? at}) {
+  final uri = Uri.parse(url);
+  final v = (at ?? DateTime.now()).microsecondsSinceEpoch.toString();
+  return uri.replace(queryParameters: {...uri.queryParameters, 'v': v}).toString();
+}
+
+/// Drops [url] from the image cache in memory and from the photo cache on disk.
+void forgetCachedPhoto(String? url) {
+  if (url == null || url.isEmpty) return;
+  PaintingBinding.instance.imageCache
+    ..evict(NetworkImage(url))
+    ..evict(CachedNetworkImageProvider(url));
+  if (debugSkipDiskEviction) return;
+  // On disk is housekeeping only (the new URL differs anyway), so nothing waits on it.
+  unawaited(CachedNetworkImage.evictFromCache(url).catchError((_) => false));
+}
+
+/// Widget tests have no disk cache (its database is a plugin).
+@visibleForTesting
+bool debugSkipDiskEviction = false;
+
+/// Uploads [file] as a profile photo or cover ([purpose]) and returns its fresh URL; the
+/// cached copy of [replacing], the URL it takes the place of, is dropped.
+Future<String> uploadPickedPhoto(String purpose, File file, {String? replacing}) async {
+  final url = await MediaService.instance.uploadFile(purpose: purpose, file: file);
+  forgetCachedPhoto(replacing);
+  forgetCachedPhoto(url);
+  return freshPhotoUrl(url);
+}
+
 /// Picks an image and uploads it for [purpose]. Does not persist profile fields.
+///
+/// With [onPicked], the caller shows the picked file at once while it uploads (and goes back
+/// to what it showed before if the upload fails, which returns null); without it, a loading
+/// dialog covers the screen.
 Future<String?> pickAndUploadPhoto(
   BuildContext context,
-  String purpose,
-) async {
-  // The system picker needs no photo access (iPhone's PHPicker, Android's document
-  // picker), so nothing is asked first and no popup of ours shows (testing fix #2).
-  final picked = await _picker.pickImage(source: ImageSource.gallery);
+  String purpose, {
+  String? replacing,
+  ValueChanged<File>? onPicked,
+}) async {
+  final picked = await pickPhoto();
   if (picked == null) return null;
   if (!context.mounted) return null;
-  showUploadingDialog(context);
+  final file = File(picked.path);
+  final preview = onPicked != null;
+  if (preview) {
+    onPicked(file);
+  } else {
+    showUploadingDialog(context);
+  }
   try {
-    final url = await MediaService.instance.uploadFile(
-      purpose: purpose,
-      file: File(picked.path),
-    );
-    // Profile/cover uploads reuse a stable per-user URL, so the new bytes
-    // must be evicted from the image cache or the old photo keeps showing.
-    PaintingBinding.instance.imageCache.evict(NetworkImage(url));
-    return url;
+    return await uploadPickedPhoto(purpose, file, replacing: replacing);
   } catch (e) {
     if (!context.mounted) return null;
     final message = e is ApiException ? e.message : e.toString();
@@ -37,13 +82,17 @@ Future<String?> pickAndUploadPhoto(
         .showSnackBar(SnackBar(content: Text(message)));
     return null;
   } finally {
-    if (context.mounted) hideUploadingDialog(context);
+    if (!preview && context.mounted) hideUploadingDialog(context);
   }
 }
 
 /// Picks a profile photo, uploads it, and persists via [UserService.updateMe].
-Future<String?> pickAndUploadProfilePhoto(BuildContext context) async {
-  final url = await pickAndUploadPhoto(context, 'profile');
+Future<String?> pickAndUploadProfilePhoto(
+  BuildContext context, {
+  String? replacing,
+  ValueChanged<File>? onPicked,
+}) async {
+  final url = await pickAndUploadPhoto(context, 'profile', replacing: replacing, onPicked: onPicked);
   if (url == null) return null;
   try {
     await UserService.instance.updateMe(profilePhotoUrl: url);
@@ -58,6 +107,6 @@ Future<String?> pickAndUploadProfilePhoto(BuildContext context) async {
 }
 
 /// Picks a cover photo and uploads it. Caller saves via updateMe.
-Future<String?> pickAndUploadCoverPhoto(BuildContext context) {
-  return pickAndUploadPhoto(context, 'cover');
+Future<String?> pickAndUploadCoverPhoto(BuildContext context, {String? replacing, ValueChanged<File>? onPicked}) {
+  return pickAndUploadPhoto(context, 'cover', replacing: replacing, onPicked: onPicked);
 }
