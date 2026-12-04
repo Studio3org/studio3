@@ -6,6 +6,8 @@ import 'package:studio3/widgets/piece_detail/piece_double_tap_like.dart';
 import 'package:studio3/models/feed_preview_item.dart';
 import 'package:studio3/screens/available_piece_detail_page.dart';
 import 'package:studio3/theme/app_theme.dart';
+import 'package:studio3/utils/explore_detail_route.dart';
+import 'package:studio3/utils/piece_page_route.dart';
 import 'package:studio3/theme/studio_colors.dart';
 import 'package:studio3/theme/studio_type.dart';
 import 'package:studio3/widgets/piece_detail/available_collect_bar.dart';
@@ -24,10 +26,12 @@ FeedPreviewItem _piece({
   List<String> materials = const ['Oil paint', 'Linen canvas'],
   String? location = 'Dallas, TX',
   String seriesName = 'Bodies in Color',
+  List<String> galleryImageUrls = const [],
 }) {
   return FeedPreviewItem(
     id: 'p1',
     imageSeeds: const [1],
+    galleryImageUrls: galleryImageUrls,
     title: 'Bodies in Color',
     medium: 'Oil',
     year: 2025,
@@ -203,4 +207,60 @@ void main() {
     await tester.pump();
     expect(tester.takeException(), isNull);
   });
+
+  // Testing fix #10: a piece opens like any page, so an edge swipe takes it back (iPhone).
+  testWidgets('a piece comes in from the right and an edge swipe goes back', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final pushed = <Route<dynamic>>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        navigatorObservers: [_Pushed(pushed)],
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: Center(
+              child: TextButton(
+                onPressed: () => openPieceDetailPreview(context, _piece(galleryImageUrls: [for (var i = 1; i <= 3; i++) 'https://media.example.com/p1/$i.jpg'])),
+                child: const Text('Home'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Home'));
+    await tester.pump();
+    expect(pushed.last, isA<PiecePageRoute<void>>());
+    await tester.pump(const Duration(milliseconds: 150));
+    final midway = tester.getTopLeft(find.byType(AvailablePieceDetailPage));
+    expect(midway.dx, greaterThan(0), reason: 'from the right');
+    expect(midway.dy, 0, reason: 'not from the bottom');
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byType(AvailablePieceDetailPage), findsOneWidget);
+
+    // From the very edge, over the photos (which swipe sideways themselves). Timed, so the
+    // swipe has a real speed, as a finger's does.
+    expect(find.byType(PageView), findsOneWidget);
+    // A swipe across the middle still moves to the next photo.
+    await tester.timedDragFrom(const Offset(300, 200), const Offset(-200, 0), const Duration(milliseconds: 300));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byType(AvailablePieceDetailPage), findsOneWidget);
+    expect(tester.widget<PageView>(find.byType(PageView)).controller!.page, 1);
+    await tester.timedDragFrom(const Offset(4, 200), const Offset(300, 0), const Duration(milliseconds: 300));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byType(AvailablePieceDetailPage), findsNothing);
+    expect(find.text('Home'), findsOneWidget);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+}
+
+class _Pushed extends NavigatorObserver {
+  _Pushed(this.routes);
+
+  final List<Route<dynamic>> routes;
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) => routes.add(route);
 }

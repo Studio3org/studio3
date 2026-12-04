@@ -300,12 +300,15 @@ Today: pieces open with `SlideUpPageRoute` (`utils/slide_up_page_route.dart`, vi
 `utils/explore_detail_route.dart` ~24), a vertical slide with no back swipe. Also used by
 `profile_masonry_grid.dart` ~417, `auction_flow.dart` ~170, `my_sales_page.dart` ~125,
 `shipping_quote_ready.dart` ~43.
-- [ ] Open the piece page with the normal page route (slide from the right, edge swipe back on
-      iPhone; system back on Android), or add an edge-swipe-to-pop to `SlideUpPageRoute`.
-- [ ] Same for the other places that use it, unless the canvas shows a slide-up there (log in
-      0.3 if the transition changes).
-- [ ] Tests: update `flow_discover_test.dart` ~488 (expects `SlideUpPageRoute`); add an edge
-      drag that pops back to Home.
+- [x] Open the piece page with the normal page route (slide from the right, edge swipe back on
+      iPhone; system back on Android). (4 Dec: `PiecePageRoute` in `utils/piece_page_route.dart`,
+      the app's usual page route; `SlideUpPageRoute` is gone.)
+- [x] Same for the other places that use it: Explore and Home (`explore_detail_route.dart`),
+      profile grids, auction results, My sales, the shipping quote link. The canvas shows no
+      slide-up for any of them (logged in 0.3).
+- [x] Tests: `flow_discover_test.dart` expects `PiecePageRoute`; `piece_page_test.dart` (iPhone):
+      the piece comes in from the right, a swipe across the photos still changes photo, and an
+      edge swipe that starts over the photos goes back to Home.
 - [ ] Device: swipe back from a piece opened from Home, Explore, a profile. iPhone [ ] Android [ ]
 
 ### 11. "Done" on the keyboard (Posting)
@@ -313,12 +316,21 @@ Today: no posting field sets a keyboard action (`widgets/create_flow/listing_det
 Year ~462, Edition ~477, Weight ~253, dimensions ~601). Number keyboards on iPhone have no
 return key, so the "Continue" seen is most likely the page's own button riding on top of the
 keyboard (`listing_details_form.dart` ~352).
-- [ ] Every posting text field: keyboard action **Done**, which only closes the keyboard.
-- [ ] Number fields on iPhone: a small "Done" bar above the keyboard.
-- [ ] The page's Continue stays under the content, not lifted above the keyboard, while typing
-      (or confirm with the canvas where it sits).
-- [ ] Same check for Scene caption, sign up, Edit profile, host event fields.
-- [ ] Tests: submitting Year closes the keyboard and stays on the step.
+- [x] Every posting text field: keyboard action **Done**, which only closes the keyboard. (4 Dec:
+      `StudioUnderlineField` sets Done on every one-line field that sets nothing else; fields
+      that set Next keep it. The dimension cells too.)
+- [x] Number fields on iPhone: a small "Done" bar above the keyboard
+      (`widgets/studio/studio_keyboard_done.dart`). Multi-line fields get it too, since their
+      return key adds a line; iPhone only (Android keyboards have their own key).
+- [x] The page's Continue stays under the content, not lifted above the keyboard, while typing:
+      `PostBottomAction` steps aside while the keyboard is up and is back once it closes (the
+      canvas, `HandoffSizes`, asks only that content scrolls clear of the button and keyboard).
+- [x] Same check for Scene caption, sign up, Edit profile, host event fields: all are
+      `StudioUnderlineField`s (so covered), except the Scene caption and the sign-in code,
+      which get the Done bar directly.
+- [x] Tests: submitting Year closes the keyboard and stays on the step; on iPhone the Done bar
+      sits on the keyboard for Year and Handling notes (not Edition), closes it, and Continue
+      is back after (`post_details_test.dart`, 2).
 - [ ] Device: every field in Additional details. iPhone [ ] Android [ ]
 
 ## Priority 2: flow changes

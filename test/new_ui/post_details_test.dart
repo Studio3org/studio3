@@ -267,6 +267,78 @@ void main() {
       final d = key.currentState!.buildListingDetails();
       expect((d.dimensionUnit, d.weightUnit), ('cm', 'kg'));
     });
+
+    // Testing fix #11: "Done" on the keyboard only closes it.
+    TextField input(String label) =>
+        find.descendant(of: _field(label), matching: find.byType(TextField)).evaluate().single.widget as TextField;
+
+    testWidgets('Done on Year closes the keyboard and stays on the step', (tester) async {
+      setBoardViewport(tester, height: 1600);
+      var continued = 0;
+      await tester.pumpWidget(_app(_details(forSale: true, onContinue: () => continued++)));
+      await tester.pump();
+      await tester.tap(_row('Additional details'));
+      await tester.pump();
+
+      for (final label in ['Title', 'Weight', 'Year created', 'Edition']) {
+        expect(input(label).textInputAction, TextInputAction.done, reason: label);
+      }
+      expect(input('Description').textInputAction, isNull, reason: 'return starts a new line');
+
+      final year = find.descendant(of: _field('Year created'), matching: find.byType(TextField));
+      await tester.showKeyboard(year);
+      await tester.enterText(year, '2025');
+      expect(input('Year created').focusNode!.hasFocus, isTrue);
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pump();
+      expect(input('Year created').focusNode!.hasFocus, isFalse);
+      expect(tester.testTextInput.isVisible, isFalse);
+      expect(continued, 0);
+      expect(_field('Year created'), findsOneWidget, reason: 'still on the step');
+    });
+
+    testWidgets('on iPhone a number pad gets a Done bar on the keyboard; Continue waits under it', (tester) async {
+      setBoardViewport(tester, height: 1600);
+      addTearDown(tester.view.resetViewInsets);
+      await tester.pumpWidget(_app(_details(forSale: true)));
+      await tester.pump();
+      await tester.tap(_row('Additional details'));
+      await tester.pump();
+      final bar = find.byKey(const ValueKey('keyboard-done-bar'));
+      final continueButton = find.widgetWithText(StudioButton, 'Continue');
+      expect(continueButton, findsOneWidget);
+
+      Future<void> type(String label) async {
+        await tester.showKeyboard(find.descendant(of: _field(label), matching: find.byType(TextField)));
+        tester.view.viewInsets = const FakeViewPadding(bottom: 300 * kBoardScale);
+        await tester.pump();
+      }
+
+      Future<void> keyboardGone() async {
+        tester.view.resetViewInsets();
+        await tester.pump();
+      }
+
+      await type('Year created');
+      expect(bar, findsOneWidget);
+      expect(tester.getBottomLeft(bar).dy, 1600 - 300, reason: 'on top of the keyboard');
+      expect(continueButton, findsNothing, reason: 'not lifted on top of the keyboard');
+
+      await tester.tap(find.descendant(of: bar, matching: find.text('Done')));
+      await tester.pump();
+      expect(input('Year created').focusNode!.hasFocus, isFalse);
+      expect(bar, findsNothing);
+      await keyboardGone();
+      expect(continueButton, findsOneWidget);
+
+      // Multi-line notes have no key that closes the keyboard either; one line has Done.
+      await type('Handling notes');
+      expect(bar, findsOneWidget);
+      await keyboardGone();
+      await type('Edition');
+      expect(bar, findsNothing);
+      await keyboardGone();
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
   });
 
   group('review, publish, results', () {

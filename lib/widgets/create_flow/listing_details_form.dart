@@ -8,6 +8,7 @@ import '../../theme/studio_type.dart';
 import '../studio/studio_button.dart';
 import '../studio/studio_chip.dart';
 import '../studio/studio_field.dart';
+import '../studio/studio_keyboard_done.dart';
 import '../studio/studio_select_row.dart';
 import '../studio/studio_sheet.dart';
 import '../studio/studio_switch.dart';
@@ -598,13 +599,15 @@ class _DimensionCellState extends State<_DimensionCell> {
           children: [
             Flexible(
               child: IntrinsicWidth(
-                child: StudioTapArea(child: TextField(
+                child: StudioKeyboardDone(child: StudioTapArea(child: TextField(
                   controller: widget.controller,
                   focusNode: _focus,
                   style: style,
                   cursorColor: c.textPrimary,
                   cursorWidth: 1.5,
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  textInputAction: TextInputAction.done,
+                  scrollPadding: const EdgeInsets.fromLTRB(20, 20, 20, 20 + StudioKeyboardDone.barHeight),
                   inputFormatters: [_decimal],
                   decoration: InputDecoration(
                     isCollapsed: true,
@@ -617,7 +620,7 @@ class _DimensionCellState extends State<_DimensionCell> {
                     semanticCounterText: '',
                   ),
                   onChanged: (_) => setState(() {}),
-                )),
+                ))),
               ),
             ),
             if (!empty)

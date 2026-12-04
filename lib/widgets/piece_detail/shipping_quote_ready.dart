@@ -8,7 +8,7 @@ import '../../services/address_service.dart';
 import '../../services/order_service.dart';
 import '../../services/piece_service.dart';
 import '../../utils/explore_detail_route.dart';
-import '../../utils/slide_up_page_route.dart';
+import '../../utils/piece_page_route.dart';
 import 'collect_shipping_method_sheet.dart';
 
 /// `shipping_quote_ready` (FRONTEND_HANDOFF 8.3): a quote Convelio priced by hand is ready.
@@ -40,7 +40,7 @@ Future<void> openShippingQuoteReady(
       return;
     }
     await Navigator.of(context).push<void>(
-      SlideUpPageRoute<void>(page: AvailablePieceDetailPage(item: item, initialCheckout: checkout)),
+      PiecePageRoute<void>(page: AvailablePieceDetailPage(item: item, initialCheckout: checkout)),
     );
   } catch (_) {
     // The piece is gone: stay put.

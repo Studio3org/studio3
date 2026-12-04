@@ -7,7 +7,7 @@ import '../../../models/feed_preview_item.dart';
 import '../../../models/piece_summary.dart';
 import '../../../models/post_summary.dart';
 import '../../../utils/explore_detail_route.dart';
-import '../../../utils/slide_up_page_route.dart';
+import '../../../utils/piece_page_route.dart';
 import '../../available_piece_detail_page.dart';
 import '../../piece_detail_page.dart';
 import '../profile_constants.dart';
@@ -414,5 +414,5 @@ void openProfilePiece(BuildContext context, PieceSummary piece) {
   final page = preview.isAvailable
       ? AvailablePieceDetailPage(item: preview)
       : PieceDetailPage(item: preview);
-  Navigator.of(context).push<void>(SlideUpPageRoute<void>(page: page));
+  Navigator.of(context).push<void>(PiecePageRoute<void>(page: page));
 }

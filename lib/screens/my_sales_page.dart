@@ -5,7 +5,7 @@ import '../models/order.dart';
 import '../models/piece_summary.dart';
 import '../services/order_service.dart';
 import '../services/piece_service.dart';
-import '../utils/slide_up_page_route.dart';
+import '../utils/piece_page_route.dart';
 import '../widgets/orders/order_list_row.dart';
 import '../widgets/studio/studio.dart';
 import 'available_piece_detail_page.dart';
@@ -122,7 +122,7 @@ class _MySalesPageState extends State<MySalesPage> {
     }
     if (piece != null) {
       await Navigator.of(context).push<void>(
-        SlideUpPageRoute<void>(
+        PiecePageRoute<void>(
           page: AvailablePieceDetailPage(item: FeedPreviewItem.fromPieceSummary(piece)),
         ),
       );

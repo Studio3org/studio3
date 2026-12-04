@@ -13,6 +13,7 @@ export 'studio_checkbox.dart';
 export 'studio_chip.dart';
 export 'studio_empty_state.dart';
 export 'studio_field.dart';
+export 'studio_keyboard_done.dart';
 export 'studio_floating_nav.dart';
 export 'studio_haze.dart';
 export 'studio_icon.dart';
