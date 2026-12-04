@@ -18,6 +18,7 @@ import 'package:studio3/services/post_publish_service.dart';
 import 'package:studio3/theme/app_theme.dart';
 import 'package:studio3/theme/studio_colors.dart';
 import 'package:studio3/widgets/create_flow/listing_details_form.dart';
+import 'package:studio3/widgets/home_feed/home_feed_widgets.dart';
 import 'package:studio3/widgets/create_flow/post_flow_widgets.dart';
 import 'package:studio3/widgets/create_flow/post_result_views.dart';
 import 'package:studio3/widgets/create_flow/post_review_step.dart';
@@ -970,6 +971,55 @@ void main() {
       await tester.pump();
       expect(tester.takeException(), isNull);
     }
+  });
+
+  testWidgets('published preview: every photo, 3:4 and whole, swiped with the dots (testing fix #18)', (
+    tester,
+  ) async {
+    setBoardViewport(tester, height: 1400);
+    const colors = [Color(0xFF6FA3B0), Color(0xFFB06F6F), Color(0xFF6FB07A)];
+    await tester.pumpWidget(
+      _app(
+        PostPublishedView(
+          title: 'Portrait Dream',
+          cover: const ColoredBox(color: Color(0xFF6FA3B0)),
+          photos: [for (final c in colors) ColoredBox(color: c)],
+          photoCount: 3,
+          authorName: 'Sarah Osmei',
+          avatarUrl: null,
+          priceLabel: r'$3,600',
+          onClose: () {},
+          onAddScene: () {},
+          onShare: () {},
+          onView: () {},
+        ),
+      ),
+    );
+    await tester.pump();
+    final box = tester.getSize(find.byKey(const ValueKey('feed-preview-photo')));
+    expect(box.width / box.height, closeTo(3 / 4, 0.001));
+
+    double dot(int i) {
+      final dots = find.descendant(of: find.byType(FeedDotIndicators), matching: find.byType(Container));
+      final d = tester.widget<Container>(dots.at(i)).decoration! as BoxDecoration;
+      return d.color!.a;
+    }
+
+    expect(dot(0), 1.0);
+    for (var page = 1; page < 3; page++) {
+      await tester.timedDragFrom(
+        tester.getCenter(find.byKey(const ValueKey('feed-preview-pages'))),
+        Offset(-box.width * 0.8, 0),
+        const Duration(milliseconds: 250),
+      );
+      // The iridescent frame never settles.
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+    expect(find.byWidgetPredicate((w) => w is ColoredBox && w.color == colors[2]).hitTestable(), findsOneWidget);
+    expect(dot(2), 1.0);
+    expect(dot(0), 0.5);
   });
 
   group('goldens', () {

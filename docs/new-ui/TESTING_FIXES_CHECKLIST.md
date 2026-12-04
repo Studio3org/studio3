@@ -445,11 +445,12 @@ The posting flow (`PostCreatePage`) takes only local photos, no existing piece. 
 ### 18. Published screen preview (Posting)
 Today: `widgets/create_flow/post_result_views.dart` (`_FeedPreview` ~247): a fixed 300 high box
 with a cover fit, so the 3:4 photo is cut; only the cover is passed; the dots are fixed.
-- [ ] Pass every photo; 3:4 frame (`AspectRatio(3/4)`), never cropped.
-- [ ] Swipe between photos; the dots follow.
-- [ ] Same in "list for sale later" (`list_piece_flow.dart` ~443).
-- [ ] Tests: 3 photos → swipe to the third, dot 3 active; photo box is 3:4
-      (`post_details_test.dart` or `post_flow_e2e_test.dart`).
+- [x] Every photo passed (`PostPublishedView.photos`); 3:4 frame (`AspectRatio(3/4)`), each
+      shown whole (`BoxFit.contain`; a framed piece photo fills it exactly) (4 Dec).
+- [x] Swipe between photos (`PageView`); the dots follow.
+- [x] Same in "list for sale later" (`ListDonePage`: every image URL).
+- [x] Tests: `post_details_test.dart` "published preview: every photo…": 3 photos → swipe to
+      the third, dot 3 active, dot 1 dim; photo box is 3:4.
 - [ ] Device. iPhone [ ] Android [ ]
 
 ### 19. Series from the profile, not Settings (Profiles)
@@ -459,19 +460,26 @@ Today: Settings → Series (`profile_settings_page.dart` ~265 → `/manage-serie
 See all (`profile/profile_all_series_page.dart`) is a 2-column grid, with no "+ New series". New
 series today asks name and description only (`create_flow/series_picker_sheet.dart`
 `SeriesNewSheet`). The server's create already takes `pieceIds`.
-- [ ] Remove Series from Settings, the route and `ManageSeriesPage` (keep the editor if used
-      from the series page).
-- [ ] Own profile, no series: "Series" heading with **+ New series** on the right, nothing
-      under it.
-- [ ] Own profile, has series: **See all** on the right, series in a row that scrolls sideways.
-- [ ] See all: **+ New series** at the top, then the 2-column grid.
-- [ ] New series: a grid of the person's pieces to pick, then name and optional description;
-      creates with `pieceIds`.
-- [ ] Visitors: heading only with at least one series; never + New series.
-- [ ] Keep "Add to series" in posting.
-- [ ] Canvas: `ProfileOwn` (no series) and `ProfileOwnSeries` boards; measure against them.
-- [ ] Tests: the four states; New series picks two pieces and sends them; Settings has no
-      Series (`profile_seller_test.dart`, `settings_test.dart`, `flow_profiles_test.dart`).
+- [x] Removed Series from Settings, the `/manage-series` route and `manage_series_page.dart`
+      (4 Dec). `series_editor_page.dart` stays (Edit on the series page).
+- [x] Own profile, no series: "Series" heading with **+ New series** on the right, nothing
+      under it (`ProfileSeriesShelf.onNewSeries`).
+- [x] Own profile, has series: **See all** on the right, series in a row that scrolls sideways
+      (as before).
+- [x] See all: **+ New series** row at the top (own only), then the 2-column grid, which takes
+      the new series.
+- [x] New series (`screens/profile/new_series_page.dart`): your pieces as a 3:4 grid, tapped
+      in order (numbered), Next · N, then the `SeriesNew` sheet (name, optional
+      description); `SeriesService.create(pieceIds:)`. No backend change: create already
+      takes `pieceIds`.
+- [x] Visitors: the shelf only with at least one series; never + New series.
+- [x] "Add to series" in posting untouched (`post_series_test.dart` passes).
+- [x] Measured against `ProfileOwn`'s Series row (17/500 heading, 14/500 Graphite link, 44
+      target). `ProfileOwnSeries` isn't in `docs/new-ui/reference`, so not compared; logged in
+      plan 0.3.
+- [x] Tests: `profile_series_new_test.dart` (7): no series, has series, visitor, text scale
+      1.4; See all own / visitor; New series picks two pieces and sends them in order.
+      `settings_test.dart`: Settings has no Series.
 - [ ] Device. iPhone [ ] Android [ ]
 
 ### 20. The phone's own share screen (Browsing)
