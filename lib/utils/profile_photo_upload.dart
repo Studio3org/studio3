@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../services/api_exception.dart';
@@ -34,22 +35,38 @@ void forgetCachedPhoto(String? url) {
   PaintingBinding.instance.imageCache
     ..evict(NetworkImage(url))
     ..evict(CachedNetworkImageProvider(url));
-  if (debugSkipDiskEviction) return;
+  if (debugSkipDiskCache) return;
   // On disk is housekeeping only (the new URL differs anyway), so nothing waits on it.
   unawaited(CachedNetworkImage.evictFromCache(url).catchError((_) => false));
 }
 
 /// Widget tests have no disk cache (its database is a plugin).
 @visibleForTesting
-bool debugSkipDiskEviction = false;
+bool debugSkipDiskCache = false;
+
+/// Puts the photo just uploaded in the photo cache under its URL, so the profile and every
+/// avatar show it at once instead of downloading what's already on the phone. Best effort:
+/// on a failure it's downloaded as before.
+Future<void> _keepUploadedPhoto(String url, File file) async {
+  if (debugSkipDiskCache) return;
+  try {
+    final ext = file.path.contains('.') ? file.path.split('.').last.toLowerCase() : 'jpg';
+    await DefaultCacheManager()
+        .putFile(url, await file.readAsBytes(), fileExtension: ext)
+        .timeout(const Duration(seconds: 3));
+  } catch (_) {}
+}
 
 /// Uploads [file] as a profile photo or cover ([purpose]) and returns its fresh URL; the
-/// cached copy of [replacing], the URL it takes the place of, is dropped.
+/// cached copy of [replacing], the URL it takes the place of, is dropped, and the new one is
+/// cached from the file, so it shows without a download.
 Future<String> uploadPickedPhoto(String purpose, File file, {String? replacing}) async {
   final url = await MediaService.instance.uploadFile(purpose: purpose, file: file);
   forgetCachedPhoto(replacing);
   forgetCachedPhoto(url);
-  return freshPhotoUrl(url);
+  final fresh = freshPhotoUrl(url);
+  await _keepUploadedPhoto(fresh, file);
+  return fresh;
 }
 
 /// Picks an image and uploads it for [purpose]. Does not persist profile fields.

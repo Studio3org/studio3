@@ -145,8 +145,28 @@ class UserService {
     final data = _api.extractData(json) as Map<String, dynamic>;
     final profile = UserProfile.fromJson(data);
     await _syncSessionFromProfile(profile, data);
-    await CacheService.instance.invalidate('user.me');
+    await _keepAsMe(json, data);
     return profile;
+  }
+
+  /// The profile a save sent back becomes the cached `user.me`. It used to be dropped, so the
+  /// profile page went on showing the old name, bio and photos until another
+  /// `GET /api/user/me` came back; now it shows the change the moment Edit profile closes.
+  /// The save's reply is the same profile as that GET, but without the Upcoming show card,
+  /// which is kept from before.
+  Future<void> _keepAsMe(Map<String, dynamic> json, Map<String, dynamic> data) async {
+    final before = CacheService.instance.peekCache<Map<String, dynamic>>(
+      key: 'user.me',
+      parse: (raw) => _api.extractData(raw) as Map<String, dynamic>,
+    );
+    await CacheService.instance.write('user.me', {
+      ...json,
+      'data': {
+        ...data,
+        if (!data.containsKey('upcomingEvent') && before != null && before.containsKey('upcomingEvent'))
+          'upcomingEvent': before['upcomingEvent'],
+      },
+    });
   }
 
   /// Authenticated password change — distinct from the unauthenticated
@@ -239,6 +259,7 @@ class UserService {
     final data = _api.extractData(json) as Map<String, dynamic>;
     final profile = UserProfile.fromJson(data);
     await _syncSessionFromProfile(profile, data);
+    await _keepAsMe(json, data);
     return profile;
   }
 
@@ -267,18 +288,16 @@ class UserService {
     String? coverPhotoUrl,
     bool skip = false,
   }) async {
-    if (skip) {
-      await _api.post(
-        '/api/user/me/onboarding/photos',
-        body: {'skip': true},
-        auth: true,
-      );
-      return;
-    }
-    final body = <String, dynamic>{};
-    if (profilePhotoUrl != null) body['profilePhotoUrl'] = profilePhotoUrl;
-    if (coverPhotoUrl != null) body['coverPhotoUrl'] = coverPhotoUrl;
-    await _api.post('/api/user/me/onboarding/photos', body: body, auth: true);
+    final body = skip
+        ? <String, dynamic>{'skip': true}
+        : <String, dynamic>{
+            'profilePhotoUrl': ?profilePhotoUrl,
+            'coverPhotoUrl': ?coverPhotoUrl,
+          };
+    final json = await _api.post('/api/user/me/onboarding/photos', body: body, auth: true);
+    // The new profile, photos included, shows on the profile at once (as after Edit profile).
+    final data = json['data'];
+    if (data is Map<String, dynamic> && data['username'] != null) await _keepAsMe(json, data);
   }
 
   Future<void> completeOnboarding() async {
