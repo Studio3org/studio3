@@ -162,7 +162,8 @@ Today: feeds already use `CachedNetworkImage` with `memCacheWidth`. Causes found
 - [x] Backend: make small versions on upload (e.g. 480 and 1080 wide) and return them with each
       image; the feed and grids use the small one, the piece page the full one. Written up as
       **B40** in `BACKEND_CHANGES.md` (uploads go straight to S3, so it is an S3 event or a
-      worker). The app part waits for it.
+      worker). Backend built 4 Dec (not committed): the job worker makes 480 and 1080 JPEGs,
+      returned as `imageSizes` next to `data`. The app part (use them) is still to do.
 - [x] Until then: `memCacheWidth` sized to the tile on every grid. Home, Explore, Saved and the
       profile masonry grid already had it; added to the profile collection grid, seller pieces,
       the series shelf and the series page (new `widgets/sized_network_image.dart`).
@@ -205,7 +206,8 @@ included; co-hosted events are not).
       didn't load." with Try again under My events. Your events: the My events row stays with
       "Didn't load", and opening it asks again (its own Try again if that fails too).
 - [x] Ask whether co-hosted events count. Yes (2 Dec). Written up as **B41** in
-      `BACKEND_CHANGES.md` (`scope=hosting` adds accepted co-hosts, with `viewerCanEdit`).
+      `BACKEND_CHANGES.md` (`scope=hosting` adds accepted co-hosts, with `viewerCanEdit`);
+      backend built 4 Dec (not committed).
       The app part is done: "Co-host · …" on the card, and no Delete for a co-host (the spec:
       co-hosts edit and scan; deleting and cancelling stay the host's).
 - [x] Tests: `ev_my_tickets_test.dart` for "My events" and a co-hosted event (no ···);
@@ -561,8 +563,8 @@ Write each one up as a new B entry when its item is started.
 
 | Item | Change | Needed for |
 | --- | --- | --- |
-| 5 | Small versions of every uploaded image, returned with the image | fast feeds |
-| 6 | Co-hosted events in `scope=hosting`: written up as **B41** (2026-12-03) | My events |
+| 5 | Small versions of every uploaded image: **B40**, built 2026-12-04 (app part to do) | fast feeds |
+| 6 | Co-hosted events in `scope=hosting`: **B41**, built 2026-12-04 | My events |
 | 9 | (optional) a new file name per profile or cover upload | cache safety |
 | 14 | `onboarding/complete` no longer requires `taste_preferences` | **blocks #14** |
 | 15 | A list of "What brings you" answers | **blocks #15** |
