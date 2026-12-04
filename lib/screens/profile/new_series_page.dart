@@ -12,7 +12,8 @@ import 'profile_constants.dart';
 
 /// "+ New series" on your own profile (testing fix #19): pick the pieces that go in it from a
 /// grid of yours (in the order tapped, numbered), then the name and an optional description
-/// (`SeriesNew`), and it is made with those pieces. No board for the picking step: the profile's
+/// (`SeriesNew`), and it is made with those pieces. A piece already in a series says so
+/// ("In Strolls") and moves into the new one (a piece is in one series at most; B45). No board for the picking step: the profile's
 /// 3:4 tiles in two columns with a numbered check, under a top bar, Next pinned at the bottom.
 /// Pops the new series.
 class NewSeriesPage extends StatefulWidget {
@@ -49,9 +50,15 @@ class _NewSeriesPageState extends State<NewSeriesPage> {
   Future<void> _next() async {
     if (_picked.isEmpty || _creating) return;
     final count = _picked.length;
+    final moving = widget.pieces.where((p) => _picked.contains(p.id) && p.series != null).length;
+    final picked = count == 1 ? 'The piece you picked will be in it.' : 'The $count pieces you picked will be in it.';
     final draft = await SeriesNewSheet.show(
       context,
-      subtitle: count == 1 ? 'The piece you picked will be in it.' : 'The $count pieces you picked will be in it.',
+      subtitle: switch (moving) {
+        0 => picked,
+        1 => '$picked One moves from the series it is in now.',
+        _ => '$picked $moving move from the series they are in now.',
+      },
     );
     if (draft == null || !mounted) return;
     setState(() => _creating = true);
@@ -98,15 +105,16 @@ class _NewSeriesPageState extends State<NewSeriesPage> {
                 : LayoutBuilder(
                     builder: (context, constraints) {
                       final width = (constraints.maxWidth - kProfileHorizontalPad * 2 - StudioSpace.s16) / 2;
+                      double line(double size) =>
+                          MediaQuery.textScalerOf(context).scale(size) * StudioType.normalLineHeight(size);
+                      final inSeries = widget.pieces.any((p) => p.series != null);
                       return GridView.builder(
                         padding: const EdgeInsets.fromLTRB(kProfileHorizontalPad, 0, kProfileHorizontalPad, 24),
                         gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                           crossAxisCount: 2,
                           crossAxisSpacing: StudioSpace.s16,
                           mainAxisSpacing: 22,
-                          mainAxisExtent: width * 4 / 3 +
-                              8 +
-                              MediaQuery.textScalerOf(context).scale(14) * StudioType.normalLineHeight(14),
+                          mainAxisExtent: width * 4 / 3 + 8 + line(14) + (inSeries ? 2 + line(13) : 0),
                         ),
                         itemCount: widget.pieces.length,
                         itemBuilder: (context, i) {
@@ -221,6 +229,15 @@ class _PickTile extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               style: StudioType.body14(weight: StudioType.medium, color: c.textPrimary),
             ),
+            if (piece.series != null) ...[
+              const SizedBox(height: 2),
+              Text(
+                'In ${piece.series!.name}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: StudioType.label13(color: c.textSecondary),
+              ),
+            ],
           ],
         ),
       ),

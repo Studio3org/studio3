@@ -365,6 +365,8 @@ class _ProfilePageState extends State<ProfilePage>
     final made = await NewSeriesPage.open(context, _pieces);
     if (made == null || !mounted) return false;
     await _loadSeries(profile, force: true);
+    // Pieces carry their series (B45); refresh so the next pick shows the move.
+    if (_tab == 'pieces') _loadActiveTab(force: true);
     return true;
   }
 

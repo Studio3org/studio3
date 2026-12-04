@@ -138,7 +138,7 @@ void main() {
     });
   });
 
-  testWidgets('New series: pick two pieces, name it, and it is made with them in the order picked', (tester) async {
+  testWidgets('New series: pick pieces, name it, and it is made with them in the order picked', (tester) async {
     setBoardViewport(tester, height: 1200);
     final calls = <(String, String?, List<String>?)>[];
     SeriesSummary? made;
@@ -154,7 +154,7 @@ void main() {
                       pieces: const [
                         PieceSummary(id: 'a', title: 'Bodies in Color I'),
                         PieceSummary(id: 'b', title: 'Bodies in Color II'),
-                        PieceSummary(id: 'c', title: 'Quiet study'),
+                        PieceSummary(id: 'c', title: 'Quiet study', series: PieceSeriesInfo(id: 's1', name: 'Strolls')),
                       ],
                       create: ({required name, description, pieceIds}) async {
                         calls.add((name, description, pieceIds));
@@ -175,16 +175,23 @@ void main() {
 
     StudioButton next() => tester.widget<StudioButton>(find.byType(StudioButton));
     expect(next().onPressed, isNull);
+    // A piece already in a series says so (B45: it moves into the new one).
+    expect(find.text('In Strolls'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('new-series-piece-b')));
+    await tester.tap(find.byKey(const ValueKey('new-series-piece-c')));
     await tester.tap(find.byKey(const ValueKey('new-series-piece-a')));
     await tester.pump();
     expect(find.text('1'), findsOneWidget);
     expect(find.text('2'), findsOneWidget);
-    expect(next().label, 'Next · 2');
+    expect(find.text('3'), findsOneWidget);
+    expect(next().label, 'Next · 3');
 
     await tester.tap(find.byType(StudioButton));
     await tester.pumpAndSettle();
-    expect(find.text('The 2 pieces you picked will be in it.'), findsOneWidget);
+    expect(
+      find.text('The 3 pieces you picked will be in it. One moves from the series it is in now.'),
+      findsOneWidget,
+    );
     await tester.enterText(find.byType(TextField).first, 'Bodies in Color');
     await tester.pump();
     await tester.tap(find.text('Create series'));
@@ -192,7 +199,7 @@ void main() {
 
     expect(calls, hasLength(1));
     expect(calls.single.$1, 'Bodies in Color');
-    expect(calls.single.$3, ['b', 'a']);
+    expect(calls.single.$3, ['b', 'c', 'a']);
     expect(made?.id, 's9');
     expect(find.byType(NewSeriesPage), findsNothing);
     await tester.pump(const Duration(seconds: 5));

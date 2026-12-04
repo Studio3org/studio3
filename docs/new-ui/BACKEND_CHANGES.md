@@ -1094,6 +1094,33 @@ stored on the server.
 
 ---
 
+## B45. New series from the profile; Edit saves Made with AI — Done 2026-12-04 (not committed yet)
+
+**Why.** Testing fix #19 makes series from the profile by picking pieces, through
+`POST /api/series {name, description, pieceIds}`. The server took `pieceIds` but skipped any
+piece already in another series without saying so, and a malformed id was a 500 after the
+series was already saved (an empty series left behind). The app also couldn't tell which pieces
+are in a series: `GET /api/users/:username/pieces` didn't say. Found while checking #17: the
+piece edit (`PATCH /api/pieces/:id`) ignored `aiDisclosed`, so Made with AI could only be set
+when the piece was made (the old edit form's switch never saved either).
+
+- [x] `POST /api/series`: every id in `pieceIds` is checked before anything is saved: not a
+      list → 400; a bad id, a missing piece or someone else's → 404 "Piece not found." and no
+      series is made. Duplicates dropped; the order given is the series order. A piece in
+      another series **moves** into the new one (a piece is in one series at most), so its old
+      series loses it (an emptied series stays, as when its pieces are deleted)
+- [x] `GET /api/users/:username/pieces` (and `/pieces/for-sale`): each piece has `series`
+      (`id`, `name`, `pieceIds`, preview, as the feed, B29) or null. Batched: one lookup for
+      the list (`feed_extras.series_for_pieces`)
+- [x] `PATCH /api/pieces/:id` saves `aiDisclosed`
+- [x] Tests: `tests/unit/test_series_create_b45.py` (8, pass here: order, a move, a bad /
+      missing / someone else's id makes nothing, `pieceIds` must be a list, no pieces, the
+      pieces list carries `series`); `tests/api/test_series_profile_b45.py` (4, need the
+      `studio3_test` database, none here: run before deploy)
+
+No migration. **App (done):** New series shows "In [series]" on a piece already in one and the
+name sheet says it moves (`new_series_page.dart`); the profile reloads its pieces after.
+
 ## B44. Several answers to "What brings you to Studio 3?" — Done 2026-12-04 (not committed yet)
 
 **Why.** Device testing (fix #15): people come for more than one reason, so the role step now

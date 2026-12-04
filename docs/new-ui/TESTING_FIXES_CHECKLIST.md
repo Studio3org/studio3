@@ -432,8 +432,8 @@ The posting flow (`PostCreatePage`) takes only local photos, no existing piece. 
       to them.
 - [x] Payment-related rows stay as they were: Edit offers Fixed price or Not for sale (as
       the old form), sale terms are sent only when changed, a running auction's terms can't
-      be changed (its availability step is skipped). No backend change: the PATCH already
-      takes `images`.
+      be changed (its availability step is skipped). The PATCH already takes `images` (the
+      kept URLs pass its own-account check); it ignored `aiDisclosed`, fixed in **B45**.
 - [x] Tests: `edit_piece_flow_test.dart` (8): the PATCH body (no status, sale terms only
       when changed, emptied fields cleared, auction terms kept), dimensions parsing, the flow
       (remove a photo, change the title, Save changes saves and closes; a draft ends on
@@ -470,15 +470,19 @@ series today asks name and description only (`create_flow/series_picker_sheet.da
       the new series.
 - [x] New series (`screens/profile/new_series_page.dart`): your pieces as a 3:4 grid, tapped
       in order (numbered), Next · N, then the `SeriesNew` sheet (name, optional
-      description); `SeriesService.create(pieceIds:)`. No backend change: create already
-      takes `pieceIds`.
+      description); `SeriesService.create(pieceIds:)`. A piece already in a series shows
+      "In [series]" and the sheet says it moves.
+- [x] Backend **B45** (4 Dec, not committed): create checks every piece before saving (no
+      empty series left on a bad id), keeps the order, and moves a piece from its old series
+      (it used to skip it silently); the profile's pieces list says which series each is in.
 - [x] Visitors: the shelf only with at least one series; never + New series.
 - [x] "Add to series" in posting untouched (`post_series_test.dart` passes).
 - [x] Measured against `ProfileOwn`'s Series row (17/500 heading, 14/500 Graphite link, 44
       target). `ProfileOwnSeries` isn't in `docs/new-ui/reference`, so not compared; logged in
       plan 0.3.
 - [x] Tests: `profile_series_new_test.dart` (7): no series, has series, visitor, text scale
-      1.4; See all own / visitor; New series picks two pieces and sends them in order.
+      1.4; See all own / visitor; New series picks three pieces (one already in a series) and
+      sends them in order.
       `settings_test.dart`: Settings has no Series.
 - [ ] Device. iPhone [ ] Android [ ]
 
