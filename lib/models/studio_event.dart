@@ -1,5 +1,17 @@
 import 'auction_summary.dart';
 
+/// An event's address without the venue's name at its front. A place search gives the full
+/// line ("Dec on Dragon, 1414 Dragon St, Dallas, …") as the address, so under the name it
+/// would say it twice. '' when the address is only the venue's name (testing fix #8).
+String addressAfterVenue(String venue, String? address) {
+  final a = address?.trim() ?? '';
+  final v = venue.trim().toLowerCase();
+  if (v.isEmpty || a.isEmpty) return a;
+  if (a.toLowerCase() == v) return '';
+  if (a.toLowerCase().startsWith('$v,')) return a.substring(v.length + 1).trim();
+  return a;
+}
+
 /// An event as the server describes it.
 ///
 /// One class for both the card and the detail payload rather than two: a list hands its card
@@ -238,6 +250,9 @@ class StudioEvent {
   }
 
   String get venue => venueName ?? '';
+
+  /// The address under the venue's name, without the name again (see [addressAfterVenue]).
+  String get addressLine => addressAfterVenue(venue, address);
 
   /// Always "Free" today. Entry is free and open by design, and [isFree] is what will carry
   /// a real price when paid ticketing lands — so this never hardcodes the word twice.

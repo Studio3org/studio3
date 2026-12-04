@@ -250,10 +250,18 @@ Today: the host's Location row shows the venue name only, on one line with "…"
 (`host_event_page.dart` ~567 → `widgets/host/host_widgets.dart` ~217). The event page shows
 the address only (`screens/event_detail_page.dart` ~738), the venue name only in the header.
 The host's review card already wraps.
-- [ ] Event page Location: venue name, then the full address, wrapping (no maxLines).
-- [ ] Host Location row and publish page: venue name and address, wrapping onto a second line.
-- [ ] Tests: a long venue and address are shown in full, no ellipsis (`ev_detail_test.dart`,
-      `host_test.dart`).
+- [x] Event page Location: venue name, then the full address, wrapping (no maxLines). (3 Dec:
+      the name 15/500, the address 15 Graphite under it. A place search's address starts with
+      the venue's name, so `addressAfterVenue` in `models/studio_event.dart` takes it off the
+      front rather than say it twice. The section shows with a venue alone, too.)
+- [x] Host Location row and publish page: venue name and address, wrapping onto a second line.
+      `HostNavRow` takes a grey `detail` line and `wrap`; only Location uses them, the other rows
+      keep to one line. Review says "venue, address" once (it repeated the name). Your event is
+      live (`HostLive`): Where shows the venue with the address under it (it was the venue
+      only).
+- [x] Tests: a long venue and address are shown in full, no ellipsis (`ev_detail_test.dart`:
+      `addressAfterVenue` and the Location block; `host_test.dart` "a long venue and address"
+      group: the Location row, Review, Your event is live).
 - [ ] Device, with a long address at the largest text size. iPhone [ ] Android [ ]
 
 ### 9. Cover photo reverts in sign up (Sign in)

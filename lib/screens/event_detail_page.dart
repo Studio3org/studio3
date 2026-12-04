@@ -652,7 +652,8 @@ class _EventDetailPageState extends State<EventDetailPage> with DetailFollowStat
     // Approved pieces only: waiting and declined entries reach the host, co-hosts and the
     // artist, but aren't on the event yet (Phase 5.2).
     final pieces = e.liveLineup.where((item) => item.pieceId.isNotEmpty).toList();
-    final address = e.address?.trim() ?? '';
+    final venue = e.venue.trim();
+    final address = e.addressLine;
 
     Widget padded(Widget child) => Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: child);
 
@@ -735,12 +736,25 @@ class _EventDetailPageState extends State<EventDetailPage> with DetailFollowStat
                         openDestination(context, AppDestination(AppDestinationType.piece, item.pieceId)),
                   ),
                 ],
-                if (address.isNotEmpty) ...[
+                // Testing fix #8: the venue's name, then its full address, both wrapping.
+                if (venue.isNotEmpty || address.isNotEmpty) ...[
                   padded(const EventDetailHeading('Location', bottom: 8)),
                   padded(
                     Padding(
                       padding: const EdgeInsets.only(bottom: 12),
-                      child: Text(address, style: StudioType.body15(color: c.textPrimary)),
+                      child: Column(
+                        key: const ValueKey('event-location'),
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (venue.isNotEmpty)
+                            Text(venue, style: StudioType.sans(15, weight: StudioType.medium, color: c.textPrimary)),
+                          if (address.isNotEmpty)
+                            Padding(
+                              padding: EdgeInsets.only(top: venue.isNotEmpty ? 2 : 0),
+                              child: Text(address, style: StudioType.body15(color: c.textSecondary)),
+                            ),
+                        ],
+                      ),
                     ),
                   ),
                   padded(EventMapCard(onTap: _openDirections)),

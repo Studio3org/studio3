@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -139,8 +140,10 @@ void main() {
       expect(find.text(r'$3,500'), findsOneWidget);
       expect(find.text(r'Bid $1,300'), findsOneWidget);
 
-      // Location: address and a 180 map.
-      expect(find.text('1414 Dragon St, Dallas, TX 75201'), findsOneWidget);
+      // Location: the venue, its address and a 180 map.
+      final location = find.byKey(const ValueKey('event-location'));
+      expect(find.descendant(of: location, matching: find.text('Dec on Dragon')), findsOneWidget);
+      expect(find.descendant(of: location, matching: find.text('1414 Dragon St, Dallas, TX 75201')), findsOneWidget);
       expect(tester.getSize(find.byType(EventMapCard)).height, 180);
 
       // FAQs open and close.
@@ -214,6 +217,42 @@ void main() {
       expect(find.text(heading), findsNothing, reason: heading);
     }
     expect(find.text('Location'), findsOneWidget);
+  });
+
+  // Testing fix #8: the whole place, never cut with "…".
+  test('the address under the venue leaves the name off its front', () {
+    expect(addressAfterVenue('Dec on Dragon', 'Dec on Dragon, 1414 Dragon St, Dallas'), '1414 Dragon St, Dallas');
+    expect(addressAfterVenue('Dec on Dragon', 'dec on dragon'), '');
+    expect(addressAfterVenue('Dec on Dragon', '1414 Dragon St'), '1414 Dragon St');
+    expect(addressAfterVenue('', ' 1414 Dragon St '), '1414 Dragon St');
+    expect(addressAfterVenue('Dec on Dragon', null), '');
+  });
+
+  testWidgets('Location: a long venue and address show in full, wrapping', (tester) async {
+    const venue = 'The Dallas Contemporary Annex Gallery and Sculpture Garden';
+    const address = '161 Glass Street, Suite 200, Design District, Dallas, Texas 75207, United States';
+    final e = _event(bare: true);
+    final long = StudioEvent(
+      id: e.id,
+      title: e.title,
+      startsAt: e.startsAt,
+      endsAt: e.endsAt,
+      status: e.status,
+      venueName: venue,
+      address: '$venue, $address',
+    );
+    setBoardViewport(tester, height: 2340);
+    await tester.pumpWidget(_app(long));
+    await tester.pump();
+    final location = find.byKey(const ValueKey('event-location'));
+    for (final text in [venue, address]) {
+      final found = find.descendant(of: location, matching: find.text(text));
+      expect(found, findsOneWidget, reason: text);
+      final paragraph = tester.renderObject<RenderParagraph>(found);
+      expect(paragraph.maxLines, isNull, reason: text);
+      expect(paragraph.didExceedMaxLines, isFalse, reason: text);
+      expect(paragraph.size.height, greaterThan(30), reason: '$text wraps onto a second line');
+    }
   });
 
   testWidgets('golden: EvDetail', (tester) async {

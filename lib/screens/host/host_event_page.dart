@@ -603,7 +603,14 @@ class _HostEventPageState extends State<HostEventPage> {
                 minLines: 1,
               ),
               const SizedBox(height: 18),
-              HostNavRow(label: 'Location', value: _location?.name, onTap: _pickLocation, required: true),
+              HostNavRow(
+                label: 'Location',
+                value: _location?.name,
+                detail: addressAfterVenue(_location?.name ?? '', _location?.displayName),
+                wrap: true,
+                onTap: _pickLocation,
+                required: true,
+              ),
               HostNavRow(
                 label: 'Date and time',
                 value: _date?.rowLabel,
@@ -1213,7 +1220,8 @@ class _HostEventPageState extends State<HostEventPage> {
     );
     final small = StudioType.label13(color: c.textPrimary);
     final muted = StudioType.label13(color: c.textSecondary);
-    final where = [_location?.name ?? '', _location?.displayName ?? ''].where((p) => p.isNotEmpty).toSet().join(', ');
+    final venue = _location?.name.trim() ?? '';
+    final where = [venue, addressAfterVenue(venue, _location?.displayName)].where((p) => p.isNotEmpty).join(', ');
     final selling = _pieces.where((p) => p.mode != EventPieceMode.featured).length;
     return Padding(
       padding: const EdgeInsets.fromLTRB(StudioSpace.marginForm, 18, StudioSpace.marginForm, 0),
