@@ -161,6 +161,89 @@ class PostPublishService {
     };
   }
 
+  /// The sale terms a body can carry; the server checks any of them against the piece's
+  /// state (refused once it is reserved, sold or bid on).
+  static const _saleKeys = ['isForSale', 'listingType', 'priceCents', 'auctionDurationDays', 'reserveCents'];
+
+  /// The `PATCH /api/pieces/:id` body for an edit of [piece] in the posting flow (testing fix
+  /// #17): every field from [draft] with its [images]. A field emptied in the flow is sent
+  /// empty so it clears; the status is left as it is; the sale terms go only when they changed,
+  /// so a title fix on a reserved or auctioned piece isn't refused for them.
+  @visibleForTesting
+  static Map<String, dynamic> editBody(PieceSummary piece, PostDraft draft, List<Map<String, dynamic>> images) {
+    final body = pieceBody(draft, images)..remove('status');
+    final sale = {for (final k in _saleKeys) k: ?body.remove(k)};
+    final auction = draft.auction;
+    final wasAuction = piece.listingType == 'auction';
+    final changed = draft.isForSale != piece.isForSale ||
+        (draft.isForSale && (auction != null) != wasAuction) ||
+        (draft.isForSale && auction == null && sale['priceCents'] != null && sale['priceCents'] != piece.priceCents) ||
+        (auction != null &&
+            (auction.startingBidCents != piece.startingBidCents || auction.durationDays != piece.auctionDurationDays));
+    if (changed) body.addAll(draft.isForSale ? sale : {'isForSale': false});
+
+    // Cleared in the flow → cleared on the piece. (Framing, weight and packing are asked only
+    // for a sale, so a piece taken off sale keeps them for next time.)
+    void clear(String key, Object? had, Object empty) {
+      final hasValue = had is String ? had.trim().isNotEmpty : (had is List ? had.isNotEmpty : had != null);
+      if (!body.containsKey(key) && hasValue) body[key] = empty;
+    }
+
+    clear('caption', piece.caption, '');
+    clear('yearCreated', piece.yearCreated, '');
+    clear('dimensions', piece.dimensions, '');
+    clear('provenance', piece.provenance, '');
+    clear('handlingNotes', piece.handlingNotes, '');
+    clear('edition', piece.edition, '');
+    clear('materials', piece.materials, const <String>[]);
+    clear('styleTags', piece.styleTags, const <String>[]);
+    if (!body.containsKey('signed') && piece.signed != null) body['signed'] = null;
+    if (body['yearCreated'] == '') body['yearCreated'] = null;
+    return body;
+  }
+
+  /// Saves an edit of [piece] (testing fix #17): the photos in [draft] in their order (one
+  /// that is still a photo of the piece, not reframed, keeps its URL: [kept] maps its file to
+  /// it; a new or reframed one is uploaded), every field, the series and Scenes linked.
+  Future<PieceSummary> saveEdits(
+    PieceSummary piece,
+    PostDraft draft, {
+    Map<String, Map<String, dynamic>> kept = const {},
+  }) async {
+    if (draft.imagePaths.isEmpty) throw Exception('No image selected');
+    final images = <Map<String, dynamic>>[];
+    for (var i = 0; i < draft.imagePaths.length; i++) {
+      final path = draft.imagePaths[i];
+      final transform = i < draft.transforms.length ? draft.transforms[i] : PostImageTransform();
+      final original = kept[path];
+      if (original != null && transform.cropRect == null) {
+        images.add(original);
+        continue;
+      }
+      final url = await _uploadImage(path, transform, 'piece');
+      images.add({'mediaUrl': url, 'mediaType': 'image', 'mediaAspectRatio': _aspect(transform)});
+    }
+    final saved = await _pieces.update(piece.id, editBody(piece, draft, images));
+    await _linkScenes(draft.relatedScenes, piece.id);
+    try {
+      await _moveToSeries(draft, piece);
+    } catch (_) {
+      // The piece is saved; its series can be changed again from Edit.
+    }
+    return saved;
+  }
+
+  /// The series picked in an edit: out of the one it was in, into the new one.
+  Future<void> _moveToSeries(PostDraft draft, PieceSummary piece) async {
+    final before = piece.series?.id;
+    final newName = draft.newSeriesName?.trim();
+    final picked = draft.selectedSeriesId;
+    final creating = newName != null && newName.isNotEmpty;
+    if (!creating && picked == before) return;
+    if (before != null) await _series.removePiece(before, piece.id);
+    await _assignPieceToSeries(draft, piece.id);
+  }
+
   /// Uploads a piece's photos and saves it as a **draft** (with its series), so a failure
   /// after this point loses nothing (`PostError`). [goLive] then publishes it.
   ///

@@ -4,8 +4,9 @@ import 'package:flutter/material.dart';
 import '../models/piece_summary.dart';
 import '../services/api_exception.dart';
 import '../services/drafts_service.dart';
+import '../services/piece_service.dart';
 import '../widgets/studio/studio.dart';
-import 'edit_piece_page.dart';
+import 'edit_piece_flow.dart';
 import '../utils/app_clock.dart';
 
 enum _Filter { all, pieces, scenes }
@@ -65,10 +66,9 @@ class _DraftsPageState extends State<DraftsPage> {
       if (post) await _post(draft);
       return;
     }
-    final changed = await Navigator.of(context).push<Object?>(
-      MaterialPageRoute(builder: (_) => EditPiecePage(piece: draft.piece!)),
-    );
-    if (changed != null && mounted) _load();
+    // The posting flow, filled from the draft; its last button publishes it (testing fix #17).
+    final changed = await EditPieceFlow.open(context, draft.piece!, loadPiece: PieceService.instance.getById);
+    if (changed && mounted) _load();
   }
 
   /// Takes the draft live: "Tap to try again", or posting a Scene.

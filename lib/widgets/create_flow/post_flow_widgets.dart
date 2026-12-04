@@ -295,7 +295,9 @@ class PostReviewCard extends StatelessWidget {
   });
 
   final String title;
-  final VoidCallback onEdit;
+
+  /// Null hides Edit (a running auction's terms, testing fix #17).
+  final VoidCallback? onEdit;
   final List<PostReviewRow> rows;
 
   @override
@@ -320,12 +322,15 @@ class PostReviewCard extends StatelessWidget {
                     style: StudioType.sans(15, weight: StudioType.medium, color: c.textPrimary),
                   ),
                 ),
-                PostTextLink(
-                  label: 'Edit',
-                  onTap: onEdit,
-                  weight: StudioType.regular,
-                  height: 32,
-                ),
+                if (onEdit != null)
+                  PostTextLink(
+                    label: 'Edit',
+                    onTap: onEdit!,
+                    weight: StudioType.regular,
+                    height: 32,
+                  )
+                else
+                  const SizedBox(height: 32),
               ],
             ),
           ),

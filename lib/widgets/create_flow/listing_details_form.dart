@@ -51,7 +51,12 @@ class PieceDetailsStep extends StatefulWidget {
     this.onRelatedScenes,
     required this.onBack,
     required this.onContinue,
+    this.initial,
   });
+
+  /// Editing (testing fix #17): the piece whose size, weight, year, edition, notes, framing,
+  /// shipping and AI disclosure the step starts with.
+  final PieceSummary? initial;
 
   final bool forSale;
   final TextEditingController titleController;
@@ -88,7 +93,8 @@ class PieceDetailsStepState extends State<PieceDetailsStep> {
   final _provenance = TextEditingController();
 
   /// Packed size, packing, item type and materials (FRONTEND_HANDOFF 8.1), for a sale.
-  final _shipping = ShippingFields();
+  late final ShippingFields _shipping =
+      widget.initial == null ? ShippingFields() : ShippingFields.fromPiece(widget.initial!);
 
   String _unit = 'in';
   String _weightUnit = 'lb';
@@ -114,10 +120,50 @@ class PieceDetailsStepState extends State<PieceDetailsStep> {
   @override
   void initState() {
     super.initState();
+    final piece = widget.initial;
+    if (piece != null) _fillFrom(piece);
     for (final c in [..._all, widget.titleController]) {
       c.addListener(_rebuild);
     }
     _shipping.addListener(_rebuild);
+  }
+
+  static String _plain(double v) => v == v.roundToDouble() ? '${v.round()}' : '$v';
+
+  /// "24x36x1.5 in" (as saved, B4) or "24 × 36 cm": width, height, depth and the unit.
+  @visibleForTesting
+  static ({List<double> sides, String unit})? parseDimensions(String? text) {
+    if (text == null || text.trim().isEmpty) return null;
+    final sides = [
+      for (final m in RegExp(r'\d+(?:\.\d+)?').allMatches(text)) double.parse(m.group(0)!),
+    ];
+    if (sides.isEmpty) return null;
+    return (sides: sides.take(3).toList(), unit: text.toLowerCase().contains('cm') ? 'cm' : 'in');
+  }
+
+  void _fillFrom(PieceSummary piece) {
+    final size = parseDimensions(piece.dimensions);
+    if (size != null) {
+      _unit = size.unit;
+      for (final (i, c) in [_width, _height, _depth].indexed) {
+        if (i < size.sides.length) c.text = _plain(size.sides[i]);
+      }
+    }
+    final kg = piece.weightKg;
+    if (kg != null && kg > 0) _weight.text = ListingDetails.lbText(kg);
+    if (piece.yearCreated != null) _year.text = '${piece.yearCreated}';
+    _edition.text = piece.edition ?? '';
+    _handling.text = piece.handlingNotes ?? '';
+    _provenance.text = piece.provenance ?? '';
+    final framing = piece.framingMounting?.trim();
+    if (framing != null && framing.isNotEmpty) _framing = framing;
+    _signed = piece.signed;
+    _aiTools = piece.aiDisclosed;
+    // Open when anything in it is filled in, so the edit shows what's there.
+    _additionalOpen = [_year, _handling, _provenance].any((c) => c.text.isNotEmpty) ||
+        (piece.edition != null && piece.edition!.isNotEmpty) ||
+        piece.signed != null ||
+        piece.aiDisclosed;
   }
 
   @override

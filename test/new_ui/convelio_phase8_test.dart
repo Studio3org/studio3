@@ -20,7 +20,6 @@ import 'package:studio3/models/shipping_quote.dart';
 import 'package:studio3/models/user_profile.dart';
 import 'package:studio3/screens/address_form_page.dart';
 import 'package:studio3/screens/available_piece_detail_page.dart';
-import 'package:studio3/screens/edit_piece_page.dart';
 import 'package:studio3/screens/list_piece_flow.dart';
 import 'package:studio3/screens/order_detail_page.dart';
 import 'package:studio3/screens/selling_settings_page.dart';
@@ -457,55 +456,6 @@ void main() {
       expect(find.text('Pickup address'), findsOneWidget);
       refuse = false;
       await tester.pump(const Duration(seconds: 7));
-    });
-
-    testWidgets('Edit piece: packed weight and size go with a listed piece; the refusal links the pickup address', (
-      tester,
-    ) async {
-      setBoardViewport(tester, height: 2400);
-      _server.on(
-        'PATCH /api/pieces/p1',
-        {'success': false, 'message': 'To sell this piece, add its pickup address (Settings, Selling).'},
-        status: 400,
-      );
-      await tester.pumpWidget(
-        _app(
-          const EditPiecePage(
-            piece: PieceSummary(
-              id: 'p1',
-              title: 'Bodies in Color',
-              isForSale: true,
-              priceCents: 350000,
-              status: 'live',
-              packageLengthCm: 76.2,
-            ),
-          ),
-        ),
-      );
-      await tester.pump();
-      expect(find.text('Packed size'), findsOneWidget);
-      expect(find.text('30'), findsOneWidget);
-      final weight = find.descendant(
-        of: find.byWidgetPredicate((w) => w is StudioUnderlineField && w.label == 'Weight'),
-        matching: find.byType(TextField),
-      );
-      await tester.enterText(weight, '10');
-      final cells = find.byType(TextField);
-      final count = tester.widgetList(cells).length;
-      // Packed L (prefilled), W, H come right after the weight.
-      final weightIndex = tester.widgetList(cells).toList().indexOf(tester.widget(weight));
-      expect(count, greaterThan(weightIndex + 3));
-      await tester.enterText(cells.at(weightIndex + 2), '40');
-      await tester.enterText(cells.at(weightIndex + 3), '5');
-      await tester.pump();
-      await _tap(tester, find.text('Save'));
-      final patch = _server.to('PATCH', '/api/pieces/p1').single.body! as Map;
-      expect(patch['packageLengthCm'], closeTo(76.2, 0.001));
-      expect(patch['packageWidthCm'], closeTo(101.6, 0.001));
-      expect(patch['packageHeightCm'], closeTo(12.7, 0.001));
-      expect(patch['weightKg'], closeTo(4.536, 0.001));
-      expect(find.textContaining('add its pickup address'), findsOneWidget);
-      expect(find.text('Pickup address'), findsOneWidget);
     });
   });
 

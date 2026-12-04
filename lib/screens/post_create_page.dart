@@ -61,19 +61,27 @@ class PostPublisher {
     required this.goLive,
     required this.postScene,
     this.sceneGoLive,
+    this.saveEdits,
   });
 
   /// A Scene is saved as a draft by [postScene], then [sceneGoLive] takes it live, so one
   /// that fails to go live waits in Drafts (BACKEND_CHANGES B33).
-  factory PostPublisher.api() {
+  ///
+  /// Editing, [kept] maps a photo file to the piece image it was downloaded from (the edit
+  /// flow keeps it current), so an untouched photo keeps its URL.
+  factory PostPublisher.api({Map<String, Map<String, dynamic>> kept = const {}}) {
     final s = PostPublishService.instance;
     return PostPublisher(
       saveDraft: s.saveDraft,
       goLive: s.goLive,
       postScene: s.saveSceneDraft,
       sceneGoLive: s.sceneGoLive,
+      saveEdits: (piece, draft) => s.saveEdits(piece, draft, kept: kept),
     );
   }
+
+  /// Saves an edit of a piece (testing fix #17).
+  final Future<PieceSummary> Function(PieceSummary piece, PostDraft draft)? saveEdits;
 
   final Future<PieceSummary> Function(PostDraft draft) saveDraft;
   final Future<PieceSummary> Function(String pieceId) goLive;
@@ -108,9 +116,18 @@ class PostCreatePage extends StatefulWidget {
     this.active = true,
     this.debugLocation,
     this.debugMediumIds = const [],
+    this.editPiece,
+    this.onSaved,
   });
 
   final String postType;
+
+  /// Editing (testing fix #17): the piece every step starts from. The last button is "Save
+  /// changes" ("Publish" for a draft, which saves and then goes live).
+  final PieceSummary? editPiece;
+
+  /// Editing: called with the saved piece; the flow closes there.
+  final ValueChanged<PieceSummary>? onSaved;
 
   /// Pieces: every photo in order (the first is the cover). Scenes: the photo at
   /// [previewImageIndex] is posted.
@@ -188,6 +205,13 @@ class _PostCreatePageState extends State<PostCreatePage> {
 
   bool get _isPiece => widget.postType == 'piece';
   bool get _listForSale => _mode != SaleMode.notForSale;
+  bool get _editing => widget.editPiece != null;
+
+  /// A draft being edited is published at the end, like a new piece.
+  bool get _editingDraft => widget.editPiece?.status == 'draft';
+
+  /// An auction's terms can't be changed from Edit: its availability step is skipped.
+  bool get _termsLocked => widget.editPiece?.isAuction ?? false;
   double? get _price => PostAvailabilityStep.parsePrice(_priceController.text);
 
   /// The auction's terms when posting one (`PostAvailAuction`).
@@ -207,6 +231,8 @@ class _PostCreatePageState extends State<PostCreatePage> {
     super.initState();
     _step = _isPiece ? _CreateStep.availability : _CreateStep.details;
     if (_isPiece && AuthSession.instance.sellerEnabled) _mode = SaleMode.fixed;
+    final piece = widget.editPiece;
+    if (piece != null) _fillFrom(piece);
     final linked = widget.initialLinkedPiece;
     if (linked != null) {
       _linkedPieces.add(SceneLinkedPiece(id: linked.pieceId, title: linked.pieceTitle, imageUrl: linked.pieceImageUrl));
@@ -225,8 +251,48 @@ class _PostCreatePageState extends State<PostCreatePage> {
     super.dispose();
   }
 
+  static String _amount(int cents) =>
+      cents % 100 == 0 ? '${cents ~/ 100}' : (cents / 100).toStringAsFixed(2);
+
+  /// Every step from the piece being edited.
+  void _fillFrom(PieceSummary piece) {
+    _titleController.text = piece.title;
+    _descriptionController.text = piece.caption ?? '';
+    _mode = piece.isAuction
+        ? SaleMode.auction
+        : piece.isForSale
+        ? SaleMode.fixed
+        : SaleMode.notForSale;
+    if (piece.isAuction) {
+      _step = _CreateStep.details;
+      final start = piece.startingBidCents ?? piece.priceCents;
+      if (start != null) _startingBidController.text = _amount(start);
+      _auctionDays = piece.auctionDurationDays ?? _auctionDays;
+    } else if (piece.priceCents != null) {
+      _priceController.text = _amount(piece.priceCents!);
+    }
+    final place = piece.location?.trim();
+    if (place != null && place.isNotEmpty) {
+      final city = place.split(',').first.trim();
+      _location = PostLocationOption(id: place, name: city, subtitle: '', displayName: place);
+    }
+    _mediumIds
+      ..clear()
+      ..addAll(piece.mediums.isNotEmpty ? piece.mediums : [?piece.medium?.trim()].where((m) => m.isNotEmpty));
+    _styleIds.addAll(piece.styleTags);
+    _materials.addAll([
+      for (final name in piece.materials)
+        PostMaterialOptions.all.where((o) => o.name == name).firstOrNull ?? PostMaterialOption.custom(name),
+    ]);
+    final series = piece.series;
+    if (series != null) {
+      _seriesId = series.id;
+      _seriesLabel = series.name;
+    }
+  }
+
   void _onSessionChanged() {
-    if (!mounted) return;
+    if (!mounted || _editing) return;
     if (_isPiece && AuthSession.instance.sellerEnabled && !_listForSale) {
       setState(() => _mode = SaleMode.fixed);
     }
@@ -442,7 +508,7 @@ class _PostCreatePageState extends State<PostCreatePage> {
     switch (_step) {
       case _CreateStep.review:
         setState(() => _step = _CreateStep.details);
-      case _CreateStep.details when _isPiece:
+      case _CreateStep.details when _isPiece && !_termsLocked:
         setState(() => _step = _CreateStep.availability);
       case _CreateStep.details:
       case _CreateStep.availability:
@@ -479,7 +545,54 @@ class _PostCreatePageState extends State<PostCreatePage> {
 
   // ---------------------------------------------------------------- publishing
 
+  /// Edit → Save changes: saves every step on the piece; a draft then goes live.
+  Future<void> _saveEdits() async {
+    final piece = widget.editPiece!;
+    final save = _publisher.saveEdits;
+    if (save == null) return;
+    setState(() => _publishing = true);
+    try {
+      var saved = _draftPiece ?? await save(piece, _buildDraft());
+      if (!_editingDraft) {
+        widget.onSaved?.call(saved);
+        return;
+      }
+      _draftPiece = saved;
+      _savedAt = DateTime.now();
+      saved = await _publisher.goLive(piece.id);
+      DraftsService.instance.clearFailed(piece.id);
+      if (!mounted) return;
+      setState(() {
+        _publishedPiece = saved;
+        _step = _CreateStep.done;
+      });
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      if (_draftPiece != null) {
+        // Saved, but it couldn't go live: it waits in Drafts.
+        DraftsService.instance.publishFailed(piece.id);
+        setState(() => _step = _CreateStep.failed);
+      }
+      if (e.statusCode == 400) {
+        showListingError(context, e.message);
+      } else if (_draftPiece == null) {
+        showStudioToast(context, "Couldn't save your changes. Try again.", icon: null);
+      }
+    } catch (_) {
+      if (!mounted) return;
+      if (_draftPiece != null) {
+        DraftsService.instance.publishFailed(piece.id);
+        setState(() => _step = _CreateStep.failed);
+      } else {
+        showStudioToast(context, "Couldn't save your changes. Try again.", icon: null);
+      }
+    } finally {
+      if (mounted) setState(() => _publishing = false);
+    }
+  }
+
   Future<void> _publishPiece() async {
+    if (_editing) return _saveEdits();
     setState(() => _publishing = true);
     try {
       var piece = _draftPiece;
@@ -574,9 +687,11 @@ class _PostCreatePageState extends State<PostCreatePage> {
   @override
   Widget build(BuildContext context) {
     final finished = _step == _CreateStep.done || _step == _CreateStep.failed;
-    final steps = _isPiece
-        ? const [_CreateStep.availability, _CreateStep.details, _CreateStep.review]
-        : const [_CreateStep.details];
+    final steps = !_isPiece
+        ? const [_CreateStep.details]
+        : _termsLocked
+        ? const [_CreateStep.details, _CreateStep.review]
+        : const [_CreateStep.availability, _CreateStep.details, _CreateStep.review];
     return PopScope(
       canPop: !widget.active,
       onPopInvokedWithResult: (didPop, _) {
@@ -613,6 +728,9 @@ class _PostCreatePageState extends State<PostCreatePage> {
           onEdit: () => widget.onEdit?.call(),
           onContinue: () => setState(() => _step = _CreateStep.details),
           quote: _quote,
+          // Edit keeps to the terms the old edit form had: a price or not for sale. An
+          // auction starts only from a new post.
+          modes: _editing ? const [SaleMode.fixed, SaleMode.notForSale] : SaleMode.values,
         );
       case _CreateStep.details when _isPiece:
         return PieceDetailsStep(
@@ -634,6 +752,7 @@ class _PostCreatePageState extends State<PostCreatePage> {
           onRelatedScenes: _openRelatedScenes,
           onBack: _goBack,
           onContinue: _toReview,
+          initial: widget.editPiece,
         );
       case _CreateStep.details:
         final length = widget.videoLength;
@@ -704,10 +823,16 @@ class _PostCreatePageState extends State<PostCreatePage> {
       shippingRows: PostReviewRows.shipping(details, forSale: _listForSale),
       onBack: _goBack,
       onEditPhotos: () => widget.onEdit?.call(),
-      onEditAvailability: () => setState(() => _step = _CreateStep.availability),
+      onEditAvailability: _termsLocked ? null : () => setState(() => _step = _CreateStep.availability),
       onEditDetails: () => setState(() => _step = _CreateStep.details),
       onPublish: _publishPiece,
       publishing: _publishing,
+      actionLabel: _editing && !_editingDraft ? 'Save changes' : 'Publish',
+      subtitle: !_editing || _editingDraft
+          ? null
+          : _termsLocked
+          ? "The auction's terms stay as they are. Everything else changes when you save."
+          : 'Your changes show on the piece when you save.',
     );
   }
 

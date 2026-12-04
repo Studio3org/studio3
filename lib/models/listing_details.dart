@@ -85,6 +85,12 @@ class ListingDetails {
   int? get declaredValueCents =>
       declaredValueUsd == null ? null : (declaredValueUsd! * 100).round();
 
+  /// A saved weight in kg as pounds to type: one decimal, none when whole.
+  static String lbText(double kg) {
+    final lb = double.parse((kg / 0.45359237).toStringAsFixed(1));
+    return lb == lb.roundToDouble() ? '${lb.round()}' : '$lb';
+  }
+
   double? get weightKg {
     if (_weightKg != null) return _weightKg;
     final w = weight;

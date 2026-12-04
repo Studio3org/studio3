@@ -89,7 +89,7 @@ class _SignUpPageState extends State<SignUpPage> {
 
   int _resendCooldown = 0;
   Timer? _resendCooldownTimer;
-  static const _resendCooldownSeconds = 120;
+  static const _resendCooldownSeconds = 30;
 
   String get _fullName => _nameController.text.trim();
 

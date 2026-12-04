@@ -13,7 +13,7 @@ import '../theme/studio_colors.dart';
 import '../theme/studio_metrics.dart';
 import '../theme/studio_type.dart';
 import '../utils/content_detail_loader.dart';
-import 'edit_piece_page.dart';
+import 'edit_piece_flow.dart';
 import 'series_view_page.dart';
 import 'edit_scene_page.dart';
 import 'list_piece_flow.dart';
@@ -125,11 +125,7 @@ class _PieceDetailPageState extends State<PieceDetailPage>
       if (item.isPiece) {
         final piece = await PieceService.instance.getById(item.id);
         if (!mounted) return;
-        final saved = await Navigator.push<bool>(
-          context,
-          MaterialPageRoute<bool>(builder: (_) => EditPiecePage(piece: piece)),
-        );
-        if (saved == true) _loadDetail();
+        if (await EditPieceFlow.open(context, piece)) _loadDetail();
       } else {
         final post = await PostService.instance.getById(item.id);
         if (!mounted) return;

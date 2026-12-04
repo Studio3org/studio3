@@ -40,7 +40,7 @@ class EmailCodePage extends StatefulWidget {
 
 class _EmailCodePageState extends State<EmailCodePage> {
   /// The same wait as sign-up's code step.
-  static const _resendSeconds = 120;
+  static const _resendSeconds = 30;
 
   String _code = '';
   String? _error;

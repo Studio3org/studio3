@@ -30,7 +30,15 @@ class PostReviewStep extends StatelessWidget {
     required this.onEditDetails,
     required this.onPublish,
     this.publishing = false,
+    this.actionLabel = 'Publish',
+    this.subtitle,
   });
+
+  /// "Save changes" when editing a piece (testing fix #17).
+  final String actionLabel;
+
+  /// Replaces the line under "Look it over".
+  final String? subtitle;
 
   final Widget cover;
   final String title;
@@ -44,7 +52,7 @@ class PostReviewStep extends StatelessWidget {
   final List<PostReviewRow> shippingRows;
   final VoidCallback onBack;
   final VoidCallback onEditPhotos;
-  final VoidCallback onEditAvailability;
+  final VoidCallback? onEditAvailability;
   final VoidCallback onEditDetails;
   final VoidCallback onPublish;
   final bool publishing;
@@ -75,11 +83,11 @@ class PostReviewStep extends StatelessWidget {
                     const SizedBox(height: 20),
                     PostHeading(
                       title: 'Look it over',
-                      subtitle: auction
+                      subtitle: subtitle ?? (auction
                           ? "You can edit anything after it's live, except a running auction."
                           : forSale
                           ? "You can edit anything after it's live."
-                          : 'You can list it for sale anytime from the piece page.',
+                          : 'You can list it for sale anytime from the piece page.'),
                     ),
                     const SizedBox(height: 20),
                     PostReviewCard(
@@ -99,7 +107,7 @@ class PostReviewStep extends StatelessWidget {
             ),
             PostBottomAction(
               button: StudioButton(
-                label: 'Publish',
+                label: actionLabel,
                 height: 54,
                 loading: publishing,
                 onPressed: publishing ? null : onPublish,

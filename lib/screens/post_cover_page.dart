@@ -35,7 +35,14 @@ class PostCoverPage extends StatefulWidget {
     required this.onBack,
     required this.onAddPhotos,
     required this.onNext,
+    this.canRemove = false,
+    this.title = 'Set your cover',
   });
+
+  /// Editing a piece (testing fix #17): each thumbnail has a remove badge while there is more
+  /// than one photo. A new post removes photos by unpicking them in the gallery instead.
+  final bool canRemove;
+  final String title;
 
   final List<String> imagePaths;
   final int initialImageIndex;
@@ -164,6 +171,17 @@ class _PostCoverPageState extends State<PostCoverPage> {
     });
   }
 
+  void _remove(int index) {
+    if (_paths.length < 2) return;
+    final shown = _transforms[_active];
+    setState(() {
+      _paths.removeAt(index);
+      _transforms.removeAt(index);
+      final at = _transforms.indexOf(shown);
+      _active = at >= 0 ? at : index.clamp(0, _paths.length - 1);
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final mq = MediaQuery.of(context);
@@ -187,7 +205,7 @@ class _PostCoverPageState extends State<PostCoverPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _Header(onBack: _back, onNext: _next),
+                _Header(title: widget.title, onBack: _back, onNext: _next),
                 Expanded(
                   child: ListView(
                     padding: EdgeInsets.fromLTRB(
@@ -294,6 +312,7 @@ class _PostCoverPageState extends State<PostCoverPage> {
                                 index: i,
                                 active: i == _active,
                                 onTap: () => setState(() => _active = i),
+                                onRemove: widget.canRemove && count > 1 ? () => _remove(i) : null,
                               ),
                             ),
                           ),
@@ -337,8 +356,9 @@ class _PostCoverPageState extends State<PostCoverPage> {
 
 /// Back (22, 44 target), "Set your cover" 16/500, Next 15/500 text, all Gallery White.
 class _Header extends StatelessWidget {
-  const _Header({required this.onBack, required this.onNext});
+  const _Header({required this.title, required this.onBack, required this.onNext});
 
+  final String title;
   final VoidCallback onBack;
   final VoidCallback onNext;
 
@@ -371,7 +391,7 @@ class _Header extends StatelessWidget {
             ),
             Expanded(
               child: Text(
-                'Set your cover',
+                title,
                 textAlign: TextAlign.center,
                 style: StudioType.sans(
                   16,
@@ -446,6 +466,7 @@ class _Thumb extends StatelessWidget {
     required this.index,
     required this.active,
     required this.onTap,
+    this.onRemove,
   });
 
   final String imagePath;
@@ -454,6 +475,9 @@ class _Thumb extends StatelessWidget {
   final int index;
   final bool active;
   final VoidCallback onTap;
+
+  /// A 22 Ink-at-70 % disc with a white close, over the top right corner.
+  final VoidCallback? onRemove;
 
   @override
   Widget build(BuildContext context) {
@@ -510,6 +534,38 @@ class _Thumb extends StatelessWidget {
                         border: Border.all(
                           color: StudioColors.galleryWhite,
                           width: 2,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              if (onRemove != null)
+                Positioned(
+                  right: -9,
+                  top: -9,
+                  child: Semantics(
+                    button: true,
+                    label: 'Remove photo ${index + 1}',
+                    excludeSemantics: true,
+                    child: GestureDetector(
+                      key: ValueKey('cover-remove-$index'),
+                      onTap: onRemove,
+                      behavior: HitTestBehavior.opaque,
+                      child: SizedBox.square(
+                        dimension: 30,
+                        child: Center(
+                          child: Container(
+                            width: 22,
+                            height: 22,
+                            decoration: BoxDecoration(
+                              color: StudioColors.ink.withValues(alpha: 0.7),
+                              shape: BoxShape.circle,
+                              border: Border.all(color: StudioColors.galleryWhite, width: 1),
+                            ),
+                            child: const Center(
+                              child: StudioIcon(StudioIcons.close, size: 12, color: StudioColors.galleryWhite),
+                            ),
+                          ),
                         ),
                       ),
                     ),

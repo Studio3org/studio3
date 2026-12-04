@@ -218,6 +218,18 @@ void main() {
       expect(find.textContaining('We sent it to amara@studio.test.', findRichText: true), findsOneWidget);
       expect(_server.bodies('POST', '/api/auth/otp/generate').single, {'email': 'amara@studio.test'});
       expect(find.textContaining('You can resend in', findRichText: true), findsOneWidget);
+      // Testing fix #16: Resend after 30 seconds (the server allows 3 a minute), not 2 minutes.
+      final countdown = tester
+          .widget<RichText>(find.textContaining('You can resend in', findRichText: true))
+          .text
+          .toPlainText();
+      final left = int.parse(RegExp(r'0:(\d\d)$').firstMatch(countdown)!.group(1)!);
+      expect(left, inInclusiveRange(27, 30), reason: countdown);
+      await tester.pump(Duration(seconds: left - 1));
+      expect(find.textContaining('0:01', findRichText: true), findsOneWidget);
+      expect(find.text('Resend code'), findsNothing);
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('Resend code'), findsOneWidget);
       await tester.enterText(find.byType(TextField), '000000');
       await _settle(tester);
       expect(_server.bodies('POST', '/api/auth/otp/verify'), isEmpty, reason: 'the sixth digit does not submit');
