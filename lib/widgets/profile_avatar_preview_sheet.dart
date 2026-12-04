@@ -1,7 +1,10 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
 import '../theme/studio_colors.dart';
 import '../utils/profile_photo_upload.dart';
+import 'picked_photo.dart';
 import 'studio/studio_avatar.dart';
 import 'studio/studio_button.dart';
 
@@ -52,6 +55,10 @@ class _ProfileAvatarPreviewSheetState extends State<_ProfileAvatarPreviewSheet> 
 
   String? _avatarUrl;
 
+  /// The photo just picked, shown at once while it uploads (testing fix #9).
+  File? _file;
+  bool _uploading = false;
+
   @override
   void initState() {
     super.initState();
@@ -59,8 +66,21 @@ class _ProfileAvatarPreviewSheetState extends State<_ProfileAvatarPreviewSheet> 
   }
 
   Future<void> _changePhoto() async {
-    final url = await pickAndUploadProfilePhoto(context);
-    if (!mounted || url == null) return;
+    if (_uploading) return;
+    final url = await pickAndUploadProfilePhoto(
+      context,
+      replacing: _avatarUrl,
+      onPicked: (file) => setState(() {
+        _file = file;
+        _uploading = true;
+      }),
+    );
+    if (!mounted) return;
+    setState(() {
+      _uploading = false;
+      if (url == null) _file = null;
+    });
+    if (url == null) return;
     setState(() => _avatarUrl = url);
     widget.onChanged?.call();
     if (mounted) Navigator.pop(context);
@@ -78,7 +98,16 @@ class _ProfileAvatarPreviewSheetState extends State<_ProfileAvatarPreviewSheet> 
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              StudioAvatar(url: _avatarUrl, size: _previewSize, semanticLabel: 'Profile photo'),
+              if (_file != null)
+                PickedPhoto(
+                  file: _file!,
+                  width: _previewSize,
+                  height: _previewSize,
+                  circle: true,
+                  uploading: _uploading,
+                )
+              else
+                StudioAvatar(url: _avatarUrl, size: _previewSize, semanticLabel: 'Profile photo'),
               if (widget.allowChange) ...[
                 const SizedBox(height: 20),
                 StudioButton(

@@ -68,6 +68,7 @@ app can ship before the backend.
 | [ ] | B39 | Push messages: sound on iPhone, an Android channel, and dropping dead device tokens (found 2026-11-30) | Notifications (no board) | none |
 | [x] | B40 | Small versions of every uploaded photo, returned as `imageSizes` (testing fix #5, 2026-12-02; built 2026-12-04, not committed) | Feeds, grids, Explore (photos load slowly) | 062 (`media_sizes`) |
 | [x] | B41 | Co-hosted events in `scope=hosting` (testing fix #6, 2026-12-03; built 2026-12-04, not committed) | My events (Events tab row, Your events) | none |
+| [x] | B42 | A new file name for every profile photo and cover upload (testing fix #9; built 2026-12-04, not committed) | Sign up and Edit profile (a second cover showed the first) | none |
 | [ ] | — | [Server bugs found while building auctions](#server-bugs-found-while-building-auctions) (6 besides B16) | Bidding | — |
 
 The server has to be redeployed for B3–B5 to be live.
@@ -1090,6 +1091,34 @@ stored on the server.
 **Deploy.** Migration `050_scene_extras`.
 
 ---
+
+## B42. A new file name for every profile photo and cover upload — Done 2026-12-04 (not committed yet)
+
+**Why.** Device testing (fix #9): in sign up, a second cover showed the first one again. Every
+profile photo and cover was saved to one fixed object per person (`<user>/cover/banner.jpg`), so
+the second upload came back with the first one's URL and every cache (the app's, any CDN's)
+kept the first photo. The app now adds `?v=<time>` to each upload's URL, which fixes it against
+any server; this stops the server handing out the same URL twice.
+
+- [x] `s3_paths.build_media_key`: `profile` → `<user>/profile/avatar-<12 hex>.<ext>`, `cover` →
+      `<user>/cover/banner-<12 hex>.<ext>`, new for every presign
+- [x] So they don't pile up (why the name was fixed): when the profile saves a new photo or
+      cover (`PATCH /api/user/me`, `POST /api/user/me/onboarding/photos`, both through
+      `user_dao.update_user_fields`), the one it replaced is deleted after the save
+      (`s3_service.delete_replaced_profile_media`): only the user's own, only one named per
+      upload, never the same photo saved again with a new `?v`. The old fixed names are kept:
+      event covers once used the banner's file, so old events may still show it. Never fails
+      the save. B40's small versions of the old one go too
+- [x] Tests: `tests/unit/test_media_keys.py` (a new name per upload; which old ones may be
+      deleted; pass here); `tests/api/test_profile_media_b42.py` (3, database: two covers get
+      two URLs and the replaced one is deleted, `?v` kept as sent; the same in sign up; the old
+      fixed banner is never deleted). The delete was also run here against development storage
+- [ ] The API tests need the `studio3_test` database (none here); run them before deploy
+- Not handled: a photo uploaded and never saved (picked twice before Finish, or Edit profile
+  cancelled) stays in the bucket, as pieces and posts do today.
+
+**App (done, 2026-12-04).** `?v=` on every profile photo and cover URL, the replaced URL out of
+the caches, the picked photo shown at once while it uploads.
 
 ## B41. Co-hosted events in `scope=hosting` — Done 2026-12-04 (not committed yet)
 

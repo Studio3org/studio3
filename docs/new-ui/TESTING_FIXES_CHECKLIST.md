@@ -271,12 +271,21 @@ Today: the server saves every cover to the same file name (backend:
 `shared/storage/s3_paths.py` ~37–45), so the second upload returns the same URL and the cached
 image keeps the first photo. `utils/profile_photo_upload.dart` ~46 clears only the plain image
 cache, so Edit profile likely has the same bug (and the profile photo too).
-- [ ] After each upload, add `?v=<time>` to the returned URL (the server accepts it) and clear
-      the cached image for the old URL.
-- [ ] Show the picked file at once while it uploads.
-- [ ] Same for profile photo and cover, in sign up and Edit profile.
-- [ ] Backend (optional, new B entry): a new file name per upload.
-- [ ] Tests: two picks in a row show the second (upload mocked).
+- [x] After each upload, add `?v=<time>` to the returned URL (the server accepts it) and clear
+      the cached image for the old URL. (4 Dec: `uploadPickedPhoto` in
+      `utils/profile_photo_upload.dart`; the replaced URL leaves the memory and disk caches.)
+- [x] Show the picked file at once while it uploads: the file with a dim layer and the bubble
+      loader over it (`widgets/picked_photo.dart`), no full-screen loader; Finish / Save wait
+      for it; a failed upload goes back to the photo before and says why.
+- [x] Same for profile photo and cover, in sign up and Edit profile (and the Change button on
+      the enlarged profile photo).
+- [x] Backend: a new file name per upload, **B42** (built 4 Dec, not committed): `avatar-<id>` /
+      `banner-<id>`, and the one replaced is deleted once the profile saves the new one (not
+      the old fixed `banner.jpg`, which old events may show).
+- [x] Tests: two picks in a row show the second (upload mocked), in sign up and Edit profile;
+      the loader while it uploads and Finish waiting; a failed upload going back; the fresh URL
+      (`profile_photo_upload_test.dart`, 5). Backend: `tests/unit/test_media_keys.py` (pass
+      here), `tests/api/test_profile_media_b42.py` (3, needs the test database).
 - [ ] Device. iPhone [ ] Android [ ]
 
 ### 10. Swipe back from a piece page (Browsing)
@@ -565,7 +574,7 @@ Write each one up as a new B entry when its item is started.
 | --- | --- | --- |
 | 5 | Small versions of every uploaded image: **B40**, built 2026-12-04 (app part to do) | fast feeds |
 | 6 | Co-hosted events in `scope=hosting`: **B41**, built 2026-12-04 | My events |
-| 9 | (optional) a new file name per profile or cover upload | cache safety |
+| 9 | A new file name per profile or cover upload: **B42**, built 2026-12-04 | cache safety |
 | 14 | `onboarding/complete` no longer requires `taste_preferences` | **blocks #14** |
 | 15 | A list of "What brings you" answers | **blocks #15** |
 | 21 | A ranked `home` section on `/api/events/browse` | **blocks #21** |

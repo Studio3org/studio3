@@ -1,7 +1,10 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
 import '../theme/studio_colors.dart';
 import '../theme/studio_type.dart';
+import 'picked_photo.dart';
 import 'profile_cover_image.dart';
 import 'studio/studio_avatar.dart';
 import 'studio/studio_icon.dart';
@@ -18,10 +21,21 @@ class ProfileEditHeader extends StatelessWidget {
     required this.avatarUrl,
     required this.onChangeCover,
     required this.onChangeAvatar,
+    this.coverFile,
+    this.avatarFile,
+    this.coverUploading = false,
+    this.avatarUploading = false,
   });
 
   final String? coverUrl;
   final String? avatarUrl;
+
+  /// A photo just picked: shown from the phone in place of the URL, with a loader over it
+  /// while it uploads (testing fix #9).
+  final File? coverFile;
+  final File? avatarFile;
+  final bool coverUploading;
+  final bool avatarUploading;
   final VoidCallback onChangeCover;
   final VoidCallback onChangeAvatar;
 
@@ -47,7 +61,15 @@ class ProfileEditHeader extends StatelessWidget {
               onTap: onChangeCover,
               // "Change cover photo" below is the labelled control for VoiceOver / TalkBack.
               excludeFromSemantics: true,
-              child: ProfileCoverImage(url: coverUrl, width: width, height: _coverHeight),
+              child: coverFile != null
+                  ? PickedPhoto(
+                      key: const ValueKey('picked-cover'),
+                      file: coverFile!,
+                      width: width,
+                      height: _coverHeight,
+                      uploading: coverUploading,
+                    )
+                  : ProfileCoverImage(url: coverUrl, width: width, height: _coverHeight),
             ),
           ),
           Positioned(
@@ -83,7 +105,17 @@ class ProfileEditHeader extends StatelessWidget {
                   child: Stack(
                     clipBehavior: Clip.none,
                     children: [
-                      StudioAvatar(url: avatarUrl, size: _avatarSize, semanticLabel: 'Profile photo'),
+                      if (avatarFile != null)
+                        PickedPhoto(
+                          key: const ValueKey('picked-profile'),
+                          file: avatarFile!,
+                          width: _avatarSize,
+                          height: _avatarSize,
+                          circle: true,
+                          uploading: avatarUploading,
+                        )
+                      else
+                        StudioAvatar(url: avatarUrl, size: _avatarSize, semanticLabel: 'Profile photo'),
                       Positioned(
                         right: 0,
                         bottom: 0,

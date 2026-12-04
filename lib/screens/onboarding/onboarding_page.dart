@@ -1,14 +1,15 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:image_picker/image_picker.dart';
 
 import '../../data/post_picker_options.dart';
 import '../../services/api_exception.dart';
 import '../../services/auth_session.dart';
 import '../../services/media_service.dart';
 import '../../services/user_service.dart';
+import '../../utils/profile_photo_upload.dart';
 import '../../widgets/auth_ui.dart';
+import '../../widgets/picked_photo.dart';
 import '../../widgets/studio/studio.dart';
 import '../../widgets/profile_avatar.dart';
 import '../../widgets/profile_cover_image.dart';
@@ -33,10 +34,17 @@ class _OnboardingPageState extends State<OnboardingPage> {
   final Set<String> _mediums = {};
   final Set<String> _styles = {};
   final Set<String> _themes = {};
-  final _picker = ImagePicker();
   String? _profilePhotoUrl;
   String? _coverPhotoUrl;
-  bool _uploadingPhoto = false;
+
+  /// The photos picked here, shown from the phone at once and while they upload (testing
+  /// fix #9), each slot on its own: the other can be picked meanwhile.
+  File? _profileFile;
+  File? _coverFile;
+  bool _uploadingProfile = false;
+  bool _uploadingCover = false;
+
+  bool get _uploadingPhoto => _uploadingProfile || _uploadingCover;
 
   static const _roles = [
     ('collector', 'Collecting art', 'Available pieces and prices first'),
@@ -138,29 +146,51 @@ class _OnboardingPageState extends State<OnboardingPage> {
     }
   }
 
+  /// Testing fix #9: a second cover (or profile photo) used to come back with the first one's
+  /// URL and the cached first photo stayed. The picked file shows at once with a loader over
+  /// it; once uploaded its URL is fresh (`?v=`), and the one it replaces leaves the caches.
+  /// A failed upload goes back to what showed before.
   Future<void> _uploadPhoto(String purpose) async {
-    if (_uploadingPhoto || _loading) return;
+    final profile = purpose == MediaPurpose.profile;
+    if (_loading || (profile ? _uploadingProfile : _uploadingCover)) return;
     // The system picker needs no photo access: nothing is asked first (testing fix #2).
-    setState(() => _uploadingPhoto = true);
+    final picked = await pickPhoto();
+    if (picked == null || !mounted) return;
+    final file = File(picked.path);
+    final before = profile ? _profileFile : _coverFile;
+    setState(() {
+      if (profile) {
+        _profileFile = file;
+        _uploadingProfile = true;
+      } else {
+        _coverFile = file;
+        _uploadingCover = true;
+      }
+    });
     try {
-      final picked = await _picker.pickImage(source: ImageSource.gallery);
-      if (picked == null) return;
-      final url = await MediaService.instance.uploadFile(
-        purpose: purpose,
-        file: File(picked.path),
+      final url = await uploadPickedPhoto(
+        purpose,
+        file,
+        replacing: profile ? _profilePhotoUrl : _coverPhotoUrl,
       );
       if (!mounted) return;
       setState(() {
-        if (purpose == MediaPurpose.profile) {
+        if (profile) {
           _profilePhotoUrl = url;
+          // The photo from the sign-up form is replaced, not uploaded on Finish.
+          SignupExtras.photoPath = null;
         } else {
           _coverPhotoUrl = url;
         }
       });
     } catch (e) {
+      if (!mounted) return;
+      setState(() => profile ? _profileFile = before : _coverFile = before);
       _showError(e);
     } finally {
-      if (mounted) setState(() => _uploadingPhoto = false);
+      if (mounted) {
+        setState(() => profile ? _uploadingProfile = false : _uploadingCover = false);
+      }
     }
   }
 
@@ -174,7 +204,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
   @override
   Widget build(BuildContext context) {
     return StudioLoadingGate(
-      loading: _loading || _uploadingPhoto,
+      loading: _loading,
       child: SignInStepScaffold(
         progressCurrent: _step == 0 ? 3 : null,
         bottom: Column(
@@ -183,7 +213,8 @@ class _OnboardingPageState extends State<OnboardingPage> {
             StudioButton(
               label: _step == 2 ? 'Finish' : 'Continue',
               height: 54,
-              onPressed: _next,
+              // Finish waits for a photo still uploading.
+              onPressed: _uploadingPhoto ? null : _next,
             ),
             if (_step == 0) ...[
               const SizedBox(height: 4),
@@ -299,6 +330,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
 
   Widget _buildPhotosStep() {
     final c = context.studio;
+    final hasProfile = _profileFile != null || _profilePhotoUrl != null || SignupExtras.photoPath != null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -313,32 +345,40 @@ class _OnboardingPageState extends State<OnboardingPage> {
           onTap: () => _uploadPhoto(MediaPurpose.profile),
           child: Row(
             children: [
-              _profilePhotoUrl == null && SignupExtras.photoPath == null
-                  ? Container(
-                      width: 72,
-                      height: 72,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(color: c.surface, shape: BoxShape.circle),
-                      child: StudioIcon(StudioIcons.post, size: 26, color: c.textTertiary),
-                    )
-                  : _profilePhotoUrl != null
-                      ? ProfileAvatar(url: _profilePhotoUrl, size: 72)
-                      : ClipOval(
-                          child: Image.file(
-                            File(SignupExtras.photoPath!),
-                            width: 72,
-                            height: 72,
-                            fit: BoxFit.cover,
-                          ),
-                        ),
+              if (_profileFile != null)
+                PickedPhoto(
+                  key: const ValueKey('picked-profile'),
+                  file: _profileFile!,
+                  width: 72,
+                  height: 72,
+                  circle: true,
+                  uploading: _uploadingProfile,
+                )
+              else if (_profilePhotoUrl != null)
+                ProfileAvatar(url: _profilePhotoUrl, size: 72)
+              else if (SignupExtras.photoPath != null)
+                ClipOval(
+                  child: Image.file(
+                    File(SignupExtras.photoPath!),
+                    width: 72,
+                    height: 72,
+                    fit: BoxFit.cover,
+                  ),
+                )
+              else
+                Container(
+                  width: 72,
+                  height: 72,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(color: c.surface, shape: BoxShape.circle),
+                  child: StudioIcon(StudioIcons.post, size: 26, color: c.textTertiary),
+                ),
               const SizedBox(width: 16),
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    _profilePhotoUrl == null && SignupExtras.photoPath == null
-                        ? 'Add a photo'
-                        : 'Profile photo added',
+                    hasProfile ? 'Profile photo added' : 'Add a photo',
                     style: StudioType.body15(color: c.textPrimary).copyWith(fontWeight: StudioType.medium),
                   ),
                   const SizedBox(height: 2),
@@ -356,18 +396,26 @@ class _OnboardingPageState extends State<OnboardingPage> {
             children: [
               ClipRRect(
                 borderRadius: BorderRadius.circular(12),
-                child: ProfileCoverImage(
-                  url: _coverPhotoUrl,
-                  width: double.infinity,
-                  height: 120,
-                ),
+                child: _coverFile != null
+                    ? PickedPhoto(
+                        key: const ValueKey('picked-cover'),
+                        file: _coverFile!,
+                        width: double.infinity,
+                        height: 120,
+                        uploading: _uploadingCover,
+                      )
+                    : ProfileCoverImage(
+                        url: _coverPhotoUrl,
+                        width: double.infinity,
+                        height: 120,
+                      ),
               ),
               const SizedBox(height: 10),
               Row(
                 children: [
                   Expanded(
                     child: Text(
-                      _coverPhotoUrl == null ? 'Add cover photo' : 'Cover photo added',
+                      _coverFile == null && _coverPhotoUrl == null ? 'Add cover photo' : 'Cover photo added',
                       style: StudioType.body15(color: c.textPrimary).copyWith(fontWeight: StudioType.medium),
                     ),
                   ),
