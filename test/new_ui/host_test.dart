@@ -438,6 +438,38 @@ void main() {
     expect(_button('Manage event'), findsOneWidget);
   });
 
+  // Testing fix #20: Share event had no anchor, so iPad never opened the share screen.
+  testWidgets('Your event is live: Share event opens the phone share screen, anchored', (tester) async {
+    setBoardViewport(tester);
+    const channel = MethodChannel('dev.fluttercommunity.plus/share');
+    final shared = <Map<Object?, Object?>>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (call) async {
+      shared.add(call.arguments as Map<Object?, Object?>);
+      return 'dev.fluttercommunity.plus/share/success';
+    });
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, null));
+    await tester.pumpWidget(
+      _app(
+        MediaQuery(
+          data: const MediaQueryData(size: Size(390, 844), disableAnimations: true),
+          child: HostLivePage(
+            event: _event(status: 'published'),
+            whenLabel: 'Sat, Nov 21 · 8:00 PM CST',
+            ticketsLabel: 'Free · 120 total',
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.ensureVisible(_button('Share event'));
+    await tester.tap(_button('Share event'));
+    await tester.pump();
+    expect(shared, hasLength(1));
+    expect(shared.single['text'] as String, contains('/share/event/'));
+    expect(shared.single['originWidth']! as double, greaterThan(0));
+    expect(shared.single['originHeight']! as double, greaterThan(0));
+  });
+
   // Testing fix #8: the venue and its address, in full, on the Location row, Review and
   // Your event is live.
   group('a long venue and address', () {

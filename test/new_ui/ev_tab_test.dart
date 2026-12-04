@@ -143,12 +143,14 @@ void main() {
       expect(EventRange.week.includes(_browse.following.last, _now), isTrue);
       expect(EventRange.week.includes(_browse.upcoming.last, _now), isFalse);
       expect(EventRange.month.includes(_browse.upcoming.last, _now), isTrue);
-      // All: anything not over yet, however far ahead; nothing already over.
+      // Home: anything not over yet, however far ahead; nothing already over.
       final february = _e('feb', 'Winter Salon', start: DateTime(2027, 2, 11, 19));
       expect(EventRange.month.includes(february, _now), isFalse);
-      expect(EventRange.all.includes(february, _now), isTrue);
-      expect(EventRange.all.includes(_e('old', 'Old', start: _at(-2, 10)), _now), isFalse);
-      expect(EventRange.all.endFrom(_now), isNull);
+      expect(EventRange.home.includes(february, _now), isTrue);
+      expect(EventRange.home.includes(_e('old', 'Old', start: _at(-2, 10)), _now), isFalse);
+      expect(EventRange.home.endFrom(_now), isNull);
+      // Home first, then the canvas's three; All is gone.
+      expect(EventRange.values.map((r) => r.label), ['Home', 'Today', 'This week', 'This month']);
       expect(eventCity(_today), 'Dallas');
       expect(eventCity(_browse.following.last), 'Fort Worth');
     });
@@ -167,9 +169,11 @@ void main() {
       expect(find.bySemanticsLabel('Your events'), findsOneWidget);
       expect(find.text('Near me'), findsOneWidget);
       expect(find.text('Search events'), findsOneWidget);
-      // The tab opens on All.
-      final allTab = tester.widget<Text>(_tab('All'));
-      expect((allTab.style!.fontWeight, allTab.style!.color), (StudioType.medium, c.textPrimary));
+      // The tab opens on Home (testing fix #21), not Today.
+      final homeTab = tester.widget<Text>(_tab('Home'));
+      expect((homeTab.style!.fontWeight, homeTab.style!.color), (StudioType.medium, c.textPrimary));
+      expect(tester.widget<Text>(_tab('Today')).style!.color, c.textTertiary);
+      expect(_tab('All'), findsNothing);
       await tester.tap(_tab('Today'));
       await tester.pump();
       final todayTab = tester.widget<Text>(_tab('Today'));
@@ -284,7 +288,7 @@ void main() {
         cities: () async => ['Austin', 'Dallas', 'Fort Worth'],
       ));
       await tester.pump();
-      // All first: from now, with no end.
+      // Home first: from now, with no end.
       expect(asked.single, (_now, null, null, null));
       await tester.tap(_tab('Today'));
       await tester.pump();
@@ -324,7 +328,7 @@ void main() {
 
     // 1 Dec 2026, "appears and goes blank in a blink": nothing on the tab may vanish when the
     // server's answer for the view arrives.
-    testWidgets('nothing appears and then vanishes when the answer comes, in All or Today', (tester) async {
+    testWidgets('nothing appears and then vanishes when the answer comes, in Home or Today', (tester) async {
       setBoardViewport(tester, height: 2560);
       final salon = _e('feb', 'Winter Salon', start: DateTime(2027, 2, 11, 19), category: 'exhibition');
       final whole = EventBrowse(
@@ -337,7 +341,7 @@ void main() {
         home: EventPage(
           debugBrowse: whole,
           debugNow: _now,
-          debugRefine: (from, to, city, q) => (answers[to == null ? 'all' : 'today'] = Completer()).future,
+          debugRefine: (from, to, city, q) => (answers[to == null ? 'home' : 'today'] = Completer()).future,
         ),
       ));
       await tester.pump();
@@ -345,14 +349,14 @@ void main() {
         find.text('Winter Salon').evaluate().isNotEmpty,
         find.text('Browse by category').evaluate().isNotEmpty,
       ];
-      expect(seen(), [true, true], reason: 'All shows February at once');
-      answers['all']!.complete(whole);
+      expect(seen(), [true, true], reason: 'Home shows February at once');
+      answers['home']!.complete(whole);
       await tester.pump();
       expect(seen(), [true, true], reason: 'still there after the answer');
 
       await tester.tap(_tab('Today'));
       await tester.pump();
-      expect(seen(), [false, false], reason: 'nothing today, and no category row borrowed from All');
+      expect(seen(), [false, false], reason: 'nothing today, and no category row borrowed from Home');
       answers['today']!.complete(const EventBrowse());
       await tester.pump();
       expect(seen(), [false, false]);
@@ -377,7 +381,7 @@ void main() {
     });
   });
 
-  testWidgets('the tab opens on All: an event months away shows, under Coming up', (tester) async {
+  testWidgets('the tab opens on Home: an event months away shows, under For you', (tester) async {
     setBoardViewport(tester, height: 2000);
     await tester.pumpWidget(_app(browse: EventBrowse(upcoming: [
       _e('feb', 'Winter Salon', start: DateTime(2027, 2, 11, 19)),
@@ -386,8 +390,88 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Winter Salon'), findsWidgets, reason: 'Featured');
     expect(find.text('Summer Show'), findsWidgets);
-    expect(find.text('Coming up'), findsOneWidget);
+    expect(find.text('For you'), findsOneWidget);
     expect(find.textContaining('Nothing on'), findsNothing);
+  });
+
+  // Testing fix #21: Home is in the server's order for this viewer (BACKEND_CHANGES B47).
+  group('Home', () {
+    final soon = _e('soon', 'Soonest Sketch Night', start: _at(0, 19));
+    final friend = _e('friend', "Amara's Open Studio", start: _at(12, 18), host: 'Amara Osei');
+    final photo = _e('photo', 'Photo Book Fair', start: _at(6, 11));
+    final auction = _e('auction', 'Winter Auction', start: _at(3, 18), category: 'auction');
+    final unranked = _e('extra', 'Late Addition', start: _at(1, 18));
+    final ranked = EventBrowse(
+      home: [friend, photo, auction, soon],
+      upcoming: [soon, unranked, auction, photo, friend],
+    );
+
+    List<String> rows(WidgetTester tester) =>
+        tester.widgetList<EventListRow>(find.byType(EventListRow)).map((r) => r.event.id).toList();
+
+    testWidgets("Featured is the best fit and For you follows the server's order", (tester) async {
+      setBoardViewport(tester, height: 2000);
+      await tester.pumpWidget(_app(browse: ranked));
+      await tester.pump();
+      expect(tester.widget<FeaturedEventCard>(find.byType(FeaturedEventCard)).event.id, 'friend');
+      expect(find.text('For you'), findsOneWidget);
+      // Not a second "Home" next to the tab bar's, for a screen reader.
+      expect(find.bySemanticsLabel('Home, events for you'), findsOneWidget);
+      // Ranked first, then the one the server left out, by date.
+      expect(rows(tester), ['photo', 'auction', 'soon']);
+    });
+
+    testWidgets("the other ranges stay by date, and Home's order comes back", (tester) async {
+      setBoardViewport(tester, height: 2000);
+      await tester.pumpWidget(_app(browse: ranked));
+      await tester.pump();
+      await tester.tap(_tab('This week'));
+      await tester.pump();
+      expect(tester.widget<FeaturedEventCard>(find.byType(FeaturedEventCard)).event.id, 'soon');
+      expect(rows(tester), ['extra', 'auction', 'photo']);
+      expect(find.text('For you'), findsNothing);
+      await tester.tap(_tab('Home'));
+      await tester.pump();
+      expect(tester.widget<FeaturedEventCard>(find.byType(FeaturedEventCard)).event.id, 'friend');
+    });
+
+    testWidgets("an older server without Home: by date, nothing missing", (tester) async {
+      setBoardViewport(tester, height: 2000);
+      await tester.pumpWidget(_app(browse: EventBrowse(upcoming: [friend, photo, soon])));
+      await tester.pump();
+      expect(tester.widget<FeaturedEventCard>(find.byType(FeaturedEventCard)).event.id, 'soon');
+      expect(rows(tester), ['photo', 'friend']);
+    });
+
+    testWidgets("the team's pick stays Featured on Home", (tester) async {
+      setBoardViewport(tester, height: 2000);
+      await tester.pumpWidget(MaterialApp(
+        theme: AppTheme.light,
+        home: EventPage(
+          debugBrowse: ranked,
+          debugNow: _now,
+          debugRefine: (from, to, city, q) async =>
+              EventBrowse(featured: auction, home: ranked.home, upcoming: ranked.upcoming),
+        ),
+      ));
+      await tester.pump();
+      await tester.pump();
+      expect(tester.widget<FeaturedEventCard>(find.byType(FeaturedEventCard)).event.id, 'auction');
+      expect(rows(tester), ['friend', 'photo', 'soon']);
+    });
+
+    test('home from the server, and the location in the query', () {
+      final browse = EventBrowse.fromJson({
+        'home': [
+          {'id': 'b', 'title': 'B', 'startsAt': '2026-11-29T18:00:00Z', 'endsAt': '2026-11-29T20:00:00Z'},
+          {'id': 'a', 'title': 'A', 'startsAt': '2026-11-22T18:00:00Z', 'endsAt': '2026-11-22T20:00:00Z'},
+        ],
+      });
+      expect(browse.home.map((e) => e.id), ['b', 'a']);
+      expect(browse.isEmpty, isFalse);
+      expect(EventBrowse.fromJson(const {}).home, isEmpty);
+      expect(eventFilterQuery(limit: 50, near: (lat: 32.78, lng: -96.8)), {'limit': '50', 'lat': '32.78', 'lng': '-96.8'});
+    });
   });
 
   testWidgets('an empty range says what is next and offers to show it', (tester) async {

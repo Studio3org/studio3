@@ -956,6 +956,7 @@ class EventTaggingPreview {
 class EventBrowse {
   const EventBrowse({
     this.featured,
+    this.home = const [],
     this.today = const [],
     this.following = const [],
     this.upcoming = const [],
@@ -964,13 +965,17 @@ class EventBrowse {
 
   /// The team's Featured pick in the asked range and place (BACKEND_CHANGES B23), if any.
   final StudioEvent? featured;
+
+  /// Everything coming up in the order that fits the viewer (BACKEND_CHANGES B47): followed
+  /// artists, saved mediums, what brought them, distance. Empty from an older server.
+  final List<StudioEvent> home;
   final List<StudioEvent> today;
   final List<StudioEvent> following;
   final List<StudioEvent> upcoming;
   final List<EventCategoryCount> categories;
 
   bool get isEmpty =>
-      today.isEmpty && following.isEmpty && upcoming.isEmpty;
+      home.isEmpty && today.isEmpty && following.isEmpty && upcoming.isEmpty;
 
   factory EventBrowse.fromJson(Map<String, dynamic> json) {
     List<StudioEvent> events(String key) =>
@@ -983,6 +988,7 @@ class EventBrowse {
     final featured = json['featured'];
     return EventBrowse(
       featured: featured is Map<String, dynamic> ? StudioEvent.fromJson(featured) : null,
+      home: events('home'),
       today: events('today'),
       following: events('following'),
       upcoming: events('upcoming'),

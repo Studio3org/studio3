@@ -4,7 +4,7 @@ import '../widgets/studio/studio_toast.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:share_plus/share_plus.dart';
+import '../utils/system_share.dart';
 
 import '../models/feed_item.dart';
 import '../models/feed_preview_item.dart';
@@ -19,7 +19,6 @@ import '../services/saved_content_store.dart';
 import '../theme/studio_colors.dart';
 import '../theme/studio_metrics.dart';
 import '../theme/studio_type.dart';
-import '../widgets/piece_detail/detail_share.dart';
 import '../widgets/save_to_collection_sheet.dart';
 import '../widgets/saved/saved_collection_widgets.dart';
 import '../widgets/saved/saved_sheet_menus.dart';
@@ -371,13 +370,7 @@ class _SavedItemsViewState extends State<_SavedItemsView> {
     final preview = entry.preview ??
         (entry.feedItem == null ? null : FeedPreviewItem.fromFeedItem(entry.feedItem!));
     if (preview == null) return;
-    final box = context.findRenderObject() as RenderBox?;
-    final origin = box != null
-        ? box.localToGlobal(Offset.zero) & box.size
-        : const Rect.fromLTWH(0, 0, 1, 1);
-    await SharePlus.instance.share(
-      ShareParams(text: buildPieceShareText(preview), sharePositionOrigin: origin),
-    );
+    await SystemShare.item(context, preview);
   }
 
   Future<void> _confirmUnsave(SavedEntry entry) async {

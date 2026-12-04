@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:share_plus/share_plus.dart';
 
 import '../config/app_link_config.dart';
 
@@ -42,6 +41,7 @@ import 'reels_page.dart' show routeObserver;
 import 'seller_analytics_page.dart';
 import '../utils/require_login.dart';
 import '../utils/scrolls_to_top_on_double_tap.dart';
+import '../utils/system_share.dart';
 
 /// Artist profile — own tab or pushed public profile by [username].
 class ProfilePage extends StatefulWidget {
@@ -531,17 +531,9 @@ class _ProfilePageState extends State<ProfilePage>
     final username = profile?.username ?? AuthSession.instance.user?.username;
     if (username == null || username.isEmpty) return;
     final name = (profile?.name ?? AuthSession.instance.user?.name ?? '').trim();
+    // The backend's profile page (B46): opens the app, or shows the profile in a preview.
     final url = AppLinkConfig.profileUrl(username);
-    final box = buttonContext.findRenderObject() as RenderBox?;
-    final origin = box != null
-        ? box.localToGlobal(Offset.zero) & box.size
-        : const Rect.fromLTWH(0, 0, 1, 1);
-    await SharePlus.instance.share(
-      ShareParams(
-        text: '${name.isEmpty ? '@$username' : name} on Studio\n\n$url',
-        sharePositionOrigin: origin,
-      ),
-    );
+    await SystemShare.text(buttonContext, '${name.isEmpty ? '@$username' : name} on Studio 3\n\n$url');
   }
 
   Future<void> _onFollowTap() async {

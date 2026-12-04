@@ -1,13 +1,12 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
-import '../../config/app_link_config.dart';
 import '../../models/studio_event.dart';
 import '../../services/event_service.dart';
 import '../../utils/money_format.dart';
 import '../../widgets/events/your_events_widgets.dart' show eventHowSoon;
 import '../../widgets/settings_tile.dart';
-import '../../widgets/share/share_sheet.dart';
+import '../../utils/system_share.dart';
 import '../../widgets/studio/studio.dart';
 import '../event_qr_codes_page.dart';
 import 'host_cancel_page.dart';
@@ -64,12 +63,7 @@ class _HostManagePageState extends State<HostManagePage> {
 
   void _share() {
     final e = _event;
-    ShareSheet.show(
-      context,
-      shareText: '${e.title} · ${e.venue}\n${e.scheduleLine}\n${AppLinkConfig.eventUrl(e.id)}',
-      copyLabel: 'Copy',
-      copiedMessage: 'Copied',
-    );
+    SystemShare.text(context, eventShareText(e.title, e.venue, e.scheduleLine, e.id));
   }
 
   Future<void> _edit() async {

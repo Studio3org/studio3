@@ -63,7 +63,8 @@ abstract final class AppLinkConfig {
 
   static String eventUrl(String id) => '$shareBaseUrl/share/event/$id';
 
-  /// The website's public profile page (`app/src/App.jsx`: `/profile/:username`).
+  /// A profile's share page (BACKEND_CHANGES B46): link previews and open-in-app, as for a
+  /// piece. It used to point straight at the website, which isn't hosted yet.
   static String profileUrl(String username) =>
-      '$webBaseUrl/profile/${Uri.encodeComponent(username)}';
+      '$shareBaseUrl/share/profile/${Uri.encodeComponent(username.toLowerCase())}';
 }

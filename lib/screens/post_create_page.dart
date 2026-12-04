@@ -29,7 +29,7 @@ import '../widgets/create_flow/post_result_views.dart';
 import '../widgets/create_flow/post_review_step.dart';
 import '../widgets/create_flow/scene_details_step.dart';
 import '../widgets/create_flow/series_picker_sheet.dart';
-import '../widgets/piece_detail/piece_share_sheet.dart';
+import '../utils/system_share.dart';
 import '../widgets/post_create_option_sheet.dart';
 import '../widgets/post_crop_preview.dart';
 import '../widgets/selling/pickup_address.dart';
@@ -872,7 +872,7 @@ class _PostCreatePageState extends State<PostCreatePage> {
         },
         onClose: widget.onClose,
         onAddScene: () => _addSceneForPiece(piece),
-        onShare: () => PieceShareSheet.show(context, item),
+        onShare: () => SystemShare.item(context, item),
         onView: () => _closeThen((context) => openPieceDetailPreview(context, item)),
       );
     }
@@ -885,7 +885,7 @@ class _PostCreatePageState extends State<PostCreatePage> {
       avatarUrl: user?.profilePhotoUrl,
       linkedPieces: [for (final p in _linkedPieces) LinkedPieceThumb(title: p.title, imageUrl: p.imageUrl)],
       onClose: widget.onClose,
-      onShare: () => PieceShareSheet.show(context, FeedPreviewItem.fromFeedItem(FeedItem.post(scene))),
+      onShare: () => SystemShare.item(context, FeedPreviewItem.fromFeedItem(FeedItem.post(scene))),
       onView: () => _closeThen((context) => openExploreDetail(context, FeedItem.post(scene))),
     );
   }

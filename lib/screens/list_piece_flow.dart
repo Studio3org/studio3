@@ -18,7 +18,7 @@ import '../widgets/create_flow/listing_details_form.dart'
 import '../widgets/create_flow/post_availability_step.dart';
 import '../widgets/create_flow/post_flow_widgets.dart';
 import '../widgets/create_flow/post_result_views.dart';
-import '../widgets/piece_detail/piece_share_sheet.dart';
+import '../utils/system_share.dart';
 import '../widgets/selling/pickup_address.dart';
 import '../widgets/studio/studio.dart';
 import 'post_create_page.dart' show ScenePostArgs;
@@ -462,7 +462,7 @@ class ListDonePage extends StatelessWidget {
           arguments: ScenePostArgs(pieceId: piece.id, pieceTitle: piece.title, pieceImageUrl: piece.mediaUrl),
         );
       },
-      onShare: () => PieceShareSheet.show(context, item),
+      onShare: () => SystemShare.item(context, item),
       onView: () {
         final navigator = Navigator.of(context);
         navigator.pop();

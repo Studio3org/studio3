@@ -10,7 +10,7 @@ import '../studio/studio_button.dart';
 import '../studio/studio_icon.dart';
 import '../studio/studio_iridescent.dart';
 import '../studio/studio_sheet.dart';
-import 'piece_share_sheet.dart';
+import '../../utils/system_share.dart';
 
 /// Shown after a successful collect + confirm (`CollectConfirm`): the piece in a 4 px
 /// iridescent frame, "[Title] is yours", the artist line, a provenance card with the fields
@@ -173,7 +173,7 @@ class CollectOrderConfirmationSheet extends StatelessWidget {
                   StudioButton(
                     label: 'Share',
                     variant: StudioButtonVariant.text,
-                    onPressed: () => PieceShareSheet.show(context, piece),
+                    onPressed: () => SystemShare.item(context, piece),
                   ),
                 ],
               ],

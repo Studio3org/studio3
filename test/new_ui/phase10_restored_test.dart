@@ -10,7 +10,6 @@ import 'package:studio3/screens/payout_setup_page.dart';
 import 'package:studio3/screens/series_view_page.dart';
 import 'package:studio3/theme/app_theme.dart';
 import 'package:studio3/widgets/piece_detail/manage_auction_sheet.dart';
-import 'package:studio3/widgets/share/share_sheet.dart';
 import 'package:studio3/widgets/studio/studio.dart';
 import 'package:studio3/widgets/studio_message.dart';
 
@@ -121,18 +120,6 @@ void main() {
       expect(find.text('Extend by'), findsOneWidget);
       expect(find.text('3 days'), findsOneWidget);
       expect(find.byType(SimpleDialog), findsNothing);
-    });
-
-    testWidgets('Share sheet: title and action rows ($theme)', (tester) async {
-      await tester.pumpWidget(_opener((context) => ShareSheet.show(context, shareText: 'Look'), dark: dark));
-      await tester.tap(find.text('open'));
-      await tester.pumpAndSettle();
-      expect(find.text('Share'), findsOneWidget);
-      for (final row in ['WhatsApp', 'Messages', 'More', 'Copy link']) {
-        expect(find.text(row), findsOneWidget, reason: row);
-      }
-      expect(find.byType(StudioActionRow), findsNWidgets(4));
-      expect(find.byType(Icon), findsNothing);
     });
 
     // `SeriesPage` (Phase 13, 17.7) replaced the earlier look; phase13_browse_test.dart covers it.

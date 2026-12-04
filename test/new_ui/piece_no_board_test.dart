@@ -1,33 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:studio3/models/feed_preview_item.dart';
 import 'package:studio3/screens/image_preview_page.dart';
 import 'package:studio3/theme/app_theme.dart';
 import 'package:studio3/theme/studio_colors.dart';
 import 'package:studio3/widgets/piece_detail/piece_comment_sheet.dart';
-import 'package:studio3/widgets/piece_detail/piece_share_sheet.dart';
-import 'package:studio3/widgets/studio/studio_action_row.dart';
 import 'package:studio3/widgets/studio/studio_icon.dart';
 import 'package:studio3/widgets/studio/studio_on_image.dart';
 import 'package:studio3/widgets/studio/studio_sheet.dart';
 
 /// Phase 7 "No board": share sheet, comment sheet, image preview
 /// (docs/new-ui/NEW_UI_EXECUTION_PLAN.md).
-const _item = FeedPreviewItem(
-  id: 'p1',
-  imageSeeds: [1],
-  title: 'Bodies in Color',
-  medium: 'Oil',
-  year: 2025,
-  dimensions: '',
-  story: '',
-  handle: '@amarasart',
-  isAvailable: true,
-  aspectRatio: FeedAspectRatio.portrait3x4,
-  authorName: 'Amara Osei',
-);
-
 Widget _app(Widget Function(BuildContext) onOpen, {bool dark = false}) => MaterialApp(
   key: UniqueKey(),
   theme: AppTheme.light,
@@ -46,30 +29,6 @@ void main() {
   for (final dark in [false, true]) {
     final c = dark ? StudioColors.dark : StudioColors.light;
     final theme = dark ? 'dark' : 'light';
-
-    testWidgets('share sheet: board sheet, Ink action rows, no brand colors ($theme)', (
-      tester,
-    ) async {
-      await tester.pumpWidget(
-        _app((context) {
-          PieceShareSheet.show(context, _item);
-          return const SizedBox();
-        }, dark: dark),
-      );
-      await tester.tap(find.text('open'));
-      await tester.pumpAndSettle();
-
-      expect(find.byType(StudioSheetGrabber), findsOneWidget);
-      expect(tester.widget<Text>(find.text('Share')).style!.fontSize, 22);
-      final rows = tester.widgetList<StudioActionRow>(find.byType(StudioActionRow)).toList();
-      expect(rows.map((r) => r.title), ['WhatsApp', 'Messages', 'More', 'Copy link']);
-      for (final icon in tester.widgetList<StudioIcon>(
-        find.descendant(of: find.byType(StudioActionRow), matching: find.byType(StudioIcon)),
-      )) {
-        expect(icon.color, c.textPrimary);
-      }
-      expect(find.byType(Icon), findsNothing);
-    });
 
     testWidgets('comment sheet: grabber, title, composer with send off until text ($theme)', (
       tester,

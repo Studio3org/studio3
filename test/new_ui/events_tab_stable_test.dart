@@ -118,7 +118,7 @@ void main() {
     await tester.runAsync(() async {
       await CacheService.instance.write('events.browse', _envelope(whole));
       await CacheService.instance.write(
-        EventService.browseViewKey('all', null),
+        EventService.browseViewKey('home', null),
         _envelope({...whole, 'featured': teamPick}),
       );
     });
@@ -168,7 +168,7 @@ void main() {
         ),
       ),
     );
-    // The tab opens on All; go to Today, whose narrowed answer leaves out next week.
+    // The tab opens on Home; go to Today, whose narrowed answer leaves out next week.
     await tester.tap(find.text('Today'));
     await tester.pump();
     narrowedToday.complete(EventBrowse.fromJson({'today': [openWalk], 'upcoming': [], 'following': [], 'categories': []}));

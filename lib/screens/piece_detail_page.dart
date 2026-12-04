@@ -30,7 +30,7 @@ import '../widgets/piece_detail/piece_comment_sheet.dart';
 import '../widgets/piece_detail/piece_double_tap_like.dart';
 import '../widgets/piece_detail/piece_location_row.dart';
 import '../widgets/piece_detail/piece_related_scenes_row.dart';
-import '../widgets/piece_detail/piece_share_sheet.dart';
+import '../utils/system_share.dart';
 import '../widgets/piece_detail/collect_artist_row.dart';
 import '../widgets/piece_detail/collected_bar.dart' show findViewerOrder;
 import '../widgets/piece_detail/hide_from_collection.dart';
@@ -283,11 +283,7 @@ class _PieceDetailPageState extends State<PieceDetailPage>
                           saved: saved,
                           onBack: () => Navigator.pop(context),
                           onSave: toggleSave,
-                          onShare: () => PieceShareSheet.show(
-                            context,
-                            item,
-                            imageIndex: widget.initialImageIndex,
-                          ),
+                          onShare: () => SystemShare.item(context, item),
                           onMore: _onMore,
                           onEdit: _onEdit,
                         ),
@@ -478,11 +474,7 @@ class _PieceDetailPageState extends State<PieceDetailPage>
                     contentId: item.id,
                     isScene: item.isScene,
                   ),
-                  onShare: () => PieceShareSheet.show(
-                    context,
-                    item,
-                    imageIndex: widget.initialImageIndex,
-                  ),
+                  onShare: () => SystemShare.item(context, item),
                   onSave: toggleSave,
                   // Like, Comment, Save, Share (this page has no top Share).
                   showShare: true,

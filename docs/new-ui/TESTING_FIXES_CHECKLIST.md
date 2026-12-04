@@ -279,7 +279,7 @@ cache, so Edit profile likely has the same bug (and the profile photo too).
       for it; a failed upload goes back to the photo before and says why.
 - [x] Same for profile photo and cover, in sign up and Edit profile (and the Change button on
       the enlarged profile photo).
-- [x] Backend: a new file name per upload, **B42** (built 4 Dec, not committed): `avatar-<id>` /
+- [x] Backend: a new file name per upload, **B42** (built 4 Dec, committed `2b1b297`): `avatar-<id>` /
       `banner-<id>`, and the one replaced is deleted once the profile saves the new one (not
       the old fixed `banner.jpg`, which old events may show).
 - [x] Tests: two picks in a row show the second (upload mocked), in sign up and Edit profile;
@@ -368,7 +368,7 @@ Today: step 1 of `screens/onboarding/onboarding_page.dart` (`_buildPreferencesSt
 `UserService.setOnboardingPreferences` (~253). **The server refuses to finish onboarding
 without it** (backend: `modules/user/user_controller.py` ~326).
 - [x] Backend (new B entry): `onboarding/complete` no longer requires `taste_preferences`.
-      Keep the field (the feed and profile use it). **B43**, built 4 Dec (not committed). Until
+      Keep the field (the feed and profile use it). **B43**, built 4 Dec (committed `7b0cbf7`). Until
       it is deployed the app gets past it: when finishing is refused
       for the taste, it saves an empty one and finishes (`UserService.completeOnboarding`).
 - [x] Remove the step, its widgets and `setOnboardingPreferences`; renumber the steps (0 what
@@ -387,7 +387,7 @@ Today: one `_role` (`onboarding_page.dart` `_buildRoleStep` ~220), sent as
 `PATCH /api/user/me/role {role}`; the server stores one string (artist, collector, enthusiast).
 - [ ] Backend (new B entry): a list field (e.g. `roles`), the endpoint accepts a list; `role`
       stays as the main one (decision #15: artist if picked, else collector, else enthusiast),
-      set by the server from the list, for older apps. **B44**, built 4 Dec (not committed;
+      set by the server from the list, for older apps. **B44**, built 4 Dec (committed `7b0cbf7`;
       migration 063). The app sends `{role: <main>, roles: [...]}`; a server without it keeps
       the main one.
 - [x] App: options toggle; each shows selected; Continue enabled with at least one. (4 Dec:
@@ -472,7 +472,7 @@ series today asks name and description only (`create_flow/series_picker_sheet.da
       in order (numbered), Next · N, then the `SeriesNew` sheet (name, optional
       description); `SeriesService.create(pieceIds:)`. A piece already in a series shows
       "In [series]" and the sheet says it moves.
-- [x] Backend **B45** (4 Dec, not committed): create checks every piece before saving (no
+- [x] Backend **B45** (4 Dec, committed `b326e57`): create checks every piece before saving (no
       empty series left on a bad id), keeps the order, and moves a piece from its old series
       (it used to skip it silently); the profile's pieces list says which series each is in.
 - [x] Visitors: the shelf only with at least one series; never + New series.
@@ -491,11 +491,21 @@ Today: two custom sheets: `widgets/piece_detail/piece_share_sheet.dart` (pieces,
 posting results, order confirmation) and `widgets/share/share_sheet.dart` (event, QR codes,
 host page, series). Profile, Saved, Reels and the host live page already call the system share
 directly; copy them.
-- [ ] Every Share (piece, profile, event, Scene, series) opens `SharePlus.instance.share` with
-      the item's link, with an anchor on iPad.
-- [ ] Remove both custom sheets once nothing calls them.
-- [ ] Tests: Share calls the system share with the right link (share_plus mocked); update
-      `phase10_restored_test.dart`, `piece_no_board_test.dart`.
+- [x] Every Share (piece, profile, event, Scene, series, QR codes, host live page) goes
+      through `utils/system_share.dart`: `SharePlus.instance.share` with the item's link and an
+      iPad anchor (the button just tapped, else the widget, never a zero rect); a failure is a
+      toast. Copy link stays in the piece's More sheet. The host live page had no anchor (no
+      share screen on iPad at all); fixed.
+- [x] Links: a Scene's Share sent a piece link built from the Scene's id (opened nothing); now
+      `/share/post/<id>`. Profile: `/share/profile/<username>` (was the website, not hosted).
+- [x] Backend **B46** (4 Dec, not committed): share pages show only what a signed-out person
+      may see (no draft or hidden pieces, nothing from a private account); a profile page; the
+      iPhone app-link file lists Scene and profile links.
+- [x] Remove both custom sheets once nothing calls them (`piece_share_sheet.dart`,
+      `share/share_sheet.dart` deleted).
+- [x] Tests: `system_share_test.dart` (7: each kind's link, the anchor, no zero rect, a failure,
+      "is listed"); `host_test.dart` Share event anchored; `profile_own_test.dart` profile link;
+      the sheet tests left `phase10_restored_test.dart` and `piece_no_board_test.dart`.
 - [ ] Device, iPad too. iPhone [ ] Android [ ]
 
 ### 21. Events tab opens on a Home feed (Events)
@@ -503,14 +513,24 @@ Today: the tab starts on Today (`screens/event_page.dart` ~66) and moves on to T
 This month when Today is empty. The server's browse lists upcoming events by date only. A
 ranking exists for the home-feed event card (backend: `modules/events/event_discovery.py`
 `rank_feed_events`: followed host, then within 80 km, then soonest).
-- [ ] Backend (new B entry): a `home` section on `/api/events/browse`, ranked by followed or
-      featured artists, saved mediums, "What brings you" answers (collectors: sales and
-      auctions; artists: openings and community), distance; with no history, date then
-      distance. Reuse `rank_feed_events`.
-- [ ] App: the tab opens on **Home** (a new first filter); Today, This week and This month stay
-      as filters (check the canvas).
-- [ ] Keep the 30 Nov no-flash behaviour (kept view per filter, `events_tab_stable_test.dart`).
-- [ ] Tests: opens on Home; Today no longer the default (`ev_tab_test.dart`).
+- [x] Backend **B47** (4 Dec, not committed): `home` on `/api/events/browse` and
+      `?scope=home`, ranked by followed artists (host, lineup or work on the bill), saved
+      mediums (sign-up and saved pieces), "What brings you" (collectors: auctions, markets,
+      pop-ups, work for sale; artists: exhibitions, walks, studio visits, workshops, talks),
+      then within 80 km; no history: by day, then distance, then time. Shares `distance_km` and
+      `NEAR_KM` with `rank_feed_events` (left as is for the feed card). `?lat=&lng=`, else the
+      account's location; blocked hosts left out.
+- [x] App: the tab opens on **Home**, which takes All's place (same reach: everything coming
+      up); Today, This week and This month stay, as on the canvas. On Home the list is "For
+      you" in the server's order and the stand-in Featured is the best fit (the team's pick
+      still wins); the other ranges stay by date. The phone's last known position goes along
+      only when location is already allowed (`utils/known_position.dart`; never a prompt).
+      Screen readers hear "Home, events for you", not a second "Home" beside the tab bar.
+- [x] Keep the 30 Nov no-flash behaviour (kept view per filter, now `home`;
+      `events_tab_stable_test.dart` passes).
+- [x] Tests: `ev_tab_test.dart`: opens on Home, not Today, no All; Home group (5: best fit
+      Featured and For you in server order, other ranges by date, an older server without
+      `home`, the team's pick stays, `home` and `lat`/`lng` parsing).
 - [ ] Device: a new account and an account that follows hosts. iPhone [ ] Android [ ]
 
 ### 22. Crop and adjust photos (Sign in, Edit profile)

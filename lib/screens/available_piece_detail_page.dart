@@ -47,7 +47,7 @@ import '../widgets/piece_detail/piece_action_bar.dart';
 import '../widgets/piece_detail/piece_comment_sheet.dart';
 import '../widgets/piece_detail/piece_double_tap_like.dart';
 import '../widgets/piece_detail/piece_related_scenes_row.dart';
-import '../widgets/piece_detail/piece_share_sheet.dart';
+import '../utils/system_share.dart';
 import '../widgets/piece_detail/piece_page_sections.dart';
 import '../widgets/piece_detail/piece_series_row.dart';
 
@@ -126,7 +126,7 @@ class _AvailablePieceDetailPageState extends State<AvailablePieceDetailPage>
     }
   }
 
-  void _shareAuction() => PieceShareSheet.show(context, item, imageIndex: widget.initialImageIndex);
+  void _shareAuction() => SystemShare.item(context, item);
 
   /// `ArtistAuctionEnd`: ending early cancels it; nobody wins or is charged, and the piece goes
   /// back to not for sale (`NoteArtistAuctionEnd`). The server's cancel leaves it delisted, so
@@ -595,11 +595,7 @@ class _AvailablePieceDetailPageState extends State<AvailablePieceDetailPage>
                           saved: saved,
                           onBack: () => Navigator.pop(context),
                           onSave: toggleSave,
-                          onShare: () => PieceShareSheet.show(
-                            context,
-                            item,
-                            imageIndex: widget.initialImageIndex,
-                          ),
+                          onShare: () => SystemShare.item(context, item),
                           onMore: _artistView == ArtistAuctionView.live ? _onOwnerAuctionMore : _onMore,
                           onEdit: _onEdit,
                         ),
