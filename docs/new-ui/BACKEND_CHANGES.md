@@ -66,8 +66,8 @@ app can ship before the backend.
 | [x] | B37 | A profile's Collection: the pieces someone bought (built 2026-11-08, not committed) | `ProfileCollector`, `HandoffProfiles` (the user's call) | none |
 | [x] | B38 | The artist's own auction: the bids as Bidder N, and the run that ended (built 2026-11-09, not committed) | `ArtistAuctionLive`, `ArtistAuctionEnd`, `ArtistAuctionPayment`, `ArtistAuctionUnsold` (the user's call) | none |
 | [ ] | B39 | Push messages: sound on iPhone, an Android channel, and dropping dead device tokens (found 2026-11-30) | Notifications (no board) | none |
-| [ ] | B40 | Small versions of every uploaded photo, returned with it (testing fix #5, 2026-12-02) | Feeds, grids, Explore (photos load slowly) | maybe (one JSON column per image row) |
-| [ ] | B41 | Co-hosted events in `scope=hosting` (testing fix #6, 2026-12-03) | My events (Events tab row, Your events) | none |
+| [x] | B40 | Small versions of every uploaded photo, returned as `imageSizes` (testing fix #5, 2026-12-02; built 2026-12-04, not committed) | Feeds, grids, Explore (photos load slowly) | 062 (`media_sizes`) |
+| [x] | B41 | Co-hosted events in `scope=hosting` (testing fix #6, 2026-12-03; built 2026-12-04, not committed) | My events (Events tab row, Your events) | none |
 | [ ] | — | [Server bugs found while building auctions](#server-bugs-found-while-building-auctions) (6 besides B16) | Bidding | — |
 
 The server has to be redeployed for B3–B5 to be live.
@@ -1091,7 +1091,7 @@ stored on the server.
 
 ---
 
-## B41. Co-hosted events in `scope=hosting` — Pending (testing fix #6, 2026-12-03)
+## B41. Co-hosted events in `scope=hosting` — Done 2026-12-04 (not committed yet)
 
 **Why.** Device testing: a host's events were hard to find. The app now shows them as
 **My events** (a row on the Events tab above Featured, and on Your events). Decided 2 Dec 2026:
@@ -1101,19 +1101,23 @@ an invite", and the server already lets an accepted co-host edit, see the guest 
 (`people_service.can_edit`, `_require_editor`). But `GET /api/events?scope=hosting` only returns
 events where `host_id` is the viewer (`events_dao.list_for_host`), so a co-host never sees theirs.
 
-- [ ] `scope=hosting` (signed in): the viewer's own events, drafts included, as now, **plus**
+- [x] `scope=hosting` (signed in): the viewer's own events, drafts included, as now, **plus**
       events where the viewer is an `EventParticipant` with role `cohost` and status `accepted`,
       drafts included (an accepted co-host can already edit a draft). Not invited or declined
-      ones, and not featured artists. Newest first, as now; no duplicates.
-- [ ] Each card in this scope carries `viewerCanEdit: true` (host and co-host alike), next to
+      ones, and not featured artists. Newest first, as now; no duplicates. (New
+      `events_dao.list_hosting`: one query, `host_id` or an accepted co-host row.)
+- [x] Each card in this scope carries `viewerCanEdit: true` (host and co-host alike), next to
       the `isHost` it already has. The app reads `isHost: false` with `viewerCanEdit: true` as
-      co-hosted.
-- [ ] Leave `list_for_host` as is for other callers (a profile's public events use it).
-- [ ] Nothing else changes: publishing, cancelling, rescheduling, deleting and the bill stay the
+      co-hosted. (`events_controller.list_events`.)
+- [x] Leave `list_for_host` as is for other callers (a profile's public events use it).
+- [x] Nothing else changes: publishing, cancelling, rescheduling, deleting and the bill stay the
       host's (`_require_host`).
-- [ ] Tests: an accepted co-host gets the event (with `isHost` false, `viewerCanEdit` true),
+- [x] Tests: an accepted co-host gets the event (with `isHost` false, `viewerCanEdit` true),
       a draft included; an invited or declined co-host and a featured artist don't; the host's
-      own list is unchanged; an event the viewer both hosts and is listed on shows once.
+      own list is unchanged; an event the viewer both hosts and is listed on shows once; a
+      profile's events don't pick it up (`tests/api/test_events_api.py`
+      `test_hosting_scope_adds_events_the_viewer_cohosts_once_accepted`). No migration.
+- [ ] The API test needs the `studio3_test` database (none here); run it before deploy.
 
 **App (done, 2026-12-03).** My events reads the two flags: a co-hosted event says
 "Co-host · …" and has no Delete (···); Manage event already hides Reschedule and Cancel for a
@@ -1121,7 +1125,7 @@ co-host, and the hosting steps already let a co-host edit without publishing.
 
 **Until live.** My events lists only the events the person created.
 
-## B40. Small versions of every uploaded photo — Pending (testing fix #5, 2026-12-02)
+## B40. Small versions of every uploaded photo — Done 2026-12-04 (not committed yet)
 
 **Why.** Device testing: photos load slowly and scrolling stalls. The server keeps only the
 original of each photo, so a feed tile 180 points wide downloads the whole 1920-pixel image.
@@ -1130,23 +1134,73 @@ each), decodes every grid at the tile's size, and fetches the next posts' photos
 left needs the server: a smaller file to download.
 
 Uploads go from the phone straight to S3 on a presigned PUT (`s3_service.presign_put`), so the
-API never sees the bytes. The small versions have to be made after the upload lands:
+API never sees the bytes. The small versions have to be made after the upload lands.
 
-- [ ] Make them: an S3 event (Lambda) on new objects under `*/piece/*`, `*/post/*`, `*/event/*`,
-      `*/profile/*`, `*/cover/*`, or a worker the create/PATCH calls enqueue. Widths **480** and
-      **1080** (never wider than the original), JPEG ~80, the EXIF rotation applied and the
-      metadata stripped. Keys next to the original: `<key>@480.jpg`, `<key>@1080.jpg`.
-- [ ] API: every image the app reads (piece `images[]` and `mediaUrl`, post `mediaUrls`, feed
-      items, profile photo and cover, event cover) gains
-      `sizes: {"480": "<url>", "1080": "<url>"}` once they exist. Leave it out while they are
-      still being made: the app then uses the original, as now.
-- [ ] Existing photos: a one-off backfill job over the bucket.
-- [ ] Tests: a piece read returns `sizes` for an image that has them and leaves it out for one
-      that doesn't; the job skips an original narrower than 480.
+**Built 2026-12-04** (`src/shared/storage/image_sizes.py`, model `media_sizes`, migration 062).
+Two changes from the first plan, both to keep it in one place instead of ~50 serializers:
 
-**App, once live.** Feed and grid tiles use `480` (or `1080` on a full-width card on a 3x
-screen), the piece page and full-screen viewers the original. A small change in
-`FeedPicsumImage`, `SizedNetworkImage` and the models that read image URLs.
+- **Made by the job worker, queued by the responses.** Not an S3 Lambda (new infrastructure) and
+  not a hook in every create and PATCH. The first success response that carries a photo saves
+  a `media_sizes` row (`pending`) and queues `make_sizes` through `jobs.dispatch` (Celery when
+  deployed, inline in development and tests). So nothing that writes a photo has to remember
+  it, and old photos are picked up as they're seen.
+- **Returned as one map, not a field on each image.** Many images are bare strings (`mediaUrl`,
+  `mediaUrls[]`, `profilePhotoUrl`), which can't carry `sizes`. Every success response gets
+  `"imageSizes": {"<original url>": {"480": "<url>", "1080": "<url>"}}` next to `data`, for the
+  photos in it whose small versions are made (`api_response.success_response`). Left out when
+  there are none; a photo still being made, or 480 wide or less, isn't in it.
+
+- [x] Make them: widths **480** and **1080**, never wider than the original (an 800 wide photo
+      gets 480 only; 480 or less is `skipped`), JPEG 80, EXIF rotation applied, EXIF (location
+      included) left out, the colour profile kept, see-through laid on white. Pieces, posts,
+      events, profile photos and covers; not chat (private, full size). Keys next to the
+      original: `<key>@480-<8 hex of the original's SHA-1>.jpg` (the hash: a profile photo and
+      cover keep one key per person, so a new photo gets new names and no cache shows the old
+      one). S3 objects get `Cache-Control: public, max-age=31536000, immutable`
+- [x] A photo that can't be read (not uploaded yet, not an image) is `failed` and tried again
+      on a later response after 10 minutes, up to 3 tries; one queued but never made (a worker
+      restart) is queued again after 30 minutes
+- [x] A new profile photo or cover drops the old record and its small versions
+      (`user_dao.update_user_fields` → `forget_url`), so they're made again from the new photo
+- [x] API: `imageSizes` on every success response, as above. One extra query per response that
+      has photos; never fails a response (a lookup error is logged and the map left out)
+- [x] Existing photos: `scripts/backfill_image_sizes.py` goes over the bucket (`--dry-run`,
+      `--retry-failed`, `--limit`), making each one there, one at a time, skipping what's done
+- [x] `IMAGE_SIZES` (settings, `.env.example`): on unless set to `off`; off by default under the
+      test suite, which turns it on where it tests it. Pillow added to `requirements.txt`
+- [x] Tests: `tests/unit/test_image_sizes_unit.py` (8, no database; run here with
+      `--noconftest`, all pass): which keys count, the response search, 480 and 1080 in
+      proportion, never wider, rotation applied and EXIF left out, see-through on white, names,
+      on and off. `tests/api/test_image_sizes_b40.py` (6, database): the first response queues
+      and the next returns the sizes (served, right size); 480 or less has none; a missing photo
+      fails quietly and is tried again later; a new profile photo is made again under new names;
+      off sends nothing; the job twice makes them once
+- [x] Safe before migration 062 (2026-12-04): with no `media_sizes` table, sizes switch off with
+      one warning until restart, and a profile photo save still works (the reset runs in a
+      savepoint). Locally (`FLASK_ENV=development`, no job worker) photos are made beside the
+      request on two threads, not inside it, so a feed's first load isn't held up. 2 more unit
+      tests (10 in all, pass here)
+- [x] `.env.development` (local, not in git): `IMAGE_SIZES=on` added
+- [ ] Try it locally (the backend's `.env.development` points at the hosted Aiven database and
+      the `studio3-media` bucket, so steps 2 and 5 change shared data: check first):
+      1. `cd D:\Studio3_backend` and `venv\Scripts\pip install -r requirements.txt`
+      2. `venv\Scripts\alembic upgrade head` (adds `media_sizes`, migration 062)
+      3. `venv\Scripts\python run.py` (port 9000), and the app with
+         `flutter run --dart-define=API_BASE_URL=http://<this PC's IP>:9000`
+      4. Open Home twice: the second response's JSON has `imageSizes`; the `@480-….jpg` URLs open
+         in a browser. B41 needs no migration: accept a co-host invite on another account and
+         the event shows under My events as "Co-host · …"
+      5. `venv\Scripts\python scripts\backfill_image_sizes.py --dry-run`, then without it
+- [ ] Deploy: run migration 062 (render.yaml does on start), install the new requirements on the
+      web service **and the Celery worker**, then run the backfill once with the deployed
+      environment's variables. The S3 user needs GetObject, PutObject, DeleteObject and
+      ListBucket on the media bucket (it has them for username changes)
+- [ ] The API tests need the `studio3_test` database (none here); run them before deploy
+
+**App, once live.** The API client keeps every `imageSizes` map it receives (URL → sizes), and
+feed and grid tiles ask it for `480` (or `1080` on a full-width card on a 3x screen); the piece
+page and full-screen viewers keep the original. A small change in `ApiClient`,
+`FeedPicsumImage` and `SizedNetworkImage`; no model changes.
 
 **Until live.** The app works as above with the original only.
 
