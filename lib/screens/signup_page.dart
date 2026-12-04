@@ -365,7 +365,7 @@ class _SignUpPageState extends State<SignUpPage> {
   Widget? _stepBottom() {
     return switch (_step) {
       _SignUpStep.emailVerify => AuthPrimaryButton(
-          label: 'Verify',
+          label: 'Continue',
           enabled: _otp.length == 6 && !_codeExpired,
           loading: _loading,
           onPressed: () => _continueOtp(_otp),
@@ -434,9 +434,9 @@ class _SignUpPageState extends State<SignUpPage> {
     return AuthCodeStepBody(
       key: key,
       email: _emailController.text.trim(),
+      title: 'Create your account',
       errorText: _otpError,
       onChanged: (v) => setState(() => _otp = v),
-      onCompleted: _continueOtp,
       onWrongEmail: _goBack,
       resendCooldown: _resendCooldown,
       codeExpired: _codeExpired,

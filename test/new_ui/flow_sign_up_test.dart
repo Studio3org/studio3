@@ -215,16 +215,20 @@ void main() {
 
       // The code: sent to that email on arrival; a wrong code stays and says why.
       expect(find.byType(SignUpPage), findsOneWidget);
-      expect(find.text('Enter your code'), findsOneWidget);
+      expect(find.text('Create your account'), findsOneWidget, reason: 'a new email (testing fix #13)');
+      expect(find.text('Enter your code'), findsNothing);
       expect(find.textContaining('We sent it to amara@studio.test.', findRichText: true), findsOneWidget);
       expect(_server.bodies('POST', '/api/auth/otp/generate').single, {'email': 'amara@studio.test'});
       expect(find.textContaining('You can resend in', findRichText: true), findsOneWidget);
       await tester.enterText(find.byType(TextField), '000000');
       await _settle(tester);
+      expect(_server.bodies('POST', '/api/auth/otp/verify'), isEmpty, reason: 'the sixth digit does not submit');
+      await _tap(tester, _primary('Continue'));
       expect(find.text('Invalid or expired code'), findsOneWidget);
-      expect(find.text('Enter your code'), findsOneWidget);
+      expect(find.text('Create your account'), findsOneWidget);
       await tester.enterText(find.byType(TextField), _code);
       await _settle(tester);
+      await _tap(tester, _primary('Continue'));
       expect(_server.bodies('POST', '/api/auth/otp/verify').last, {'email': 'amara@studio.test', 'otp': _code});
 
       // Profile setup.
@@ -353,11 +357,11 @@ void main() {
     await tester.enterText(find.byType(TextField), 'amara@studio.test');
     await tester.pump();
     await _tap(tester, _primary('Continue'));
-    expect(find.text('Enter your code'), findsOneWidget);
+    expect(find.text('Create your account'), findsOneWidget);
     expect(_server.bodies('POST', '/api/auth/otp/generate').single, {'email': 'amara@studio.test'});
 
     await _tap(tester, find.textContaining('Wrong email?', findRichText: true));
-    expect(find.text('Enter your code'), findsNothing);
+    expect(find.text('Create your account'), findsNothing);
     expect(_field(tester, 0).controller!.text, 'amara@studio.test');
 
     await _tap(tester, find.textContaining('Log in', findRichText: true).last);

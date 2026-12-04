@@ -154,7 +154,7 @@ class _EmailCodePageState extends State<EmailCodePage> {
       child: SignInStepScaffold(
         onBack: () => Navigator.maybePop(context),
         bottom: AuthPrimaryButton(
-          label: 'Verify',
+          label: 'Continue',
           enabled: _code.length == 6 && !_codeExpired,
           loading: _loading,
           onPressed: () => _submit(_code),
@@ -163,7 +163,6 @@ class _EmailCodePageState extends State<EmailCodePage> {
           email: widget.email,
           errorText: _error,
           onChanged: (v) => setState(() => _code = v),
-          onCompleted: _submit,
           // Back to the email screen, where the address is typed.
           onWrongEmail: () => Navigator.of(context).popUntil((route) => route.isFirst),
           resendCooldown: _cooldown,

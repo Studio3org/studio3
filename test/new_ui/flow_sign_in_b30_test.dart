@@ -169,10 +169,12 @@ Future<void> _continueWith(WidgetTester tester, String email) async {
   await _tap(tester, _primary('Continue'));
 }
 
-/// Types a code into the six slots (the sixth digit submits).
+/// Types a code into the six slots and taps Continue, when it is on (the sixth digit no longer
+/// submits: testing fix #12).
 Future<void> _typeCode(WidgetTester tester, String code) async {
   await tester.enterText(find.descendant(of: find.byType(AuthOtpInput), matching: find.byType(TextField)), code);
   await _settle(tester);
+  if (tester.widget<AuthPrimaryButton>(_primary('Continue')).enabled) await _tap(tester, _primary('Continue'));
 }
 
 var _dark = false;
@@ -222,6 +224,16 @@ void main() {
       expect(_server.bodies('POST', '/api/auth/otp/generate').single, {'email': 'jordan@email.com', 'purpose': 'login'});
       expect(find.text('Enter your code'), findsOneWidget);
       expect(find.byType(StudioProgressSegments), findsNothing, reason: 'the progress bar is for new accounts');
+
+      // Testing fix #12: the sixth digit does not submit; Continue does.
+      expect(find.textContaining("we'll keep going"), findsNothing);
+      expect(find.text('Check your inbox and spam folder. On iPhone the code can fill in straight from Mail.'), findsOneWidget);
+      expect(tester.widget<AuthPrimaryButton>(_primary('Continue')).enabled, isFalse);
+      await tester.enterText(find.descendant(of: find.byType(AuthOtpInput), matching: find.byType(TextField)), '123456');
+      await _settle(tester);
+      expect(_server.bodies('POST', '/api/auth/otp/verify'), isEmpty);
+      expect(find.byType(EmailCodePage), findsOneWidget);
+      expect(tester.widget<AuthPrimaryButton>(_primary('Continue')).enabled, isTrue);
 
       // A wrong code says so and stays.
       await _typeCode(tester, '000000');
@@ -294,7 +306,7 @@ void main() {
       }
       expect(find.text(kCodeExpiredMessage), findsOneWidget);
       expect(find.text('Request a new code'), findsOneWidget, reason: 'shown despite the resend countdown');
-      expect(tester.widget<AuthPrimaryButton>(_primary('Verify')).enabled, isFalse);
+      expect(tester.widget<AuthPrimaryButton>(_primary('Continue')).enabled, isFalse);
 
       // The right code is no longer sent: it would be refused anyway.
       final checks = _server.bodies('POST', '/api/auth/otp/verify').length;
@@ -353,7 +365,7 @@ void main() {
 
       expect(find.byType(LoginPasswordPage), findsNothing);
       expect(find.byType(SignUpPage), findsOneWidget);
-      expect(find.text('Enter your code'), findsOneWidget);
+      expect(find.text('Create your account'), findsOneWidget, reason: 'a new email (testing fix #13)');
       expect(_server.bodies('POST', '/api/auth/otp/generate').single, {'email': 'new@email.com'});
       expect(tester.takeException(), isNull);
       await tester.pump(const Duration(minutes: 3));

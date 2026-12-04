@@ -300,7 +300,7 @@ void main() {
     await tester.pumpWidget(_routed(home: const SignUpPage(initialStepIndex: 1)));
     await tester.pump();
 
-    expect(find.text('Enter your code'), findsOneWidget);
+    expect(find.text('Create your account'), findsOneWidget);
     expect(find.textContaining('Wrong email?'), findsOneWidget);
     expect(find.text('Resend code'), findsOneWidget);
     expect(find.bySemanticsLabel('Step 1 of 3'), findsOneWidget);

@@ -204,7 +204,7 @@ void main() {
     await tester.tap(find.textContaining('Create an account', findRichText: true));
     await _settle(tester);
     expect(_server.bodies('/api/auth/otp/generate').single, {'email': 'new@email.com'});
-    expect(find.text('Enter your code'), findsOneWidget);
+    expect(find.text('Create your account'), findsOneWidget);
     expect(find.textContaining('new@email.com', findRichText: true), findsWidgets);
     // Back from the code returns to Welcome back, not to an email step.
     await tester.tap(find.byTooltip('Back'));

@@ -602,15 +602,15 @@ class AuthStepProgress extends StatelessWidget {
   }
 }
 
+/// The six code slots. The sixth digit does not submit (testing fix #12): the screen's
+/// Continue does, so a typo can be fixed first.
 class AuthOtpInput extends StatefulWidget {
   const AuthOtpInput({
     super.key,
-    required this.onCompleted,
     this.onChanged,
     this.errorText,
   });
 
-  final ValueChanged<String> onCompleted;
   final ValueChanged<String>? onChanged;
   final String? errorText;
 
@@ -619,7 +619,6 @@ class AuthOtpInput extends StatefulWidget {
 }
 
 class _AuthOtpInputState extends State<AuthOtpInput> {
-  static const _length = 6;
   final _focusNode = FocusNode();
   final _controller = TextEditingController();
 
@@ -637,10 +636,7 @@ class _AuthOtpInputState extends State<AuthOtpInput> {
       focusNode: _focusNode,
       errorText: widget.errorText,
       autofocus: true,
-      onChanged: (value) {
-        widget.onChanged?.call(value);
-        if (value.length == _length) widget.onCompleted(value);
-      },
+      onChanged: widget.onChanged,
     );
   }
 }
@@ -1242,14 +1238,14 @@ class _StudioOtpSlotsState extends State<StudioOtpSlots> {
 }
 
 /// The code screen's body (`SignIn2Code`), shared by sign-up and the emailed login and reset
-/// codes (`NoteLoginPassword`: "opens the same code screen used for new accounts"): "Enter
-/// your code" 32, "We sent it to [email]. Wrong email?", the six slots, the resend line (a
-/// countdown, then Resend code) and the hint.
+/// codes (`NoteLoginPassword`: "opens the same code screen used for new accounts"): the
+/// [title] 32, "We sent it to [email]. Wrong email?", the six slots, the resend line (a
+/// countdown, then Resend code) and the hint. The screen's Continue submits the code.
 class AuthCodeStepBody extends StatelessWidget {
   const AuthCodeStepBody({
     super.key,
     required this.email,
-    required this.onCompleted,
+    this.title = 'Enter your code',
     required this.onWrongEmail,
     required this.resendCooldown,
     required this.onResend,
@@ -1259,7 +1255,9 @@ class AuthCodeStepBody extends StatelessWidget {
   });
 
   final String email;
-  final ValueChanged<String> onCompleted;
+
+  /// "Enter your code" to sign in; "Create your account" for a new email (testing fix #13).
+  final String title;
   final ValueChanged<String>? onChanged;
   final VoidCallback onWrongEmail;
 
@@ -1282,7 +1280,7 @@ class AuthCodeStepBody extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('Enter your code', style: StudioType.title32(color: c.textPrimary)),
+        Text(title, style: StudioType.title32(color: c.textPrimary)),
         const SizedBox(height: 10),
         Text.rich(
           TextSpan(
@@ -1307,7 +1305,6 @@ class AuthCodeStepBody extends StatelessWidget {
         AuthOtpInput(
           errorText: errorText,
           onChanged: onChanged,
-          onCompleted: onCompleted,
         ),
         const SizedBox(height: 48),
         if (resendCooldown > 0 && !codeExpired)
@@ -1341,7 +1338,7 @@ class AuthCodeStepBody extends StatelessWidget {
           ),
         const SizedBox(height: 6),
         Text(
-          "Check your inbox and spam folder. On iPhone the code can fill in straight from Mail, and we'll keep going as soon as it's in.",
+          "Check your inbox and spam folder. On iPhone the code can fill in straight from Mail.",
           style: StudioType.label13(color: c.textPlaceholder).copyWith(height: 1.5),
         ),
       ],
