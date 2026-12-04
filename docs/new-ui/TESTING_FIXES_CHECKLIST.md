@@ -338,20 +338,28 @@ keyboard (`listing_details_form.dart` ~352).
 ### 12. No auto-advance on the code screen (Sign in)
 Today: the sixth digit submits at once (`widgets/auth_ui.dart` ~642 → `email_code_page.dart`
 ~166, `signup_page.dart` ~439). The button says "Verify" and is already grey until six digits.
-- [ ] Remove the submit on the sixth digit (typed or pasted); the button submits.
-- [ ] Button label **Continue** (check the canvas `SignIn` code boards).
-- [ ] Hint text: drop "we'll keep going as soon as it's in" (`auth_ui.dart` ~1330).
-- [ ] Tests: six digits do not submit; Continue does. Update `flow_sign_in_b30_test.dart`
-      (~172 helper, ~297) and `flow_sign_up_test.dart` (~222).
+- [x] Remove the submit on the sixth digit (typed or pasted); the button submits. (4 Dec:
+      `AuthOtpInput` and `AuthCodeStepBody` have no `onCompleted` now.)
+- [x] Button label **Continue**, on sign up and the emailed log-in / reset code. The canvas
+      (`SignIn2Code`) shows no button and its note says "submit on the sixth digit": logged in
+      0.3.
+- [x] Hint text: now "Check your inbox and spam folder. On iPhone the code can fill in
+      straight from Mail."
+- [x] Tests: six digits do not submit, Continue does, the hint (`flow_sign_in_b30_test.dart`:
+      `_typeCode` taps Continue); `flow_sign_up_test.dart` taps Continue after a wrong and a
+      right code.
 - [ ] Device. iPhone [ ] Android [ ]
 
 ### 13. "Create your account" title for a new email (Sign in)
 Today: always "Enter your code" (`auth_ui.dart` ~1271). The app already knows: the email check
 (`login_page.dart` ~53, `POST /api/auth/email/check`) sends a new email to `SignUpPage`, an
 existing one to log in.
-- [ ] Title parameter on `AuthCodeStepBody`: "Create your account" from `SignUpPage`, "Enter
-      your code" from `EmailCodePage`.
-- [ ] Tests: both titles.
+- [x] Title parameter on `AuthCodeStepBody`: "Create your account" from `SignUpPage`, "Enter
+      your code" from `EmailCodePage` (the default). (4 Dec)
+- [x] Tests: both titles: "Enter your code" for a known email's code
+      (`flow_sign_in_b30_test.dart`); "Create your account" for a new email
+      (`flow_sign_in_b30_test.dart`, `flow_sign_up_test.dart`, `phase13_account_test.dart`,
+      `sign_in_test.dart`).
 - [ ] Device. iPhone [ ] Android [ ]
 
 ### 14. Remove the taste profile step (Sign in)
