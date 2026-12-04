@@ -401,6 +401,12 @@ class PostBottomAction extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Testing fix #11: while the keyboard is up the button stays at the foot of the page
+    // under it, not lifted on top of the keyboard; it is back once the keyboard closes.
+    return _HiddenUnderKeyboard(child: _build(context));
+  }
+
+  Widget _build(BuildContext context) {
     final inset = math.max(bottom, MediaQuery.viewPaddingOf(context).bottom);
     return Padding(
       padding: EdgeInsets.fromLTRB(24, 12, 24, inset),
@@ -410,6 +416,42 @@ class PostBottomAction extends StatelessWidget {
         children: [button, if (caption != null) ...[SizedBox(height: gap), caption!]],
       ),
     );
+  }
+}
+
+/// Draws [child] only while the keyboard is down. A [Scaffold] takes the keyboard out of its
+/// body's [MediaQuery], so this reads the window's own insets and listens for changes.
+class _HiddenUnderKeyboard extends StatefulWidget {
+  const _HiddenUnderKeyboard({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_HiddenUnderKeyboard> createState() => _HiddenUnderKeyboardState();
+}
+
+class _HiddenUnderKeyboardState extends State<_HiddenUnderKeyboard> with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeMetrics() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final keyboardUp = View.of(context).viewInsets.bottom > 0;
+    return keyboardUp ? const SizedBox.shrink() : widget.child;
   }
 }
 

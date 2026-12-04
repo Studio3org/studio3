@@ -16,7 +16,7 @@ import '../services/social_service.dart';
 import '../utils/explore_detail_route.dart';
 import '../utils/profile_navigation.dart';
 import '../utils/require_login.dart';
-import '../utils/slide_up_page_route.dart';
+import '../utils/piece_page_route.dart';
 import '../widgets/auction/artist_auction.dart' show winnerDeadlinePhrase;
 import '../widgets/auction/auction_widgets.dart';
 import '../widgets/create_flow/post_availability_step.dart' show formatUsd;
@@ -167,7 +167,7 @@ Future<void> _showSettled(
     nav.maybePop();
   } else {
     nav.pushReplacement(
-      SlideUpPageRoute<void>(page: pieceDetailPageFor(FeedPreviewItem.fromPieceSummary(piece))),
+      PiecePageRoute<void>(page: pieceDetailPageFor(FeedPreviewItem.fromPieceSummary(piece))),
     );
   }
 }

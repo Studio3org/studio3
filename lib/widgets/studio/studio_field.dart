@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../../theme/studio_colors.dart';
 import '../../theme/studio_type.dart';
 import 'studio_icon.dart';
+import 'studio_keyboard_done.dart';
 import 'studio_tap_area.dart';
 
 /// Underline field: label 13 above, value on a single underline; 1 px #D4D4D0, focused
@@ -152,6 +153,12 @@ class _StudioUnderlineFieldState extends State<StudioUnderlineField> {
     final focused = _focus.hasFocus;
     final hasError = widget.errorText != null;
     final strong = focused || hasError || widget.strongUnderline;
+    // Testing fix #11: one line closes the keyboard with Done; a number pad or a multi-line
+    // field (no such key on iPhone) gets the Done bar on top of the keyboard.
+    final doneBar = !widget.readOnly &&
+        !widget.obscureText &&
+        StudioKeyboardDone.needed(keyboardType: widget.keyboardType, maxLines: widget.maxLines);
+    final singleLine = widget.obscureText || widget.maxLines == 1;
     final valueStyle = widget.mono
         ? StudioType.mono(widget.valueSize, color: c.textPrimary)
         : StudioType.sans(widget.valueSize, color: c.textPrimary);
@@ -207,7 +214,9 @@ class _StudioUnderlineFieldState extends State<StudioUnderlineField> {
                 if (widget.prefix != null)
                   Text(widget.prefix!, style: valueStyle.copyWith(color: c.textTertiary)),
                 Expanded(
-                  child: StudioTapArea(
+                  child: StudioKeyboardDone(
+                    enabled: doneBar,
+                    child: StudioTapArea(
                     child: TextField(
                     controller: _controller,
                     focusNode: _focus,
@@ -217,7 +226,13 @@ class _StudioUnderlineFieldState extends State<StudioUnderlineField> {
                     autofocus: widget.autofocus,
                     obscureText: widget.obscureText,
                     keyboardType: widget.keyboardType,
-                    textInputAction: widget.textInputAction,
+                    textInputAction: widget.textInputAction ?? (singleLine ? TextInputAction.done : null),
+                    scrollPadding: EdgeInsets.fromLTRB(
+                      20,
+                      20,
+                      20,
+                      20 + (doneBar ? StudioKeyboardDone.barHeight : 0),
+                    ),
                     inputFormatters: widget.inputFormatters,
                     maxLines: widget.obscureText ? 1 : widget.maxLines,
                     minLines: widget.minLines,
@@ -244,6 +259,7 @@ class _StudioUnderlineFieldState extends State<StudioUnderlineField> {
                           ? StudioType.sans(17, color: c.textPlaceholder)
                           : valueStyle.copyWith(color: c.textPlaceholder),
                     ),
+                  ),
                   ),
                   ),
                 ),

@@ -1179,7 +1179,7 @@ class _StudioOtpSlotsState extends State<StudioOtpSlots> {
                     selectionHandleColor: Colors.transparent,
                   ),
                 ),
-                child: TextField(
+                child: StudioKeyboardDone(child: TextField(
                   key: const ValueKey('studio-otp-field'),
                   controller: _controller,
                   focusNode: _focus,
@@ -1201,7 +1201,7 @@ class _StudioOtpSlotsState extends State<StudioOtpSlots> {
                     border: InputBorder.none,
                   ),
                   onChanged: widget.onChanged,
-                ),
+                )),
               ),
             ),
           ],

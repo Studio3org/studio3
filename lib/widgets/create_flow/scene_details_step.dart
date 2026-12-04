@@ -5,6 +5,7 @@ import '../../theme/studio_type.dart';
 import '../home_feed/home_feed_widgets.dart';
 import '../studio/studio_button.dart';
 import '../studio/studio_field.dart';
+import '../studio/studio_keyboard_done.dart';
 import '../studio/studio_icon.dart';
 import '../studio/studio_on_image.dart';
 import '../studio/studio_tooltip.dart';
@@ -122,8 +123,9 @@ class SceneDetailsStep extends StatelessWidget {
                       decoration: BoxDecoration(
                         border: Border(bottom: BorderSide(color: c.lineStrong)),
                       ),
-                      child: TextField(
+                      child: StudioKeyboardDone(child: TextField(
                         controller: captionController,
+                        scrollPadding: const EdgeInsets.fromLTRB(20, 20, 20, 20 + StudioKeyboardDone.barHeight),
                         textAlign: TextAlign.center,
                         minLines: 1,
                         maxLines: 5,
@@ -144,7 +146,7 @@ class SceneDetailsStep extends StatelessWidget {
                             color: c.textPlaceholder,
                           ),
                         ),
-                      ),
+                      )),
                     ),
                     const SizedBox(height: 22),
                     StudioTooltip(

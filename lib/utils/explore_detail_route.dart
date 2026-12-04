@@ -5,7 +5,7 @@ import '../models/feed_preview_item.dart';
 import '../screens/available_piece_detail_page.dart';
 import '../screens/piece_detail_page.dart';
 import 'reels_route.dart';
-import 'slide_up_page_route.dart';
+import 'piece_page_route.dart';
 
 /// Opens a piece on its page, or a Scene (photo or video) in the Scene viewer. [from] is the
 /// list it was tapped in, so the viewer swipes through those Scenes in the same order.
@@ -26,7 +26,7 @@ Future<void> openPieceDetailPreview(
   FeedPreviewItem preview,
 ) {
   return Navigator.of(context).push<void>(
-    SlideUpPageRoute<void>(page: pieceDetailPageFor(preview)),
+    PiecePageRoute<void>(page: pieceDetailPageFor(preview)),
   );
 }
 
