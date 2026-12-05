@@ -134,7 +134,7 @@ class StudioButton extends StatelessWidget {
         : Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              StudioIcon(icon!, size: 20, color: fg),
+              StudioIcon(icon!, size: 22, color: fg),
               const SizedBox(width: 10),
               Flexible(child: content),
             ],
@@ -215,7 +215,7 @@ class StudioMessageButton extends StatelessWidget {
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: onPressed,
-            child: Center(child: StudioIcon(icon, size: 22, color: c.textPrimary)),
+            child: Center(child: StudioIcon(icon, size: 24, color: c.textPrimary)),
           ),
         ),
       ),

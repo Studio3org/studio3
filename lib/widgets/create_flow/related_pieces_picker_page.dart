@@ -1,13 +1,12 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 
-import '../../data/post_media_assets.dart';
 import '../../models/piece_summary.dart';
 import '../../screens/profile/profile_constants.dart';
 import '../../theme/home_feed_tokens.dart';
 import 'create_flow_widgets.dart';
 import '../../theme/app_fonts.dart';
+import '../studio/studio_icon.dart';
 
 /// Full-screen linked-pieces picker for scene Details (Figma 2761:11632).
 class RelatedPiecesPickerPage extends StatefulWidget {
@@ -79,13 +78,13 @@ class _RelatedPiecesPickerPageState extends State<RelatedPiecesPickerPage> {
                         child: GestureDetector(
                           onTap: () => Navigator.pop(context),
                           behavior: HitTestBehavior.opaque,
-                          child: SvgPicture.asset(
-                            PostMediaAssets.createBannerBack,
-                            width: 7,
-                            height: 14,
-                            colorFilter: const ColorFilter.mode(
-                              HomeFeedTokens.textPrimary,
-                              BlendMode.srcIn,
+                          // 44 × 44, the icon at its left edge where the banner's margin puts it.
+                          child: const SizedBox(
+                            width: 44,
+                            height: 44,
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              child: StudioIcon(StudioIcons.back, size: 24, color: HomeFeedTokens.textPrimary),
                             ),
                           ),
                         ),
@@ -227,11 +226,7 @@ class _PieceTile extends StatelessWidget {
                 ),
                 alignment: Alignment.center,
                 child: selected
-                    ? const Icon(
-                        Icons.check,
-                        size: 10,
-                        color: HomeFeedTokens.textInverse,
-                      )
+                    ? const StudioIcon(StudioIcons.check, size: 12, color: HomeFeedTokens.textInverse)
                     : null,
               ),
             ),

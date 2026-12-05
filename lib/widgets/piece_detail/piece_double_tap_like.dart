@@ -152,7 +152,7 @@ class PieceDoubleTapLikeState extends State<PieceDoubleTapLike> with TickerProvi
                         child: StudioIcon(
                           _burstLiked ? StudioIcons.liked : StudioIcons.like,
                           key: ValueKey(_burstLiked ? 'burst-liked' : 'burst-unliked'),
-                          size: 96,
+                          size: 98,
                           color: StudioColors.galleryWhite,
                         ),
                       ),
@@ -183,7 +183,7 @@ class _Hint extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const StudioIcon(StudioIcons.liked, size: 36, color: StudioColors.galleryWhite),
+          const StudioIcon(StudioIcons.liked, size: 38, color: StudioColors.galleryWhite),
           const SizedBox(height: 8),
           Text(
             'Double tap to like',

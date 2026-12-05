@@ -104,7 +104,7 @@ class _ChatVideoPageState extends State<ChatVideoPage> {
           if (value.isInitialized && !value.isPlaying && !_failed)
             const IgnorePointer(
               child: Center(
-                child: StudioIcon(StudioIcons.play, size: 48, color: Color(0xE6FFFFFF)),
+                child: StudioIcon(StudioIcons.play, size: 50, color: Color(0xE6FFFFFF)),
               ),
             ),
           SafeArea(
@@ -122,7 +122,7 @@ class _ChatVideoPageState extends State<ChatVideoPage> {
                     child: Center(
                       child: StudioIcon(
                         StudioIcons.close,
-                        size: 22,
+                        size: 24,
                         color: StudioColors.galleryWhite,
                       ),
                     ),

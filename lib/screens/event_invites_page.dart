@@ -238,7 +238,7 @@ class _EventInvitesPageState extends State<EventInvitesPage> {
                         title: request.item.title ?? 'Untitled',
                         line: '${_mode(request.item.mode)} at ${request.event.title}',
                         onTap: () => _openRequest(request),
-                        trailing: StudioIcon(StudioIcons.chevronRight, size: 16, color: c.textTertiary),
+                        trailing: StudioIcon(StudioIcons.chevronRight, size: 18, color: c.textTertiary),
                       ),
                   ],
                 ],

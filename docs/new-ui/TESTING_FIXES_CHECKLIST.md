@@ -738,17 +738,37 @@ Today: `utils/qr_image_share.dart` makes a bare 1024 × 1024 QR. The QR codes li
 Today: own SVGs extracted from the boards (`docs/new-ui/ICONS.md`), 157 files under `assets/`,
 drawn through `StudioIcon` / `StudioIcons` (62 names), plus 47 direct `SvgPicture` and 51
 Material `Icons.*` uses.
-- [ ] Its own release, after items 1–31 have shipped (decision #32).
-- [ ] Map each `StudioIcons` name to the Iconoir icon the canvas uses (regular, stroke 1.5);
-      solid only for active states (saved bookmark, selected tab).
-- [ ] Replace the SVG files behind `StudioIcons` (or add the `iconoir_flutter` package); one
-      set only.
-- [ ] Move the direct `SvgPicture` and Material `Icons.*` uses onto `StudioIcon`.
-- [ ] Every icon 2px larger (20 → 22, 22 → 24, …); tap areas stay at least 44 × 44
-      (`StudioTapArea`).
-- [ ] Update `ICONS.md`; regenerate goldens; recheck the board measurements.
-- [ ] Tests: no `Icons.` or stray `SvgPicture` icon left in `lib/` (a source check);
-      `studio_components_test.dart`.
+- [x] Its own release: items 1–31 are committed; this change is on its own (5 Dec, not
+      committed).
+- [x] Each `StudioIcons` name maps to the canvas's Iconoir icon (40 glyphs harvested from the
+      canvases' `data-iconoir` tags, each identical to Iconoir's file), regular at stroke 1.5.
+      Solid only for an active state: saved, liked, selected (`check-circle-solid`) and the
+      play glyph on media. The selected tab stays an outline on its pill, as the canvas draws it
+      (Iconoir has no solid `home-simple` / `calendar`). No canvas glyph: tickets, Your events
+      and the scanner use `qr-code` (as the canvas), auction `hammer`, the photo editor its own
+      picks (`ICONS.md`). `SellerIntro`'s payouts row now uses the canvas's `wallet`.
+- [x] The SVG files behind `StudioIcons` replaced by Iconoir's own (64 files, licence beside
+      them); one set only: the old board icons, `assets/nav`, `assets/piece` and the
+      `assets/post` icons deleted, with `NavAssets`, `PostMediaAssets`, three dead widgets and
+      four dead create-flow classes. `tool/new_ui/extract_icons.py` retired (it would write the
+      old set back).
+- [x] Every direct `SvgPicture` icon and all 37 Material `Icons.*` uses moved onto
+      `StudioIcon` (create-flow banners, scene editor tools, publish result marks, details
+      chevrons, chat, piece page, photo editor, bids…). `SvgPicture` stays only for the brand
+      marks and Google's Add to Google Wallet badge.
+- [x] Every icon 2px larger: `StudioIcon` defaults to 26, the floating nav 26 (Post "+" 28),
+      top-bar icons 24, every sized icon +2 (127 calls). Tap areas stay at least 44 × 44: the
+      converted back / close buttons are 44 boxes, the cover-edit pill has `StudioTapArea`
+      around its detector. Rows sized by their icon grow 2 (an action row 51 → 53).
+- [x] `ICONS.md` rewritten (rules, every name → Iconoir glyph → canvas size and boards, where the
+      app differs); plan 0.3 row and tooling row updated. Goldens regenerated (96 changed),
+      looked at. Board pixel diffs not re-rendered: the local boards still draw the old icons.
+- [x] Tests: `studio_components_test.dart` group "icons" (7): no Material / Cupertino `Icons`
+      in `lib/`; `SvgPicture` only in `StudioIcon`, the brand and the Wallet badge; every
+      `StudioIcons` file exists and is Iconoir (24 grid, stroke 1.5, outline at the root); every
+      file used, licence beside them; solid only for saved / liked / play / selected; 26 by
+      default; 44 × 44 taps around a small icon. Size checks updated in six files (2 px
+      larger).
 - [ ] Device, light and dark. iPhone [ ] Android [ ]
 
 ---

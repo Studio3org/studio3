@@ -653,19 +653,19 @@ class _TopBar extends StatelessWidget {
           _TapTarget(
             label: 'Back',
             onTap: onBack,
-            child: const _ShadowIcon(StudioIcons.back, size: 22),
+            child: const _ShadowIcon(StudioIcons.back, size: 24),
           ),
           const Spacer(),
           if (soundOn != null)
             _TapTarget(
               label: soundOn! ? 'Sound on' : 'Sound off',
               onTap: onToggleSound,
-              child: _ShadowIcon(soundOn! ? StudioIcons.soundOn : StudioIcons.soundOff, size: 22),
+              child: _ShadowIcon(soundOn! ? StudioIcons.soundOn : StudioIcons.soundOff, size: 24),
             ),
           _TapTarget(
             label: 'More',
             onTap: onMore,
-            child: const _ShadowIcon(StudioIcons.more, size: 24),
+            child: const _ShadowIcon(StudioIcons.more, size: 26),
           ),
         ],
       ),
@@ -756,7 +756,7 @@ class _RailButton extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              _ShadowIcon(icon, size: 26),
+              _ShadowIcon(icon, size: 28),
               if (count != null) ...[
                 const SizedBox(height: 4),
                 Text(
@@ -1019,7 +1019,7 @@ class SceneLinkedLine extends StatelessWidget {
               ),
             ],
             const SizedBox(width: 10),
-            const StudioIcon(StudioIcons.chevronRight, size: 14, color: StudioColors.galleryWhite),
+            const StudioIcon(StudioIcons.chevronRight, size: 16, color: StudioColors.galleryWhite),
           ],
         ),
       ),

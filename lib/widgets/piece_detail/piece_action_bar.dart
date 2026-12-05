@@ -84,7 +84,7 @@ class _ActionButton extends StatelessWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                StudioIcon(icon, size: 22, color: c.textPrimary),
+                StudioIcon(icon, size: 24, color: c.textPrimary),
                 const SizedBox(width: 6),
                 Text(label, style: StudioType.label13(color: c.textPrimary)),
               ],

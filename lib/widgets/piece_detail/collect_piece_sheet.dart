@@ -383,7 +383,7 @@ class _Header extends StatelessWidget {
                 child: SizedBox.square(
                   dimension: 44,
                   child: Center(
-                    child: StudioIcon(StudioIcons.close, size: 22, color: c.textPrimary),
+                    child: StudioIcon(StudioIcons.close, size: 24, color: c.textPrimary),
                   ),
                 ),
               ),
@@ -504,7 +504,7 @@ class CheckoutNavRow extends StatelessWidget {
               ),
               if (onTap != null) ...[
                 const SizedBox(width: 12),
-                StudioIcon(StudioIcons.chevronRight, size: 16, color: c.textTertiary),
+                StudioIcon(StudioIcons.chevronRight, size: 18, color: c.textTertiary),
               ],
             ],
           ),

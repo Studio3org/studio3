@@ -430,7 +430,7 @@ class _Header extends StatelessWidget {
                   child: Center(
                     child: StudioIcon(
                       StudioIcons.backBold,
-                      size: 22,
+                      size: 24,
                       color: StudioColors.galleryWhite,
                     ),
                   ),
@@ -644,7 +644,7 @@ class _Thumb extends StatelessWidget {
                               border: Border.all(color: StudioColors.galleryWhite, width: 1),
                             ),
                             child: const Center(
-                              child: StudioIcon(StudioIcons.close, size: 12, color: StudioColors.galleryWhite),
+                              child: StudioIcon(StudioIcons.close, size: 14, color: StudioColors.galleryWhite),
                             ),
                           ),
                         ),
@@ -683,7 +683,7 @@ class _AddTile extends StatelessWidget {
             child: Center(
               child: StudioIcon(
                 StudioIcons.newFolder,
-                size: 20,
+                size: 22,
                 color: StudioColors.onDarkSecondary,
               ),
             ),

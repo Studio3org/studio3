@@ -86,7 +86,7 @@ class PostActionCard extends StatelessWidget {
               ),
               if (chevron) ...[
                 const SizedBox(width: 8),
-                StudioIcon(StudioIcons.chevronRight, size: 16, color: c.textTertiary),
+                StudioIcon(StudioIcons.chevronRight, size: 18, color: c.textTertiary),
               ],
             ],
           ),
@@ -214,7 +214,7 @@ class PostPublishedView extends StatelessWidget {
                     borderRadius: BorderRadius.circular(StudioRadius.card),
                   ),
                   child: Center(
-                    child: StudioIcon(StudioIcons.newFolder, size: 20, color: c.textPrimary),
+                    child: StudioIcon(StudioIcons.newFolder, size: 22, color: c.textPrimary),
                   ),
                 ),
                 title: 'Add a Scene from the studio',
@@ -507,7 +507,7 @@ class SceneLiveView extends StatelessWidget {
                                   left: 10,
                                   child: StudioIcon(
                                     StudioIcons.video,
-                                    size: 28,
+                                    size: 30,
                                     color: Colors.white,
                                   ),
                                 ),

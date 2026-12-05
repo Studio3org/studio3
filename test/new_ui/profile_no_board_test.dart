@@ -42,9 +42,9 @@ void main() {
       final line = tester.widget<Text>(find.text('Follow to see their pieces, Scenes and Collection.'));
       expect(line.style!.fontSize, 14);
       expect(line.style!.color, c.textSecondary);
-      // The lock: 28 in a 56 circle with a hairline.
+      // The lock: 30 (28 + 2) in a 56 circle with a hairline.
       final lock = find.byWidgetPredicate((w) => w is StudioIcon && w.asset == StudioIcons.lock);
-      expect(tester.getSize(lock), const Size(28, 28));
+      expect(tester.getSize(lock), const Size(30, 30));
       final circle = find.ancestor(of: lock, matching: find.byType(Container)).first;
       expect((tester.widget<Container>(circle).decoration! as BoxDecoration).shape, BoxShape.circle);
       expect(tester.getSize(circle), const Size(56, 56));
@@ -177,16 +177,16 @@ void main() {
       for (final icon in tester.widgetList<StudioIcon>(
         find.descendant(of: find.byType(StudioActionRow), matching: find.byType(StudioIcon)),
       )) {
-        expect(icon.size, 22);
+        expect(icon.size, 24); // 22 + 2
         expect(icon.color, c.textPrimary);
       }
       final person = tester.widget<Text>(find.text('Amara Osei'));
       expect(person.style!.fontSize, 16);
       expect(person.style!.fontWeight, StudioType.medium);
       expect(tester.getSize(find.byType(StudioAvatar)).width, 40);
-      // 14 above and below the 22 px icon (taller than the 16 px line's 21) + 1 px rule,
-      // as the board's flex row.
-      expect(tester.getSize(find.byType(StudioActionRow).first).height, closeTo(51, 0.5));
+      // 14 above and below the 24 px icon (the board's 22 + 2, testing fix #32; taller than
+      // the 16 px line's 21) + 1 px rule, as the board's flex row.
+      expect(tester.getSize(find.byType(StudioActionRow).first).height, closeTo(53, 0.5));
 
       await tester.tap(find.text('Block Amara Osei'));
       expect(blocked, 1);

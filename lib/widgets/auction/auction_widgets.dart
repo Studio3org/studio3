@@ -457,7 +457,7 @@ class _BidVerifySheetState extends State<BidVerifySheet> {
                             child: CircularProgressIndicator(strokeWidth: 1.5, color: c.textSecondary),
                           )
                         else
-                          StudioIcon(StudioIcons.chevronRight, size: 18, color: c.textPlaceholder),
+                          StudioIcon(StudioIcons.chevronRight, size: 20, color: c.textPlaceholder),
                       ],
                     ),
             ),
@@ -562,7 +562,7 @@ class BidShipToRow extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 12),
-              StudioIcon(StudioIcons.chevronRight, size: 18, color: c.textPlaceholder),
+              StudioIcon(StudioIcons.chevronRight, size: 20, color: c.textPlaceholder),
             ],
           ),
         ),

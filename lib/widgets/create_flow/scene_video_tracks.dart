@@ -1,9 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 
-import '../../data/post_media_assets.dart';
 import '../../theme/home_feed_tokens.dart';
 import '../../theme/app_fonts.dart';
+import '../studio/studio_icon.dart';
 
 const Color kSceneVideoTrackFill = Color(0xFFE8E6DF);
 const Color kSceneVideoTrimOrange = Color(0xFFC4541E);
@@ -240,13 +239,13 @@ class SceneVideoFlowBanner extends StatelessWidget {
                   child: GestureDetector(
                     onTap: onBack,
                     behavior: HitTestBehavior.opaque,
-                    child: SvgPicture.asset(
-                      PostMediaAssets.createBannerBack,
-                      width: 7,
-                      height: 14,
-                      colorFilter: const ColorFilter.mode(
-                        HomeFeedTokens.textPrimary,
-                        BlendMode.srcIn,
+                    // 44 × 44, the icon at its left edge where the banner's margin puts it.
+                    child: const SizedBox(
+                      width: 44,
+                      height: 44,
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: StudioIcon(StudioIcons.back, size: 24, color: HomeFeedTokens.textPrimary),
                       ),
                     ),
                   ),

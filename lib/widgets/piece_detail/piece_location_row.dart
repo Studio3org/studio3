@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../theme/home_feed_tokens.dart';
+import '../studio/studio_icon.dart';
 
 /// Shows the piece/scene's tagged location — self-hides when none was set.
 class PieceLocationRow extends StatelessWidget {
@@ -18,8 +19,7 @@ class PieceLocationRow extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
       child: Row(
         children: [
-          Icon(Icons.location_on_outlined,
-              size: 14, color: HomeFeedTokens.textSecondary),
+          StudioIcon(StudioIcons.location, size: 16, color: HomeFeedTokens.textSecondary),
           const SizedBox(width: 4),
           Expanded(
             child: Text(

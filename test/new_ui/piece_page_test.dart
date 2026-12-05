@@ -82,7 +82,7 @@ void main() {
     final icons = tester.widgetList<StudioTopIcon>(find.byType(StudioTopIcon)).toList();
     expect(icons.map((i) => i.semanticLabel), ['Back', 'Save', 'Share', 'More']);
     for (final icon in icons) {
-      expect(icon.size, 20);
+      expect(icon.size, 22); // the board's 20, 2 px larger (testing fix #32)
       expect(tester.getSize(find.byWidget(icon)).width, 44);
     }
     // Image is full width at 3:4 (`HandoffSizes`: 390 × 520).

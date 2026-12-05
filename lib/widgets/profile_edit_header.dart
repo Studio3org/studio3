@@ -128,7 +128,7 @@ class ProfileEditHeader extends StatelessWidget {
                             shape: BoxShape.circle,
                             border: Border.all(color: c.line),
                           ),
-                          child: Center(child: StudioIcon(StudioIcons.edit, size: 14, color: c.textPrimary)),
+                          child: Center(child: StudioIcon(StudioIcons.edit, size: 16, color: c.textPrimary)),
                         ),
                       ),
                     ],

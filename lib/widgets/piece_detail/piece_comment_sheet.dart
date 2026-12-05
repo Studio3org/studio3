@@ -542,7 +542,7 @@ class _PieceCommentSheetState extends State<PieceCommentSheet> {
                       )
                     : StudioIcon(
                         StudioIcons.send,
-                        size: 18,
+                        size: 20,
                         color: canSend ? c.buttonText : StudioColors.galleryWhite,
                       ),
               ),

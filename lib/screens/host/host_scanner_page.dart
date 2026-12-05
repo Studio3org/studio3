@@ -434,7 +434,7 @@ class _CameraUnavailable extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              StudioIcon(StudioIcons.camera, size: 32, color: StudioColors.onDarkSecondary),
+              StudioIcon(StudioIcons.camera, size: 34, color: StudioColors.onDarkSecondary),
               const SizedBox(height: 16),
               Text(
                 denied

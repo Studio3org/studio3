@@ -454,7 +454,7 @@ class ConversationRow extends StatelessWidget {
                           const SizedBox(width: 10),
                           StudioIcon(
                             StudioIcons.bellOff,
-                            size: 16,
+                            size: 18,
                             color: c.textPlaceholder,
                             semanticLabel: 'Muted',
                           ),
@@ -525,7 +525,7 @@ class _RequestsRow extends StatelessWidget {
               ),
               Text('$count', style: StudioType.mono13(color: c.textSecondary)),
               const SizedBox(width: 8),
-              StudioIcon(StudioIcons.chevronRight, size: 16, color: c.textTertiary),
+              StudioIcon(StudioIcons.chevronRight, size: 18, color: c.textTertiary),
             ],
           ),
         ),

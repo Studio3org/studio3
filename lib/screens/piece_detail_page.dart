@@ -421,7 +421,7 @@ class _PieceDetailPageState extends State<PieceDetailPage>
                   left: 8,
                   child: IconButton(
                     onPressed: () => Navigator.pop(context),
-                    icon: const Icon(Icons.arrow_back_ios_new_rounded),
+                    icon: const StudioIcon(StudioIcons.back, size: 26),
                     color: HomeFeedTokens.textPrimary,
                     style: IconButton.styleFrom(
                       backgroundColor: HomeFeedTokens.detailBackground
@@ -435,7 +435,7 @@ class _PieceDetailPageState extends State<PieceDetailPage>
                     right: 8,
                     child: IconButton(
                       onPressed: _onEdit,
-                      icon: const Icon(Icons.edit_outlined),
+                      icon: const StudioIcon(StudioIcons.edit, size: 26),
                       color: HomeFeedTokens.textPrimary,
                       style: IconButton.styleFrom(
                         backgroundColor: HomeFeedTokens.detailBackground
@@ -450,7 +450,7 @@ class _PieceDetailPageState extends State<PieceDetailPage>
                     child: IconButton(
                       onPressed: _onMore,
                       tooltip: 'More',
-                      icon: const Icon(Icons.more_horiz_rounded),
+                      icon: const StudioIcon(StudioIcons.more, size: 26),
                       color: HomeFeedTokens.textPrimary,
                       style: IconButton.styleFrom(
                         backgroundColor: HomeFeedTokens.detailBackground

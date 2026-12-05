@@ -315,7 +315,7 @@ class _PostGalleryPickerState extends State<PostGalleryPicker> with WidgetsBindi
                     if (selected)
                       StudioIcon(
                         StudioIcons.check,
-                        size: 18,
+                        size: 20,
                         color: colors.primary,
                       ),
                   ],

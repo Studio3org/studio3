@@ -1,14 +1,17 @@
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 
-import '../data/post_media_assets.dart';
 import '../models/post_image_transform.dart';
+import '../theme/collect_detail_tokens.dart';
 import '../theme/home_feed_tokens.dart';
 import 'post_crop_preview.dart';
 import 'studio_loading.dart';
 import '../theme/app_fonts.dart';
+import 'studio/studio_icon.dart';
+
+/// The published mark's green (the colour the old artwork used).
+const _successGreen = Color(0xFF00B46D);
 
 /// Stacks the publishing spinner, success, or fail screens over [child].
 class StudioPublishFlowGate extends StatelessWidget {
@@ -128,11 +131,8 @@ class PublishSuccessOverlay extends StatelessWidget {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      SvgPicture.asset(
-                        PostMediaAssets.publishSuccessCheck,
-                        width: 64,
-                        height: 64,
-                      ),
+                      // Solid, so the tick is cut out of the green and shows the sheet.
+                      const StudioIcon(StudioIcons.checkCircleSolid, size: 66, color: _successGreen),
                       const SizedBox(height: 16),
                       Text(
                         title,
@@ -207,11 +207,7 @@ class PublishFailOverlay extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              SvgPicture.asset(
-                PostMediaAssets.publishFailAlert,
-                width: 64,
-                height: 64,
-              ),
+              const StudioIcon(StudioIcons.alert, size: 66, color: CollectDetailTokens.statusError),
               const SizedBox(height: 24),
               Text(
                 'Couldn’t publish',

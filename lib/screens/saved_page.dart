@@ -205,7 +205,6 @@ class _SavedPageState extends State<SavedPage>
   Widget build(BuildContext context) {
     if (!AuthSession.instance.isLoggedIn) {
       return const GuestAccountPlaceholder(
-        icon: Icons.bookmark_border_rounded,
         title: 'Keep track of the art you love',
         message: 'Save pieces, follow artists, share your own work, and keep '
             'your event tickets in one place.',

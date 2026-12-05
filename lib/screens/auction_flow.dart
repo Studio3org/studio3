@@ -321,7 +321,7 @@ class AuctionResultPage extends StatelessWidget {
                       padding: const EdgeInsets.fromLTRB(0, 8, 6, 0),
                       child: StudioTopIcon(
                         icon: StudioIcons.close,
-                        size: 22,
+                        size: 24,
                         semanticLabel: 'Close',
                         onTap: () => Navigator.maybePop(context),
                       ),

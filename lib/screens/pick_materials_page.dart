@@ -61,7 +61,7 @@ class _PickMaterialsPageState extends State<PickMaterialsPage> {
                 ),
                 child: Row(
                   children: [
-                    StudioIcon(StudioIcons.search, size: 20, color: c.textPrimary),
+                    StudioIcon(StudioIcons.search, size: 22, color: c.textPrimary),
                     const SizedBox(width: 10),
                     Expanded(
                       child: StudioTapArea(child: TextField(

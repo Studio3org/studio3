@@ -117,7 +117,7 @@ class HostFlyerBox extends StatelessWidget {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            StudioIcon(StudioIcons.plus, size: 22, color: c.textSecondary),
+            StudioIcon(StudioIcons.plus, size: 24, color: c.textSecondary),
             const SizedBox(height: 8),
             Text('Add a cover', style: StudioType.label13(color: c.textSecondary)),
           ],
@@ -150,7 +150,7 @@ class HostFlyerBox extends StatelessWidget {
                           color: StudioColors.galleryWhite.withValues(alpha: 0.9),
                           shape: BoxShape.circle,
                         ),
-                        child: StudioIcon(StudioIcons.edit, size: 14, color: StudioColors.ink),
+                        child: StudioIcon(StudioIcons.edit, size: 16, color: StudioColors.ink),
                       ),
                     ),
                 ],
@@ -245,7 +245,7 @@ class HostNavRow extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              StudioIcon(StudioIcons.chevronRight, size: 18, color: c.textPlaceholder),
+              StudioIcon(StudioIcons.chevronRight, size: 20, color: c.textPlaceholder),
             ],
           ),
         ),

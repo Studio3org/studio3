@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../theme/studio_colors.dart';
 import '../theme/studio_metrics.dart';
 import '../theme/studio_type.dart';
+import 'studio/studio_icon.dart';
 
 /// Confirmation after a save or unsave. The save sheet carries its own
 /// "Saved" header; this toast still reports the result once that sheet closes,
@@ -58,5 +59,5 @@ void showCollectionSavedToast(
 
 Widget _placeholder(StudioColors c) => ColoredBox(
       color: c.buttonText.withValues(alpha: 0.15),
-      child: Icon(Icons.image_outlined, color: c.buttonText, size: 18),
+      child: StudioIcon(StudioIcons.image, color: c.buttonText, size: 20),
     );

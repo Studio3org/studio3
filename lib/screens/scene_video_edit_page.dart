@@ -10,6 +10,7 @@ import '../utils/crop_cover_math.dart';
 import '../utils/video_frame.dart';
 import '../widgets/create_flow/scene_video_tracks.dart';
 import '../theme/app_fonts.dart';
+import '../widgets/studio/studio_icon.dart';
 
 /// Scene video Edit (Figma 2761:12111) — size, trim + mute, then Next.
 ///
@@ -211,11 +212,7 @@ class _SceneVideoEditPageState extends State<SceneVideoEditPage> {
                                 else
                                   Center(
                                     child: _failed
-                                        ? const Icon(
-                                            Icons.videocam_off_outlined,
-                                            color: HomeFeedTokens.textSecondary,
-                                            size: 48,
-                                          )
+                                        ? const StudioIcon(StudioIcons.videoOff, color: HomeFeedTokens.textSecondary, size: 50)
                                         : const CircularProgressIndicator(
                                             color: HomeFeedTokens.textSecondary,
                                           ),

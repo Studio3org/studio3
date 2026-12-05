@@ -65,7 +65,7 @@ class _ProfileAllSeriesPageState extends State<ProfileAllSeriesPage> {
                         height: 44,
                         child: Row(
                           children: [
-                            StudioIcon(StudioIcons.plus, size: 20, color: c.textPrimary),
+                            StudioIcon(StudioIcons.plus, size: 22, color: c.textPrimary),
                             const SizedBox(width: 10),
                             Text(
                               'New series',

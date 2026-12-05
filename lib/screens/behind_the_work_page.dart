@@ -227,7 +227,7 @@ class _Icon extends StatelessWidget {
         behavior: HitTestBehavior.opaque,
         child: SizedBox.square(
           dimension: 44,
-          child: Center(child: StudioIcon(icon, size: 22, color: context.studio.textPrimary)),
+          child: Center(child: StudioIcon(icon, size: 24, color: context.studio.textPrimary)),
         ),
       ),
     );

@@ -93,7 +93,7 @@ class OrderListRow extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              StudioIcon(StudioIcons.chevronRight, size: 18, color: c.textPlaceholder),
+              StudioIcon(StudioIcons.chevronRight, size: 20, color: c.textPlaceholder),
             ],
           ),
         ),

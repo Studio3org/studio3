@@ -326,7 +326,7 @@ class DraftRow extends StatelessWidget {
                   child: CircularProgressIndicator(strokeWidth: 2, color: c.textSecondary),
                 )
               else
-                StudioIcon(StudioIcons.chevronRight, size: 18, color: c.textPlaceholder),
+                StudioIcon(StudioIcons.chevronRight, size: 20, color: c.textPlaceholder),
             ],
           ),
         ),

@@ -203,7 +203,7 @@ class _ShippingHeader extends StatelessWidget {
                 dimension: 44,
                 child: Align(
                   alignment: Alignment.centerLeft,
-                  child: StudioIcon(StudioIcons.backBold, size: 22, color: c.textPrimary),
+                  child: StudioIcon(StudioIcons.backBold, size: 24, color: c.textPrimary),
                 ),
               ),
             ),

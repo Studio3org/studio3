@@ -46,7 +46,7 @@ class StudioCheckbox extends StatelessWidget {
                   border: value ? null : Border.all(color: c.lineStrong, width: 1.5),
                 ),
                 alignment: Alignment.center,
-                child: value ? StudioIcon(StudioIcons.check, size: 13, color: c.buttonText) : null,
+                child: value ? StudioIcon(StudioIcons.check, size: 15, color: c.buttonText) : null,
               ),
               const SizedBox(width: 12),
               Flexible(

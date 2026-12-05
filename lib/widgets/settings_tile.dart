@@ -82,7 +82,7 @@ class SettingsTile extends StatelessWidget {
               const SizedBox(width: 12),
               trailing ??
                   (chevron
-                      ? StudioIcon(StudioIcons.chevronRight, size: 16, color: c.textTertiary)
+                      ? StudioIcon(StudioIcons.chevronRight, size: 18, color: c.textTertiary)
                       : const SizedBox.shrink()),
             ],
           ),
@@ -151,7 +151,7 @@ class SettingsRow extends StatelessWidget {
               const SizedBox(width: 12),
               ?trailing,
               if (trailing != null && chevron) const SizedBox(width: 8),
-              if (chevron) StudioIcon(StudioIcons.chevronRight, size: 18, color: c.textPlaceholder),
+              if (chevron) StudioIcon(StudioIcons.chevronRight, size: 20, color: c.textPlaceholder),
             ],
           ),
         ),

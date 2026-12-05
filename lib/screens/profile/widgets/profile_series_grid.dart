@@ -7,6 +7,7 @@ import '../../../theme/studio_type.dart';
 import '../models/profile_series_data.dart';
 import '../profile_constants.dart';
 import '../../../widgets/sized_network_image.dart';
+import '../../../widgets/studio/studio_icon.dart';
 
 class ProfileSeriesGrid extends StatelessWidget {
   const ProfileSeriesGrid({
@@ -401,10 +402,7 @@ class _SeriesCoverPlaceholder extends StatelessWidget {
   Widget build(BuildContext context) {
     return ColoredBox(
       color: Colors.grey.shade300,
-      child: Icon(
-        Icons.image_not_supported_outlined,
-        color: Colors.grey.shade500,
-      ),
+      child: StudioIcon(StudioIcons.imageOff, size: 26, color: Colors.grey.shade500),
     );
   }
 }

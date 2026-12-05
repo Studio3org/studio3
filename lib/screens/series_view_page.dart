@@ -394,7 +394,7 @@ class _HeaderIcon extends StatelessWidget {
         behavior: HitTestBehavior.opaque,
         child: SizedBox.square(
           dimension: 44,
-          child: Center(child: StudioIcon(icon, size: 22, color: context.studio.textPrimary)),
+          child: Center(child: StudioIcon(icon, size: 24, color: context.studio.textPrimary)),
         ),
       ),
     );
@@ -558,10 +558,10 @@ class ScenePlayMark extends StatelessWidget {
               offset: const Offset(0, 1),
               child: ImageFiltered(
                 imageFilter: ImageFilter.blur(sigmaX: 1.5, sigmaY: 1.5),
-                child: const StudioIcon(StudioIcons.play, size: 12, color: Color(0x73000000)),
+                child: const StudioIcon(StudioIcons.play, size: 14, color: Color(0x73000000)),
               ),
             ),
-            const StudioIcon(StudioIcons.play, size: 12, color: StudioColors.galleryWhite),
+            const StudioIcon(StudioIcons.play, size: 14, color: StudioColors.galleryWhite),
           ],
         ),
       ),

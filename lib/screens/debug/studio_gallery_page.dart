@@ -323,7 +323,7 @@ class _StudioGalleryBodyState extends State<StudioGalleryBody> {
             items: const [
               StudioNavItem(label: 'Home', icon: StudioIcons.home),
               StudioNavItem(label: 'Explore', icon: StudioIcons.explore),
-              StudioNavItem(label: 'Post', icon: StudioIcons.post, iconSize: 26),
+              StudioNavItem(label: 'Post', icon: StudioIcons.post, iconSize: 28),
               StudioNavItem(label: 'Events', icon: StudioIcons.events),
               StudioNavItem(label: 'Profile', isProfile: true),
             ],

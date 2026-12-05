@@ -133,7 +133,7 @@ class _HostManagePageState extends State<HostManagePage> {
             tooltip: 'Share event',
             padding: EdgeInsets.zero,
             constraints: const BoxConstraints.tightFor(width: 44, height: 44),
-            icon: StudioIcon(StudioIcons.share, size: 22, color: c.textPrimary),
+            icon: StudioIcon(StudioIcons.share, size: 24, color: c.textPrimary),
           ),
         ],
       ),

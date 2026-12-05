@@ -1,9 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 
-import '../../data/post_media_assets.dart';
 import '../../theme/home_feed_tokens.dart';
 import '../../theme/app_fonts.dart';
+import '../studio/studio_icon.dart';
 
 /// Close / Recents / Next bar (Figma 2757:10777).
 class PostingBanner extends StatelessWidget {
@@ -35,7 +34,8 @@ class PostingBanner extends StatelessWidget {
         child: SizedBox(
           height: height,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+            // No vertical padding: the row is centred in the 53, and a 44 tap box fits.
+            padding: const EdgeInsets.symmetric(horizontal: 24),
             child: Stack(
               alignment: Alignment.center,
               children: [
@@ -44,13 +44,13 @@ class PostingBanner extends StatelessWidget {
                     GestureDetector(
                       onTap: onClose,
                       behavior: HitTestBehavior.opaque,
-                      child: SvgPicture.asset(
-                        PostMediaAssets.closeIcon,
-                        width: 14,
-                        height: 14,
-                        colorFilter: const ColorFilter.mode(
-                          HomeFeedTokens.textPrimary,
-                          BlendMode.srcIn,
+                      // 44 × 44, the icon at its left edge where the banner's margin puts it.
+                      child: const SizedBox(
+                        width: 44,
+                        height: 44,
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: StudioIcon(StudioIcons.close, size: 24, color: HomeFeedTokens.textPrimary),
                         ),
                       ),
                     ),
@@ -94,15 +94,7 @@ class PostingBanner extends StatelessWidget {
                         AnimatedRotation(
                           turns: open ? 0.5 : 0,
                           duration: const Duration(milliseconds: 150),
-                          child: SvgPicture.asset(
-                            PostMediaAssets.chevronDown,
-                            width: 9,
-                            height: 5,
-                            colorFilter: const ColorFilter.mode(
-                              HomeFeedTokens.textPrimary,
-                              BlendMode.srcIn,
-                            ),
-                          ),
+                          child: const StudioIcon(StudioIcons.chevronDown, size: 16, color: HomeFeedTokens.textPrimary),
                         ),
                       ],
                     ),

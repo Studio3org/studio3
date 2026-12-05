@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../models/bid.dart';
 import '../../theme/collect_detail_tokens.dart';
 import '../../theme/app_fonts.dart';
+import '../studio/studio_icon.dart';
 
 /// "You're the highest bidder" confirmation — Figma "Piece detail - bid" flow, screen 3.
 class PlaceBidConfirmationSheet extends StatelessWidget {
@@ -39,13 +40,9 @@ class PlaceBidConfirmationSheet extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(
-                bid.isLeading ? Icons.check_circle : Icons.info_outline,
-                color: bid.isLeading
+              StudioIcon(bid.isLeading ? StudioIcons.checkCircleSolid : StudioIcons.info, color: bid.isLeading
                     ? const Color(0xFF2E8B57)
-                    : CollectDetailTokens.statusError,
-                size: 40,
-              ),
+                    : CollectDetailTokens.statusError, size: 42),
               const SizedBox(height: 16),
               Text(
                 // Read from the response rather than assumed. A bid is validated against the

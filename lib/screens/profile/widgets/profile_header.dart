@@ -373,7 +373,7 @@ class _ProfileActionButton extends StatelessWidget {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           if (icon != null) ...[
-                            StudioIcon(icon!, size: 14, color: foreground),
+                            StudioIcon(icon!, size: 16, color: foreground),
                             const SizedBox(width: 6),
                           ],
                           Flexible(

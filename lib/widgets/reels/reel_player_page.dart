@@ -206,7 +206,7 @@ class _ReelPlayerPageState extends State<ReelPlayerPage> {
           if (_isVideo && _paused)
             const IgnorePointer(
               child: Center(
-                child: StudioIcon(StudioIcons.play, size: 48, color: Color(0xE6FFFFFF)),
+                child: StudioIcon(StudioIcons.play, size: 50, color: Color(0xE6FFFFFF)),
               ),
             ),
           ReelOverlay(
@@ -240,7 +240,7 @@ class _ReelPlayerPageState extends State<ReelPlayerPage> {
       return const Center(
         child: StudioIcon(
           StudioIcons.video,
-          size: 48,
+          size: 50,
           color: StudioColors.onDarkSecondary,
           semanticLabel: 'Video unavailable',
         ),

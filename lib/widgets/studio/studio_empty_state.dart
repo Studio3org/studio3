@@ -62,7 +62,7 @@ class StudioEmptyState extends StatelessWidget {
                         style: StudioType.sans(15, weight: StudioType.medium, color: c.textPrimary),
                       ),
                       const SizedBox(width: 6),
-                      StudioIcon(StudioIcons.arrowRight, size: 16, color: c.textPrimary),
+                      StudioIcon(StudioIcons.arrowRight, size: 18, color: c.textPrimary),
                     ],
                   ),
                 ),

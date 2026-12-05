@@ -151,7 +151,7 @@ class _HostLivePageState extends State<HostLivePage> with SingleTickerProviderSt
                       behavior: HitTestBehavior.opaque,
                       child: SizedBox.square(
                         dimension: 44,
-                        child: Center(child: StudioIcon(StudioIcons.close, size: 22, color: c.textPrimary)),
+                        child: Center(child: StudioIcon(StudioIcons.close, size: 24, color: c.textPrimary)),
                       ),
                     ),
                   ),

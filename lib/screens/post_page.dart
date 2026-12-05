@@ -415,7 +415,7 @@ class PostPickerHeader extends StatelessWidget {
                     behavior: HitTestBehavior.opaque,
                     child: SizedBox.square(
                       dimension: 44,
-                      child: Center(child: StudioIcon(StudioIcons.close, size: 22, color: c.textPrimary)),
+                      child: Center(child: StudioIcon(StudioIcons.close, size: 24, color: c.textPrimary)),
                     ),
                   ),
                 ),
@@ -490,7 +490,7 @@ class PostPickerHeader extends StatelessWidget {
                                 duration: MediaQuery.disableAnimationsOf(context)
                                     ? Duration.zero
                                     : const Duration(milliseconds: 150),
-                                child: StudioIcon(StudioIcons.chevronDown, size: 16, color: c.textPrimary),
+                                child: StudioIcon(StudioIcons.chevronDown, size: 18, color: c.textPrimary),
                               ),
                             ],
                           ],

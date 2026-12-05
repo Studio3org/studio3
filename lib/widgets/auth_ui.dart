@@ -336,7 +336,6 @@ class AuthIconInput extends StatelessWidget {
     super.key,
     this.controller,
     this.placeholder,
-    this.prefixIcon, // ignored: underline fields have no leading icon
     this.obscureText = false,
     this.onChanged,
     this.onToggleVisibility,
@@ -349,7 +348,6 @@ class AuthIconInput extends StatelessWidget {
 
   final TextEditingController? controller;
   final String? placeholder;
-  final IconData? prefixIcon;
   final bool obscureText;
   final ValueChanged<String>? onChanged;
   final VoidCallback? onToggleVisibility;
@@ -362,9 +360,6 @@ class AuthIconInput extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.studio;
-    // [prefixIcon] stays on the constructor for existing call sites. Underline
-    // fields on the boards have no leading icon.
-    assert(prefixIcon == null || prefixIcon is IconData);
     return StudioUnderlineField(
       label: placeholder ?? '',
       controller: controller,
@@ -1015,7 +1010,7 @@ class _AuthBackButton extends StatelessWidget {
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         padding: EdgeInsets.zero,
       ),
-      icon: StudioIcon(StudioIcons.backBold, size: 22, color: context.studio.textPrimary),
+      icon: StudioIcon(StudioIcons.backBold, size: 24, color: context.studio.textPrimary),
     );
   }
 }
@@ -1045,7 +1040,7 @@ class AuthEyeButton extends StatelessWidget {
             child: Center(
               child: StudioIcon(
                 obscured ? StudioIcons.eye : StudioIcons.eyeOff,
-                size: 20,
+                size: 22,
                 color: context.studio.textSecondary,
               ),
             ),
@@ -1215,7 +1210,7 @@ class _StudioOtpSlotsState extends State<StudioOtpSlots> {
                 Padding(
                   // Centred on the first line (12 × 1.45).
                   padding: const EdgeInsets.only(top: 1.7),
-                  child: StudioIcon(StudioIcons.alert, size: 14, color: c.alert),
+                  child: StudioIcon(StudioIcons.alert, size: 16, color: c.alert),
                 ),
                 const SizedBox(width: 6),
                 Expanded(

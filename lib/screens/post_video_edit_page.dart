@@ -391,7 +391,7 @@ class _PostVideoEditPageState extends State<PostVideoEditPage> {
                   },
                   child: const StudioIcon(
                     StudioIcons.video,
-                    size: 22,
+                    size: 24,
                     color: StudioColors.galleryWhite,
                   ),
                 ),
@@ -573,7 +573,7 @@ class _Header extends StatelessWidget {
                   child: Center(
                     child: StudioIcon(
                       StudioIcons.backBold,
-                      size: 22,
+                      size: 24,
                       color: StudioColors.galleryWhite,
                     ),
                   ),

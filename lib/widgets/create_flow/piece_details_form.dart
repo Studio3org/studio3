@@ -1,12 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 
-import '../../data/post_media_assets.dart';
 import '../../models/listing_details.dart';
 import '../../screens/profile/profile_constants.dart';
 import '../../theme/home_feed_tokens.dart';
 import '../../theme/app_fonts.dart';
+import '../studio/studio_icon.dart';
 import '../studio/studio_tap_area.dart';
 
 /// Figma 2720:6711 — piece posting Details tab.
@@ -410,11 +409,7 @@ class _DimensionRow extends StatelessWidget {
         Expanded(child: _DimBox(controller: widthController, suffix: 'W')),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 10),
-          child: SvgPicture.asset(
-            PostMediaAssets.createDimensionClose,
-            width: 8,
-            height: 8,
-          ),
+          child: const StudioIcon(StudioIcons.close, size: 14, color: HomeFeedTokens.textSecondary),
         ),
         Expanded(child: _DimBox(controller: heightController, suffix: 'H')),
         const SizedBox(width: 10),
@@ -517,15 +512,7 @@ class _UnitButton extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 4),
-              SvgPicture.asset(
-                PostMediaAssets.createUnitChevron,
-                width: 8,
-                height: 4,
-                colorFilter: const ColorFilter.mode(
-                  HomeFeedTokens.textPrimary,
-                  BlendMode.srcIn,
-                ),
-              ),
+              const StudioIcon(StudioIcons.chevronDown, size: 16, color: HomeFeedTokens.textPrimary),
             ],
           ),
         ),
@@ -589,11 +576,7 @@ class _NavRow extends StatelessWidget {
             const SizedBox(width: 8),
             Transform.rotate(
               angle: expanded == true ? -1.5707963267948966 : 0,
-              child: SvgPicture.asset(
-                PostMediaAssets.createDetailsChevronSm,
-                width: 5,
-                height: 8,
-              ),
+              child: const StudioIcon(StudioIcons.chevronRight, size: 16, color: HomeFeedTokens.textSecondary),
             ),
           ],
         ),

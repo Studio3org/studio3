@@ -374,7 +374,7 @@ class PieceDeliveryCard extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: 12),
-                    StudioIcon(StudioIcons.chevronRight, size: 18, color: c.textPrimary),
+                    StudioIcon(StudioIcons.chevronRight, size: 20, color: c.textPrimary),
                   ],
                 ),
               ),
@@ -423,7 +423,7 @@ class DeliveryTracker extends StatelessWidget {
             ),
             child: StudioIcon(
               done ? StudioIcons.check : _glyphs[i],
-              size: 11,
+              size: 13,
               color: reached ? c.buttonText : c.textTertiary,
             ),
           ),
