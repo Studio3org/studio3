@@ -1,3 +1,5 @@
+import '../utils/dimensions_text.dart';
+
 /// The printable links for an event — one per work on the bill, plus the event itself.
 ///
 /// The URLs come from the server rather than being assembled client-side, so the code on the
@@ -36,6 +38,10 @@ class EventQrCode {
     this.mediaUrl,
     this.artistName,
     this.artistUsername,
+    this.yearCreated,
+    this.medium,
+    this.mediums = const [],
+    this.dimensions,
   });
 
   final String pieceId;
@@ -51,6 +57,15 @@ class EventQrCode {
   /// Printed on the card. A gallery label without the artist's name is missing the point.
   final String? artistName;
   final String? artistUsername;
+
+  /// The printed label's YEAR, MEDIUM and SIZE (BACKEND_CHANGES B51); null and empty from an
+  /// older server, and the label leaves that field out.
+  final int? yearCreated;
+  final String? medium;
+  final List<String> mediums;
+
+  /// "24x36 in", as [dimensionsText] reads it.
+  final String? dimensions;
 
   /// What to print under the title, so whoever is placing the cards knows which is which.
   String get modeLabel {
@@ -71,5 +86,9 @@ class EventQrCode {
         mediaUrl: json['mediaUrl'] as String?,
         artistName: json['artistName'] as String?,
         artistUsername: json['artistUsername'] as String?,
+        yearCreated: (json['yearCreated'] as num?)?.toInt(),
+        medium: json['medium'] as String?,
+        mediums: (json['mediums'] as List?)?.whereType<String>().toList() ?? const [],
+        dimensions: dimensionsText(json['dimensions']),
       );
 }

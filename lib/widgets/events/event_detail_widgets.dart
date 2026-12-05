@@ -27,7 +27,7 @@ Future<void> openEventDirections(BuildContext context, StudioEvent event) async 
 String eventDayLabel(StudioEvent e) {
   const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
   const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  final d = e.startsAt;
+  final d = e.localStart; // the event's own clock (B50)
   return '${weekdays[d.weekday - 1]}, ${months[d.month - 1]} ${d.day}';
 }
 

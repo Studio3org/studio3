@@ -11,10 +11,11 @@ import 'event_tickets_sheet.dart' show eventStartLabel;
 String eventHowSoon(StudioEvent e, DateTime now) {
   if (!e.startsAt.isAfter(now) && e.endsAt.isAfter(now)) return 'Happening now';
   final today = DateTime(now.year, now.month, now.day);
-  final day = DateTime(e.startsAt.year, e.startsAt.month, e.startsAt.day);
+  final s = e.localStart;
+  final day = DateTime(s.year, s.month, s.day);
   final days = day.difference(today).inDays;
   // An evening start later today reads Tonight (`HostManage`).
-  if (days <= 0) return e.startsAt.hour >= 17 ? 'Tonight' : 'Today';
+  if (days <= 0) return s.hour >= 17 ? 'Tonight' : 'Today';
   if (days == 1) return 'Tomorrow';
   if (days < 14) return 'In $days days';
   return 'In ${days ~/ 7} weeks';

@@ -672,7 +672,7 @@ map. Directions already open Apple Maps or Google Maps. Events have latitude and
 - [x] iOS `Info.plist` / Android manifest keys as the package needs; no location permission is
       needed to show a map. iPhone: nothing to add (the user's own location is never shown).
       Android: the `com.google.android.geo.API_KEY` meta-data.
-- [x] Backend **B49** (5 Dec, not committed): the server stored any `latitude`/`longitude`
+- [x] Backend **B49** (5 Dec, committed `d0378b8`): the server stored any `latitude`/`longitude`
       (a string was a 500; out of range or half a pin was kept). Now both or neither, numbers,
       in range, on create and edit.
 - [x] Tests: `ev_detail_test.dart` venue map group (7): the map with a pin in light and dark
@@ -686,27 +686,52 @@ map. Directions already open Apple Maps or Google Maps. Events have latitude and
 ### 30. Ticket as a boarding pass (Events)
 Today: `EventTicketCard` (`screens/event_ticket_page.dart` ~368) already has the iridescent
 edge, a dashed line (no notches), the QR, type and "Ticket N of M". No logo, no Doors, no age.
-- [ ] Header stays white; Studio 3 logo top left; Date and **Starts** (the start time with time
-      zone, `zoneLabel`) top right (decision #30, as the spec: no doors time).
-- [ ] Venue in small capitals above the event name.
-- [ ] Dashed tear line with notches.
-- [ ] Ticket type, Age (`ageLimit`), Admit "1 of 2".
-- [ ] QR with the ticket number; "Bring your ID" when 21+.
-- [ ] Canvas: `EvTicket` ("Events 5: the ticket"); measure against it.
-- [ ] Tests: `ev_ticket_test.dart` (fields, 21+ line), golden in light and dark.
+- [x] Header stays white; Studio 3 logo top left (mark 22 and wordmark 15); DATE and
+      **STARTS** (the start time with its zone, "8:00 PM CST") top right (decision #30, as
+      the spec: no doors time). They shrink together rather than wrap on a narrow phone.
+- [x] Venue in small capitals above the event name (Mono 10, 0.8 tracking; the name 26/500, up
+      to 3 lines). The ticket grows to fit a long name (the pager measures it), so nothing is
+      cut off at 375 wide and large text.
+- [x] Dashed tear line with notches (20, in the page's ground, so they read as cut out in
+      light and dark).
+- [x] Ticket type, Age (`ageLimit`: "21+", "18+", "All ages"; left out from an older server),
+      Admit "1 of 2".
+- [x] QR (150, in a bordered panel) with the ticket number; "Bring your ID" when 21+;
+      "Scanned in" and a faded code once used.
+- [x] The 2 px iridescent edge drifts slowly (8 s a turn), still with reduced motion.
+- [x] Canvas: `EvTicket` ("Events 5: the ticket"); measured against it.
+- [x] Backend **B50** (5 Dec, not committed): STARTS needs the event's own zone. Events with a
+      location store an IANA name, so the app showed every time on the phone's clock with no
+      zone (a Dallas 8 PM read 9 PM in New York). The server now sends `timezoneAbbr` and the
+      UTC offsets, and every event time in the app (ticket, cards, detail, Your events, Manage)
+      reads on the event's clock with its zone.
+- [x] Tests: `ev_ticket_test.dart` (fields, 21+ line; boarding pass group: the tear line and
+      notches in light and dark, the AGE variants, a long name at 375 and text 1.4, the edge
+      drifting and still with reduced motion; the event's clock group, 4), goldens `EvTicket`
+      and `EvTicketDark`.
 - [ ] Device, with Wallet buttons still working. iPhone [ ] Android [ ]
 
 ### 31. Piece QR label download (Events)
 Today: `utils/qr_image_share.dart` makes a bare 1024 × 1024 QR. The QR codes list
 (`GET /api/events/:id/qr-codes`) has no year, medium or size; the host page's tagged pieces do.
-- [ ] Label image 600 × 900: white card, thin grey border; logo top left, event name top right;
+- [x] Label image 600 × 900: white card, thin grey border; logo top left, event name top right;
       artist in small capitals above the title; dashed tear line with half-circle notches;
-      Year, Medium, Size; QR; no price.
-- [ ] Used by "Download QR code" on a tagged piece and "Download all".
-- [ ] Backend (new B entry): add year, medium and dimensions to the QR codes list.
-- [ ] Canvas: `HostQRLabel`; measure against it.
-- [ ] Tests: the PNG is 600 × 900 and has no price (`test/qr_image_share_test.dart`); keep the
-      iPad anchor test (`ios_launch_checklist_test.dart`).
+      Year, Medium, Size; QR; no price. Drawn on a canvas (`utils/qr_label_image.dart`,
+      `QrLabelImage`), so it is the same on every phone. A long title stops at 3 lines, a long
+      event name at 2, a long medium wraps to 2; a field with nothing to say is left out.
+- [x] Used by "Download QR code" on a tagged piece and "Download all", and by "Share code" on
+      Codes for the room (`QrImageShare.share` / `shareAll` take labels; the link still goes
+      along as text, and the iPad anchor is kept).
+- [x] Backend **B51** (5 Dec, not committed): year, medium and dimensions on the QR codes list,
+      and on each lineup entry, so a saved event's tagged pieces have them too.
+- [x] Canvas: `HostQRLabel`; measured against it.
+- [x] Tests: `test/qr_image_share_test.dart` (10): the PNG is 600 × 900, ground, border, card
+      and the code in Ink where they belong; a long link and the custom scheme encode; long
+      text leaves room for the code; what it says, top to bottom; no price; mediums, handle,
+      empty fields; sizes with a times sign; from the QR codes list (both size shapes, older
+      server); the lineup's facts. `host_test.dart`: both buttons share labels with the facts
+      and the event name, no price. The iPad anchor tests (`ios_launch_checklist_test.dart`)
+      kept, on labels.
 - [ ] Device: save, then print at 4 × 6 in. iPhone [ ] Android [ ]
 
 ### 32. Iconoir icons, 2px larger (Whole app)

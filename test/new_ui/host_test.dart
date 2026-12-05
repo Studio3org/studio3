@@ -17,6 +17,7 @@ import 'package:studio3/screens/host/host_manage_page.dart';
 import 'package:studio3/screens/host/host_tag_pieces_page.dart';
 import 'package:studio3/screens/host/host_ticket_page.dart';
 import 'package:studio3/theme/app_theme.dart';
+import 'package:studio3/utils/qr_image_share.dart';
 import 'package:studio3/widgets/create_flow/event_lineup_models.dart';
 import 'package:studio3/widgets/host/host_date_sheet.dart';
 import 'package:studio3/widgets/host/host_widgets.dart';
@@ -62,6 +63,9 @@ StudioEvent _event({
           deliveryMode: 'pickup',
           title: 'Bodies in Color',
           artistName: 'Amara Osei',
+          yearCreated: 2025,
+          medium: 'Oil on canvas',
+          dimensions: '24x36 in',
         ),
         EventLineupItem(
           id: 'l2',
@@ -244,6 +248,43 @@ void main() {
     expect(find.text('Copy link'), findsOneWidget);
     expect(_button('Download QR code'), findsOneWidget);
     expect(_button('Download all 2 QR codes'), findsOneWidget);
+  });
+
+  // Testing fix #31: both buttons save the printable label (`HostQRLabel`), with the saved
+  // event's piece facts (B51) and its name, never the price.
+  testWidgets('Download QR code and Download all save labels with the facts, not the price', (tester) async {
+    final shared = <List<QrLabel>>[];
+    QrImageShare.debugOnShare = shared.add;
+    addTearDown(() => QrImageShare.debugOnShare = null);
+    setBoardViewport(tester, height: 1060);
+    await tester.pumpWidget(_app(HostEventPage(editing: _event(), debugNow: _now, debugStep: 2)));
+    await tester.pump();
+    await tester.tap(find.text('Link and QR code').first);
+    await tester.pumpAndSettle();
+    await tester.tap(_button('Download QR code'));
+    await tester.pump();
+    final one = shared.single.single;
+    expect(one.url, endsWith('/p1'));
+    expect(one.printed, [
+      'studio 3',
+      'EVENT',
+      'Inside the Mind of an Artist',
+      'AMARA OSEI',
+      'Bodies in Color',
+      'YEAR',
+      '2025',
+      'MEDIUM',
+      'Oil on canvas',
+      'SIZE',
+      '24 × 36 in',
+    ]);
+    expect(one.printed.join(' '), isNot(contains(r'$')));
+
+    await tester.tap(_button('Download all 2 QR codes'));
+    await tester.pumpAndSettle();
+    expect(shared, hasLength(2));
+    expect(shared.last.map((l) => l.printedTitle), ['Bodies in Color', 'Quiet Hours']);
+    expect(shared.last.last.printed, ['studio 3', 'EVENT', 'Inside the Mind of an Artist', 'MARIA BRUNO', 'Quiet Hours']);
   });
 
   testWidgets('Review: three cards, Edit jumps back, Publish event', (tester) async {

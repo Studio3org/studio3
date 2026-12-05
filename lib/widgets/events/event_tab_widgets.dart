@@ -33,19 +33,19 @@ String _zone(StudioEvent e) => e.zoneLabel.isEmpty ? '' : ' ${e.zoneLabel}';
 bool _sameDay(DateTime a, DateTime b) => a.year == b.year && a.month == b.month && a.day == b.day;
 
 /// More than one calendar day (an exhibition): its card says when it runs, not a time.
-bool eventSpansDays(StudioEvent e) => !_sameDay(e.startsAt, e.endsAt);
+bool eventSpansDays(StudioEvent e) => !_sameDay(e.localStart, e.localEnd);
 
 /// The Mono date line on cards: "Today · 6:00 PM CST", "Sat · 6:00 PM CST" this week,
 /// "Nov 21 · 6:00 PM CST" later; "Through Dec 12" / "Opens Nov 28" for a run of days.
 String eventCardWhen(StudioEvent e, DateTime now) {
   if (eventSpansDays(e)) {
-    final end = e.endsAt;
-    final start = e.startsAt;
-    return start.isAfter(now)
+    final end = e.localEnd;
+    final start = e.localStart;
+    return e.startsAt.isAfter(now)
         ? 'Opens ${_months[start.month - 1]} ${start.day}'
         : 'Through ${_months[end.month - 1]} ${end.day}';
   }
-  final s = e.startsAt;
+  final s = e.localStart; // shown on the event's own clock (B50)
   final today = DateTime(now.year, now.month, now.day);
   final day = DateTime(s.year, s.month, s.day);
   final days = day.difference(today).inDays;
@@ -59,7 +59,7 @@ String eventCardWhen(StudioEvent e, DateTime now) {
 
 /// The featured card's line: "Sat, Nov 21 · 8:00 PM CST".
 String eventFeaturedWhen(StudioEvent e) {
-  final s = e.startsAt;
+  final s = e.localStart;
   return '${_weekdays[s.weekday - 1]}, ${_months[s.month - 1]} ${s.day} · ${_time(s)}${_zone(e)}';
 }
 

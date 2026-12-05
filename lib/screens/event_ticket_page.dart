@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import '../models/event_order.dart';
@@ -8,9 +10,8 @@ import '../models/studio_event.dart';
 import '../services/api_exception.dart';
 import '../services/event_service.dart';
 import '../utils/money_format.dart';
-import '../widgets/events/event_detail_widgets.dart' show EventCover, openEventDirections, rescheduledNote;
+import '../widgets/events/event_detail_widgets.dart' show eventDayLabel, openEventDirections, rescheduledNote;
 import '../widgets/events/event_tab_widgets.dart' show eventCity;
-import '../widgets/events/event_tickets_sheet.dart' show eventStartLabel;
 import '../widgets/events/event_wallet_button.dart';
 import '../widgets/studio/studio.dart';
 
@@ -190,10 +191,7 @@ class _EventTicketPageState extends State<EventTicketPage> {
     final c = context.studio;
     final tickets = _tickets;
     final safe = MediaQuery.viewPaddingOf(context).bottom;
-    final scaler = MediaQuery.textScalerOf(context);
-    // Card: 2 border, 113 event block, the code block (22 + 189 + 10 + type + 10 + number + 18).
     final current = tickets == null || tickets.isEmpty ? null : tickets[_index.clamp(0, tickets.length - 1)];
-    final cardHeight = 4 + 113 + 22 + 189 + 10 + scaler.scale(14) * 1.3 + 10 + scaler.scale(11) * 1.3 + 18;
 
     Widget body;
     if (tickets == null) {
@@ -217,21 +215,26 @@ class _EventTicketPageState extends State<EventTicketPage> {
       body = ListView(
         padding: const EdgeInsets.only(top: 12),
         children: [
-          SizedBox(
-            height: cardHeight,
+          // The pager is as tall as a card: an unseen copy of the first sets the height (the
+          // name wraps, and text can be larger), and the pages fill it.
+          SizedToFirst(
+            measure: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 24),
+              child: EventTicketCard(event: widget.event, ticket: tickets.first, position: 1, of: tickets.length),
+            ),
             child: PageView.builder(
-              controller: _pages,
-              itemCount: tickets.length,
-              onPageChanged: (i) => setState(() => _index = i),
-              itemBuilder: (context, i) => Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 24),
-                child: EventTicketCard(
-                  event: widget.event,
-                  ticket: tickets[i],
-                  position: i + 1,
-                  of: tickets.length,
-                ),
-              ),
+                  controller: _pages,
+                  itemCount: tickets.length,
+                  onPageChanged: (i) => setState(() => _index = i),
+                  itemBuilder: (context, i) => Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 24),
+                    child: EventTicketCard(
+                      event: widget.event,
+                      ticket: tickets[i],
+                      position: i + 1,
+                      of: tickets.length,
+                    ),
+                  ),
             ),
           ),
           if (many) ...[
@@ -361,10 +364,13 @@ int _taxFor(int cents, {required int orderSubtotal, required int orderTax}) {
   return (cents * best + 5000) ~/ 10000;
 }
 
-/// One ticket (`EvTicket`): a 2 px iridescent border (115°) around a white card at radius 20.
-/// Top: 60 × 80 flyer, name 16/500, Mono 12 date, place 13; a dashed tear line; then the QR
-/// code (189), the type 14 and "Ticket 1 of 2 · number" in Mono 11. White in both themes so the
-/// code always scans.
+/// One ticket (`EvTicket`, testing fix #30), styled like a boarding pass: a 2 px iridescent
+/// edge (115°) that drifts slowly (8 s; still with reduced motion) around a white card at
+/// radius 20. The Studio 3 logo top left; DATE and STARTS (the start time with its zone,
+/// decision #30: no doors time) top right; the venue in Mono capitals over the event name
+/// 26/500; a dashed tear line with half-circle notches in the page's ground; TICKET, AGE and
+/// ADMIT "1 of 2"; the QR code (150) in a bordered panel, with the ticket number in Mono 11
+/// and "Bring your ID" for 21+. White in both themes so the code always scans.
 class EventTicketCard extends StatelessWidget {
   const EventTicketCard({
     super.key,
@@ -379,79 +385,129 @@ class EventTicketCard extends StatelessWidget {
   final int position;
   final int of;
 
+  static const _graphite = Color(0xFF6B6B6B);
+
+  /// The AGE field: "21+", "18+", "All ages"; null hides it (an older server).
+  static String? ageLabel(String? ageLimit) => switch (ageLimit) {
+    null || '' => null,
+    'all' => 'All ages',
+    '18' || '21' => '$ageLimit+',
+    final other => other,
+  };
+
   @override
   Widget build(BuildContext context) {
     const ink = StudioColors.ink;
-    const graphite = Color(0xFF6B6B6B);
     final place = [event.venue, ?eventCity(event)].where((p) => p.isNotEmpty).join(', ');
     final used = ticket.scannedAt != null;
+    final age = ageLabel(event.ageLimit);
+    final start = event.localStart;
+    final hour = start.hour % 12 == 0 ? 12 : start.hour % 12;
+    final starts = '$hour:${start.minute.toString().padLeft(2, '0')} ${start.hour < 12 ? 'AM' : 'PM'}'
+        '${event.zoneLabel.isEmpty ? '' : ' ${event.zoneLabel}'}';
+    final number = [
+      ticket.label,
+      if (event.ageLimit == '21') 'Bring your ID',
+      if (used) 'Scanned in',
+    ].join(' · ');
     return Align(
       alignment: Alignment.topCenter,
-      child: Container(
-        padding: const EdgeInsets.all(2),
-        decoration: const BoxDecoration(
-          borderRadius: BorderRadius.all(Radius.circular(22)),
-          gradient: LinearGradient(
-            begin: Alignment(-1, -0.47),
-            end: Alignment(1, 0.47),
-            colors: StudioColors.iridescentStops,
-            stops: StudioColors.iridescentPositions,
-          ),
-        ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(20),
-          child: ColoredBox(
+      child: TicketHoloEdge(
+        child: DecoratedBox(
+          decoration: const BoxDecoration(
             color: Colors.white,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(StudioRadius.small),
-                        child: SizedBox(width: 60, height: 80, child: EventCover(url: event.imageUrl)),
-                      ),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              event.title,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: StudioType.sans(16, weight: StudioType.medium, color: ink),
-                            ),
-                            const SizedBox(height: 3),
-                            Text(eventStartLabel(event), style: StudioType.mono(12, color: graphite)),
-                            if (place.isNotEmpty) ...[
-                              const SizedBox(height: 3),
-                              Text(place, style: StudioType.label13(color: graphite)),
+            borderRadius: BorderRadius.all(Radius.circular(20)),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 18, 20, 0),
+                child: Row(
+                  children: [
+                    const _TicketLogo(),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Align(
+                        alignment: Alignment.centerRight,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerRight,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              _TicketField(key: const ValueKey('ticket-date'), label: 'DATE', value: eventDayLabel(event), end: true),
+                              const SizedBox(width: 18),
+                              _TicketField(key: const ValueKey('ticket-starts'), label: 'STARTS', value: starts, end: true),
                             ],
-                          ],
+                          ),
                         ),
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-                const CustomPaint(size: Size.fromHeight(1), painter: _DashedLine(Color(0xFFD4D4D0))),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 22, 16, 18),
-                  child: Column(
-                    children: [
-                      Semantics(
-                        label: 'Ticket QR code',
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 18, 20, 0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (place.isNotEmpty) ...[
+                      Text(
+                        place.toUpperCase(),
+                        key: const ValueKey('ticket-venue'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: StudioType.mono(10, letterSpacing: 0.8, color: _graphite),
+                      ),
+                      const SizedBox(height: 4),
+                    ],
+                    Text(
+                      event.title,
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                      style: StudioType.sans(26, weight: StudioType.medium, height: 1.1, letterSpacing: -0.6, color: ink),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 18),
+              const _TearLine(),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(child: _TicketField(key: const ValueKey('ticket-type'), label: 'TICKET', value: ticket.typeName)),
+                    if (age != null) ...[
+                      const SizedBox(width: 16),
+                      _TicketField(key: const ValueKey('ticket-age'), label: 'AGE', value: age),
+                    ],
+                    const SizedBox(width: 16),
+                    _TicketField(key: const ValueKey('ticket-admit'), label: 'ADMIT', value: '$position of $of', end: true),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 20, 20, 18),
+                child: Column(
+                  children: [
+                    Container(
+                      key: const ValueKey('ticket-qr-panel'),
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        border: Border.all(color: StudioColors.light.line),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Semantics(
+                        label: used ? 'Ticket QR code, scanned in' : 'Ticket QR code',
                         image: true,
                         child: Opacity(
                           opacity: used ? 0.25 : 1,
                           child: QrImageView(
                             data: ticket.code,
-                            size: 189,
+                            size: 150,
                             padding: EdgeInsets.zero,
                             backgroundColor: Colors.white,
                             eyeStyle: const QrEyeStyle(eyeShape: QrEyeShape.square, color: ink),
@@ -462,27 +518,190 @@ class EventTicketCard extends StatelessWidget {
                           ),
                         ),
                       ),
-                      const SizedBox(height: 10),
-                      Text(
-                        used ? '${ticket.typeName} · Scanned in' : ticket.typeName,
-                        style: StudioType.body14(color: ink),
-                      ),
-                      const SizedBox(height: 10),
-                      Text(
-                        'Ticket $position of $of · ${ticket.label}',
-                        // The ticket is white in both themes, so it uses the light tertiary.
-                        style: StudioType.mono(11, color: StudioColors.light.textTertiary),
-                      ),
-                    ],
-                  ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      number,
+                      key: const ValueKey('ticket-number'),
+                      textAlign: TextAlign.center,
+                      // The ticket is white in both themes, so the grey is fixed: Graphite, as
+                      // the field labels (the canvas's #8E8E8E is under 4.5:1 on white).
+                      style: StudioType.mono(11, color: _graphite),
+                    ),
+                  ],
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),
     );
   }
+}
+
+/// The three-circle mark (22) and the "studio 3" wordmark (15), in Ink.
+class _TicketLogo extends StatelessWidget {
+  const _TicketLogo();
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label: 'Studio 3',
+      image: true,
+      excludeSemantics: true,
+      child: Row(
+        key: const ValueKey('ticket-logo'),
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SvgPicture.asset(StudioBrandAssets.mark(white: false), width: 22),
+          const SizedBox(width: 6),
+          SvgPicture.asset(StudioBrandAssets.headerWordmark(white: false), height: 15),
+        ],
+      ),
+    );
+  }
+}
+
+/// A labelled field: Mono 10 capitals in Graphite (0.8 tracking) over the value 15 in Ink.
+class _TicketField extends StatelessWidget {
+  const _TicketField({super.key, required this.label, required this.value, this.end = false});
+
+  final String label;
+  final String value;
+
+  /// Right-aligned (the last field in a row).
+  final bool end;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: end ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(label, style: StudioType.mono(10, letterSpacing: 0.8, color: EventTicketCard._graphite)),
+        const SizedBox(height: 3),
+        Text(
+          value,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: StudioType.sans(15, color: StudioColors.ink),
+        ),
+      ],
+    );
+  }
+}
+
+/// The tear line: dashed, 20 in from each side, with a 20 half-circle notch at each edge in
+/// the page's own ground, so the card reads as torn there.
+class _TearLine extends StatelessWidget {
+  const _TearLine();
+
+  @override
+  Widget build(BuildContext context) {
+    final ground = context.studio.background;
+    Widget notch(Key key) => Container(
+      key: key,
+      width: 20,
+      height: 20,
+      decoration: BoxDecoration(color: ground, shape: BoxShape.circle),
+    );
+    return SizedBox(
+      height: 1,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          const Positioned(
+            left: 20,
+            right: 20,
+            top: 0,
+            height: 1,
+            child: CustomPaint(painter: _DashedLine(Color(0xFFD4D4D0))),
+          ),
+          // Over the 2 px edge and 11 past it, as the canvas has them.
+          Positioned(left: -13, top: -9.5, child: notch(const ValueKey('ticket-notch-left'))),
+          Positioned(right: -13, top: -9.5, child: notch(const ValueKey('ticket-notch-right'))),
+        ],
+      ),
+    );
+  }
+}
+
+/// The ticket's 2 px iridescent edge at radius 22. The colours drift slowly across it, one
+/// full turn in [period] (the canvas's `holo` animation), and hold still with reduced motion.
+class TicketHoloEdge extends StatefulWidget {
+  const TicketHoloEdge({super.key, required this.child});
+
+  /// Off in widget tests (test/flutter_test_config.dart), so a screen with a ticket still
+  /// settles; the edge's own tests turn it on.
+  @visibleForTesting
+  static bool debugAnimate = true;
+
+  static const Duration period = Duration(seconds: 8);
+
+  final Widget child;
+
+  @override
+  State<TicketHoloEdge> createState() => _TicketHoloEdgeState();
+}
+
+class _TicketHoloEdgeState extends State<TicketHoloEdge> with SingleTickerProviderStateMixin {
+  late final AnimationController _drift = AnimationController(vsync: this, duration: TicketHoloEdge.period);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final moves = TicketHoloEdge.debugAnimate && !MediaQuery.disableAnimationsOf(context);
+    if (moves && !_drift.isAnimating) {
+      _drift.repeat();
+    } else if (!moves && _drift.isAnimating) {
+      _drift
+        ..stop()
+        ..value = 0;
+    }
+  }
+
+  @override
+  void dispose() {
+    _drift.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _drift,
+      child: widget.child,
+      builder: (context, child) => Container(
+        key: const ValueKey('ticket-holo-edge'),
+        padding: const EdgeInsets.all(2),
+        decoration: BoxDecoration(
+          borderRadius: const BorderRadius.all(Radius.circular(22)),
+          // Twice the card's size at 115° (`background-size: 200%`), repeated, slid along its
+          // own direction: one full stretch per turn, so the loop has no jump.
+          gradient: LinearGradient(
+            begin: const Alignment(-1, -0.47),
+            end: const Alignment(3, 1.41),
+            colors: StudioColors.iridescentStops,
+            stops: StudioColors.iridescentPositions,
+            tileMode: TileMode.repeated,
+            transform: _Drift(_drift.value),
+          ),
+        ),
+        child: child,
+      ),
+    );
+  }
+}
+
+/// Moves the doubled gradient by [t] of its length along its own direction.
+class _Drift extends GradientTransform {
+  const _Drift(this.t);
+
+  final double t;
+
+  @override
+  Matrix4 transform(Rect bounds, {TextDirection? textDirection}) =>
+      Matrix4.translationValues(-bounds.width * 2 * t, -bounds.height * 0.94 * t, 0);
 }
 
 /// `border-bottom: 1px dashed`.
@@ -504,4 +723,61 @@ class _DashedLine extends CustomPainter {
 
   @override
   bool shouldRepaint(_DashedLine old) => old.color != color;
+}
+
+/// Gives [child] the height [measure] takes at the same width: [measure] is laid out but never
+/// painted, touched, read out or found by tests (it isn't on screen), and its animations are
+/// paused. For a pager whose pages are as tall as their content.
+@visibleForTesting
+class SizedToFirst extends MultiChildRenderObjectWidget {
+  SizedToFirst({super.key, required Widget measure, required Widget child})
+    : super(children: [TickerMode(enabled: false, child: measure), child]);
+
+  @override
+  MultiChildRenderObjectElement createElement() => _SizedToFirstElement(this);
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderSizedToFirst();
+}
+
+class _SizedToFirstElement extends MultiChildRenderObjectElement {
+  _SizedToFirstElement(super.widget);
+
+  @override
+  void debugVisitOnstageChildren(ElementVisitor visitor) => children.skip(1).forEach(visitor);
+}
+
+class _SizedToFirstParentData extends ContainerBoxParentData<RenderBox> {}
+
+class _RenderSizedToFirst extends RenderBox
+    with
+        ContainerRenderObjectMixin<RenderBox, _SizedToFirstParentData>,
+        RenderBoxContainerDefaultsMixin<RenderBox, _SizedToFirstParentData> {
+  @override
+  void setupParentData(RenderBox child) {
+    if (child.parentData is! _SizedToFirstParentData) child.parentData = _SizedToFirstParentData();
+  }
+
+  RenderBox get _measure => firstChild!;
+  RenderBox get _shown => lastChild!;
+
+  @override
+  void performLayout() {
+    final width = constraints.maxWidth;
+    _measure.layout(BoxConstraints.tightFor(width: width), parentUsesSize: true);
+    final height = constraints.constrainHeight(_measure.size.height);
+    _shown.layout(BoxConstraints.tight(Size(width, height)));
+    size = Size(width, height);
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) => context.paintChild(_shown, offset);
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
+      _shown.hitTest(result, position: position);
+
+  @override
+  void visitChildrenForSemantics(RenderObjectVisitor visitor) => visitor(_shown);
+
 }
