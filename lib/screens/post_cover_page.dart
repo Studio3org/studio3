@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -22,7 +23,9 @@ import '../widgets/studio/studio_on_image.dart';
 /// It returns the same paths and transforms as the shared edit step, so the details step and
 /// the upload are unchanged. Scenes keep their own edit step.
 ///
-/// Long-press a thumbnail to drag it into a new place (the first is the cover); the dashed
+/// Long-press a thumbnail to drag it into a new place (the first is the cover): the phone gives
+/// a light knock and the photo lifts, and the others wiggle until it is dropped (with
+/// reduced motion they keep still; testing fix #28). The dashed
 /// tile goes back to the gallery to add photos, hidden at [maxPhotos]. Back (and system back)
 /// returns to the gallery with the order and framing kept.
 class PostCoverPage extends StatefulWidget {
@@ -75,13 +78,22 @@ class PostCoverPage extends StatefulWidget {
   State<PostCoverPage> createState() => _PostCoverPageState();
 }
 
-class _PostCoverPageState extends State<PostCoverPage> {
+class _PostCoverPageState extends State<PostCoverPage> with SingleTickerProviderStateMixin {
   late final List<String> _paths = List<String>.from(widget.imagePaths);
   late final List<PostImageTransform> _transforms;
   final Map<String, double> _imageAspects = {};
   late int _active;
   Rect? _gestureStartBox;
   Offset _gestureStartFocal = Offset.zero;
+
+  /// The strip's photo being dragged, while a drag is on (testing fix #28).
+  int? _dragging;
+
+  /// One wiggle back and forth; runs only while a photo is dragged.
+  late final AnimationController _wiggle = AnimationController(
+    vsync: this,
+    duration: _Wiggle.period,
+  );
 
   @override
   void initState() {
@@ -125,6 +137,27 @@ class _PostCoverPageState extends State<PostCoverPage> {
   }
 
   double _aspect(int index) => _imageAspects[_paths[index]] ?? 1.0;
+
+  @override
+  void dispose() {
+    _wiggle.dispose();
+    super.dispose();
+  }
+
+  /// Picked up: a light knock, and the other photos start to wiggle (not with reduced motion).
+  void _onReorderStart(int index) {
+    HapticFeedback.mediumImpact();
+    if (!MediaQuery.disableAnimationsOf(context)) _wiggle.repeat();
+    setState(() => _dragging = index);
+  }
+
+  /// Dropped (wherever it lands, or back where it was): the wiggle stops.
+  void _onReorderEnd(int _) {
+    _wiggle
+      ..stop()
+      ..value = 0;
+    if (mounted) setState(() => _dragging = null);
+  }
 
   void _onScaleStart(ScaleStartDetails details) {
     _gestureStartBox = _transforms[_active].resolvedCropRect(_aspect(_active));
@@ -295,9 +328,19 @@ class _PostCoverPageState extends State<PostCoverPage> {
                           buildDefaultDragHandles: false,
                           itemCount: count,
                           onReorderItem: _reorder,
-                          proxyDecorator: (child, _, _) => Material(
-                            type: MaterialType.transparency,
-                            child: child,
+                          onReorderStart: _onReorderStart,
+                          onReorderEnd: _onReorderEnd,
+                          // The dragged photo lifts a little (6 %) as it is picked up.
+                          proxyDecorator: (child, _, animation) => AnimatedBuilder(
+                            animation: animation,
+                            builder: (context, child) => Transform.scale(
+                              scale: 1 + 0.06 * Curves.easeOut.transform(animation.value),
+                              child: child,
+                            ),
+                            child: Material(
+                              type: MaterialType.transparency,
+                              child: child,
+                            ),
                           ),
                           itemBuilder: (context, i) => Padding(
                             key: ObjectKey(_transforms[i]),
@@ -305,14 +348,19 @@ class _PostCoverPageState extends State<PostCoverPage> {
                             child: ReorderableDelayedDragStartListener(
                               index: i,
                               enabled: count > 1,
-                              child: _Thumb(
-                                imagePath: _paths[i],
-                                transform: _transforms[i],
-                                imageAspect: _aspect(i),
+                              child: _Wiggle(
+                                animation: _wiggle,
+                                on: _dragging != null && i != _dragging && _wiggle.isAnimating,
                                 index: i,
-                                active: i == _active,
-                                onTap: () => setState(() => _active = i),
-                                onRemove: widget.canRemove && count > 1 ? () => _remove(i) : null,
+                                child: _Thumb(
+                                  imagePath: _paths[i],
+                                  transform: _transforms[i],
+                                  imageAspect: _aspect(i),
+                                  index: i,
+                                  active: i == _active,
+                                  onTap: () => setState(() => _active = i),
+                                  onRemove: widget.canRemove && count > 1 ? () => _remove(i) : null,
+                                ),
                               ),
                             ),
                           ),
@@ -458,6 +506,39 @@ class _ThirdsPainter extends CustomPainter {
 
 /// 62 × 83 framed thumbnail, radius 6; the active one has a 2 px Gallery White outline 2
 /// outside it; the first carries "Cover" in Mono 9.
+/// The gentle shake of the strip's other photos while one is dragged (testing fix #28): up to
+/// 1.5° each way, neighbours in opposite step. Nothing when [on] is false.
+class _Wiggle extends StatelessWidget {
+  const _Wiggle({
+    required this.animation,
+    required this.on,
+    required this.index,
+    required this.child,
+  });
+
+  static const Duration period = Duration(milliseconds: 280);
+  static const double maxAngle = 1.5 * math.pi / 180;
+
+  final Animation<double> animation;
+  final bool on;
+  final int index;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!on) return child;
+    return AnimatedBuilder(
+      animation: animation,
+      builder: (context, child) => Transform.rotate(
+        key: const Key('cover-thumb-wiggle'),
+        angle: math.sin((animation.value + (index.isOdd ? 0.5 : 0)) * 2 * math.pi) * maxAngle,
+        child: child,
+      ),
+      child: child,
+    );
+  }
+}
+
 class _Thumb extends StatelessWidget {
   const _Thumb({
     required this.imagePath,

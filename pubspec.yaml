@@ -80,6 +80,9 @@ dependencies:
   # Posting photos are encoded as JPEG (utils/post_image_renderer.dart, testing fix #5); also
   # used by tool/generate_brand_assets.dart to derive app_icon.png / splash_icon.png.
   image: ^4.8.0
+  apple_maps_flutter: ^1.4.0
+  google_maps_flutter_android: ^2.21.0
+  google_maps_flutter_platform_interface: ^2.18.0
 dev_dependencies:
   flutter_test:
     sdk: flutter

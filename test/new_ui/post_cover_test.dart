@@ -1,6 +1,8 @@
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:studio3/models/post_image_transform.dart';
@@ -27,6 +29,7 @@ typedef _Result = ({
 Widget _host(
   List<String> paths, {
   bool dark = false,
+  bool reduceMotion = false,
   List<PostImageTransform>? transforms,
   void Function(_Result)? onNext,
   void Function(_Result)? onBack,
@@ -37,6 +40,10 @@ Widget _host(
   theme: AppTheme.light,
   darkTheme: AppTheme.dark,
   themeMode: dark ? ThemeMode.dark : ThemeMode.light,
+  builder: (context, child) => MediaQuery(
+    data: MediaQuery.of(context).copyWith(disableAnimations: reduceMotion),
+    child: child!,
+  ),
   home: PostCoverPage(
     imagePaths: paths,
     initialTransforms: transforms,
@@ -237,6 +244,122 @@ void main() {
       expect(result!.transforms.first.cropRect, isNull);
     },
   );
+
+  // Testing fix #28: a knock on pick-up, the others wiggle while dragging, still on drop.
+  group('reorder feedback', () {
+    late List<String> haptics;
+
+    setUp(() {
+      haptics = [];
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'HapticFeedback.vibrate') haptics.add(call.arguments as String);
+          return null;
+        },
+      );
+    });
+
+    tearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      );
+    });
+
+    Finder wiggleOf(String label) => find.ancestor(
+      of: _thumb(label),
+      matching: find.byKey(const Key('cover-thumb-wiggle')),
+    );
+
+    double angleOf(WidgetTester tester, String label) {
+      final m = tester.widget<Transform>(wiggleOf(label)).transform;
+      return math.atan2(m.entry(1, 0), m.entry(0, 0));
+    }
+
+    Future<TestGesture> pickUp(WidgetTester tester, String label) async {
+      final gesture = await tester.startGesture(tester.getCenter(_thumb(label)));
+      await tester.pump(const Duration(milliseconds: 600));
+      await gesture.moveBy(const Offset(-4, 0));
+      await tester.pump(const Duration(milliseconds: 16));
+      return gesture;
+    }
+
+    Future<void> drop(WidgetTester tester, TestGesture gesture) async {
+      await gesture.up();
+      for (var i = 0; i < 30; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+    }
+
+    testWidgets('a medium knock when a photo is picked up, not on a tap', (tester) async {
+      setBoardViewport(tester);
+      await tester.pumpWidget(_host(_photos));
+      await tester.pump();
+      await tester.tap(_thumb('Photo 2'));
+      await tester.pump();
+      expect(haptics, isEmpty);
+
+      final gesture = await pickUp(tester, 'Photo 3');
+      expect(haptics, ['HapticFeedbackType.mediumImpact']);
+      await drop(tester, gesture);
+      expect(haptics, hasLength(1));
+    });
+
+    testWidgets('the other photos wiggle while dragging, in opposite step; still on drop', (
+      tester,
+    ) async {
+      setBoardViewport(tester);
+      await tester.pumpWidget(_host(_photos));
+      await tester.pump();
+      expect(find.byKey(const Key('cover-thumb-wiggle')), findsNothing);
+
+      final gesture = await pickUp(tester, 'Photo 3');
+      await tester.pump(const Duration(milliseconds: 50));
+      for (final label in ['Photo 1, cover', 'Photo 2', 'Photo 4']) {
+        expect(wiggleOf(label), findsOneWidget, reason: label);
+        final angle = angleOf(tester, label);
+        expect(angle.abs(), greaterThan(0), reason: label);
+        expect(angle.abs(), lessThanOrEqualTo(1.5 * math.pi / 180 + 1e-9), reason: label);
+      }
+      // Neighbours move in opposite step.
+      expect(angleOf(tester, 'Photo 1, cover').sign, -angleOf(tester, 'Photo 2').sign);
+      // It keeps going while the photo is held.
+      final before = angleOf(tester, 'Photo 2');
+      await tester.pump(const Duration(milliseconds: 90));
+      expect(angleOf(tester, 'Photo 2'), isNot(closeTo(before, 1e-6)));
+
+      await drop(tester, gesture);
+      expect(find.byKey(const Key('cover-thumb-wiggle')), findsNothing);
+      expect(tester.hasRunningAnimations, isFalse);
+    });
+
+    testWidgets('reduced motion: the knock, but no wiggle', (tester) async {
+      setBoardViewport(tester);
+      await tester.pumpWidget(_host(_photos, reduceMotion: true));
+      await tester.pump();
+      final gesture = await pickUp(tester, 'Photo 3');
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(haptics, ['HapticFeedbackType.mediumImpact']);
+      expect(find.byKey(const Key('cover-thumb-wiggle')), findsNothing);
+      await drop(tester, gesture);
+      expect(tester.hasRunningAnimations, isFalse);
+    });
+
+    testWidgets('one photo can\'t be dragged, so nothing knocks or wiggles', (tester) async {
+      setBoardViewport(tester);
+      await tester.pumpWidget(_host([_photos.first]));
+      await tester.pump();
+      final gesture = await tester.startGesture(tester.getCenter(_thumb('Photo 1, cover')));
+      await tester.pump(const Duration(milliseconds: 600));
+      await gesture.moveBy(const Offset(-20, 0));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(haptics, isEmpty);
+      expect(find.byKey(const Key('cover-thumb-wiggle')), findsNothing);
+      await gesture.up();
+      await tester.pump();
+    });
+  });
 
   testWidgets('back and system back return to the gallery with the photos', (
     tester,

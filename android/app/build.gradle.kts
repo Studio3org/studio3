@@ -32,6 +32,17 @@ if (hasReleaseSigning) {
     keystoreProperties.load(keystorePropertiesFile.inputStream())
 }
 
+// The Google Maps key for the event page's venue map (testing fix #29), from
+// android/local.properties as `MAPS_API_KEY=...` (that file is never committed; restrict the
+// key in Google Cloud to this app's package and signing certificates). Left out or empty, the
+// app builds and runs as before: it finds no key and shows the address without a map.
+val localProperties = Properties()
+val localPropertiesFile = rootProject.file("local.properties")
+if (localPropertiesFile.exists()) {
+    localPropertiesFile.inputStream().use { localProperties.load(it) }
+}
+val mapsApiKey: String = localProperties.getProperty("MAPS_API_KEY")?.trim().orEmpty()
+
 // Configured through ApplicationExtension: on Flutter 3.50 (Kotlin Gradle Plugin 2.4 on the
 // classpath) the old `android {}` accessor (BaseAppModuleExtension) no longer compiles while
 // android.newDsl=false, which KGP still needs (see gradle.properties).
@@ -62,6 +73,7 @@ configure<com.android.build.api.dsl.ApplicationExtension> {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        manifestPlaceholders["mapsApiKey"] = mapsApiKey
     }
 
     signingConfigs {

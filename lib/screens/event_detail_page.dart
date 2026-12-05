@@ -15,6 +15,7 @@ import '../utils/profile_navigation.dart';
 import '../utils/require_login.dart';
 import '../widgets/save_flow.dart';
 import '../widgets/events/event_detail_widgets.dart';
+import '../widgets/events/event_venue_map.dart';
 import '../widgets/events/event_tickets_sheet.dart';
 import '../widgets/events/event_waitlist_sheets.dart';
 import '../widgets/accept_decline_buttons.dart';
@@ -729,9 +730,20 @@ class _EventDetailPageState extends State<EventDetailPage> with DetailFollowStat
                         openDestination(context, AppDestination(AppDestinationType.piece, item.pieceId)),
                   ),
                 ],
-                // Testing fix #8: the venue's name, then its full address, both wrapping.
-                if (venue.isNotEmpty || address.isNotEmpty) ...[
+                // Testing fix #29: the live map when the event has a pin, then (testing fix #8)
+                // the venue's name and its full address, both wrapping. No pin, or no map on
+                // this phone: the address alone.
+                if (venue.isNotEmpty || address.isNotEmpty || e.hasLocation) ...[
                   padded(const EventDetailHeading('Location', bottom: 8)),
+                  if (e.hasLocation)
+                    padded(
+                      EventVenueMap(
+                        latitude: e.latitude!,
+                        longitude: e.longitude!,
+                        venue: venue.isNotEmpty ? venue : address,
+                        onTap: _openDirections,
+                      ),
+                    ),
                   padded(
                     Padding(
                       padding: const EdgeInsets.only(bottom: 12),
@@ -750,7 +762,6 @@ class _EventDetailPageState extends State<EventDetailPage> with DetailFollowStat
                       ),
                     ),
                   ),
-                  padded(EventMapCard(onTap: _openDirections)),
                 ],
                 if (e.faqs.isNotEmpty) ...[
                   padded(const EventDetailHeading('FAQs', bottom: 0)),
