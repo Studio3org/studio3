@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:photo_manager/photo_manager.dart';
 
@@ -272,6 +273,7 @@ class _PostPageState extends State<PostPage> {
               onClose: _closePicker,
               onNext: hasSelection ? _goToEdit : null,
               onAlbum: () => _albumMenuOpen.value = !_albumMenuOpen.value,
+              albumOpen: _albumMenuOpen,
               countLabel: isPiece ? '${_pickedAssets.length} of $_maxSelection selected' : null,
             ),
             Expanded(
@@ -363,8 +365,9 @@ class _PostPageState extends State<PostPage> {
 }
 
 /// `PostPicker` top: Close (44) / "New piece" 16/500 / Next 15/500 (Tertiary until something is
-/// picked), then the album name 15/500 (tap for the album list) and, for pieces, Mono 12
-/// "2 of 4 selected" in Graphite, 16 20 10.
+/// picked), then the album name 15/500 with a small down arrow (the name and arrow together
+/// open the album list; the arrow turns up while it is open, testing fix #27) and, for pieces,
+/// Mono 12 "2 of 4 selected" in Graphite, 16 20 10.
 class PostPickerHeader extends StatelessWidget {
   const PostPickerHeader({
     super.key,
@@ -373,6 +376,7 @@ class PostPickerHeader extends StatelessWidget {
     required this.onClose,
     required this.onNext,
     this.onAlbum,
+    this.albumOpen,
     this.countLabel,
   });
 
@@ -383,6 +387,10 @@ class PostPickerHeader extends StatelessWidget {
   /// Null until something is picked.
   final VoidCallback? onNext;
   final VoidCallback? onAlbum;
+
+  /// Whether the album list is open: turns the arrow up. Null: always down.
+  final ValueListenable<bool>? albumOpen;
+  static final ValueNotifier<bool> _closed = ValueNotifier(false);
   final String? countLabel;
 
   @override
@@ -453,20 +461,43 @@ class PostPickerHeader extends StatelessWidget {
             children: [
               Flexible(
                 child: StudioTapArea(
-                  child: Semantics(
-                  button: onAlbum != null,
-                  hint: onAlbum != null ? 'Choose an album' : null,
-                  child: GestureDetector(
-                    onTap: onAlbum,
-                    behavior: HitTestBehavior.opaque,
-                    child: Text(
-                      albumName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: StudioType.sans(15, weight: StudioType.medium, color: c.textPrimary),
+                  child: ValueListenableBuilder<bool>(
+                    valueListenable: albumOpen ?? _closed,
+                    builder: (context, open, _) => Semantics(
+                      button: onAlbum != null,
+                      expanded: onAlbum != null ? open : null,
+                      hint: onAlbum != null ? 'Choose an album' : null,
+                      child: GestureDetector(
+                        key: const Key('post-album-switcher'),
+                        onTap: onAlbum,
+                        behavior: HitTestBehavior.opaque,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Flexible(
+                              child: Text(
+                                albumName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: StudioType.sans(15, weight: StudioType.medium, color: c.textPrimary),
+                              ),
+                            ),
+                            if (onAlbum != null) ...[
+                              const SizedBox(width: 4),
+                              AnimatedRotation(
+                                key: const Key('post-album-arrow'),
+                                turns: open ? 0.5 : 0,
+                                duration: MediaQuery.disableAnimationsOf(context)
+                                    ? Duration.zero
+                                    : const Duration(milliseconds: 150),
+                                child: StudioIcon(StudioIcons.chevronDown, size: 16, color: c.textPrimary),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
                     ),
                   ),
-                ),
                 ),
               ),
               const Spacer(),

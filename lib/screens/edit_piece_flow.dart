@@ -284,6 +284,7 @@ class _EditPieceFlowState extends State<EditPieceFlow> {
                   onClose: () => setState(() => _step = _EditStep.cover),
                   onNext: _picked.isEmpty ? null : _addPicked,
                   onAlbum: () => _albumMenuOpen.value = !_albumMenuOpen.value,
+                  albumOpen: _albumMenuOpen,
                   countLabel: '${_picked.length} of $room selected',
                 ),
                 Expanded(

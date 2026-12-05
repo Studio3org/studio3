@@ -4,12 +4,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:studio3/data/post_location_options.dart';
 import 'package:studio3/data/post_picker_options.dart';
+import 'package:studio3/screens/post_page.dart' show PostPickerHeader;
 import 'package:studio3/theme/app_theme.dart';
 import 'package:studio3/theme/studio_colors.dart';
 import 'package:studio3/widgets/choose_location_sheet.dart';
 import 'package:studio3/widgets/post_create_option_sheet.dart';
 import 'package:studio3/widgets/post_picker_search_field.dart';
 import 'package:studio3/widgets/studio/studio_button.dart';
+import 'package:studio3/widgets/studio/studio_icon.dart';
 import 'package:studio3/widgets/studio/studio_select_row.dart';
 import 'package:studio3/widgets/studio/studio_sheet.dart';
 
@@ -167,6 +169,126 @@ void main() {
       tester.widget<StudioButton>(find.widgetWithText(StudioButton, 'Done')).onPressed,
       isNull,
     );
+  });
+
+  // Testing fix #27: the album name has a small down arrow; the name and arrow open the list.
+  group('album switcher', () {
+    Widget header({
+      VoidCallback? onAlbum,
+      ValueNotifier<bool>? open,
+      bool dark = false,
+      bool reduceMotion = false,
+      String album = 'Recents',
+    }) => MaterialApp(
+      key: UniqueKey(),
+      theme: AppTheme.light,
+      darkTheme: AppTheme.dark,
+      themeMode: dark ? ThemeMode.dark : ThemeMode.light,
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(disableAnimations: reduceMotion),
+        child: child!,
+      ),
+      home: Scaffold(
+        body: PostPickerHeader(
+          title: 'New piece',
+          albumName: album,
+          onClose: () {},
+          onNext: null,
+          onAlbum: onAlbum,
+          albumOpen: open,
+          countLabel: '0 of 10 selected',
+        ),
+      ),
+    );
+
+    final arrow = find.byKey(const Key('post-album-arrow'));
+
+    for (final dark in [false, true]) {
+      final c = dark ? StudioColors.dark : StudioColors.light;
+      testWidgets('a 16 down arrow 4 after the name, in Ink (${dark ? 'dark' : 'light'})', (
+        tester,
+      ) async {
+        await tester.pumpWidget(header(onAlbum: () {}, dark: dark));
+        expect(arrow, findsOneWidget);
+        final icon = tester.widget<StudioIcon>(find.descendant(of: arrow, matching: find.byType(StudioIcon)));
+        expect(icon.asset, StudioIcons.chevronDown);
+        expect(icon.color, c.textPrimary);
+        final name = tester.getRect(find.text('Recents'));
+        final box = tester.getRect(arrow);
+        expect(box.size, const Size(16, 16));
+        expect(box.left - name.right, closeTo(4, 0.01));
+        expect(box.center.dy, closeTo(name.center.dy, 1));
+        expect(tester.widget<AnimatedRotation>(arrow).turns, 0);
+      });
+    }
+
+    testWidgets('tapping the name or the arrow opens the album list', (tester) async {
+      final open = ValueNotifier(false);
+      addTearDown(open.dispose);
+      await tester.pumpWidget(header(onAlbum: () => open.value = !open.value, open: open));
+      await tester.tap(find.text('Recents'));
+      await tester.pumpAndSettle();
+      expect(open.value, isTrue);
+      await tester.tap(arrow);
+      await tester.pumpAndSettle();
+      expect(open.value, isFalse);
+    });
+
+    testWidgets('the arrow turns up while the list is open, and says so', (tester) async {
+      final open = ValueNotifier(false);
+      addTearDown(open.dispose);
+      final semantics = tester.ensureSemantics();
+      await tester.pumpWidget(header(onAlbum: () {}, open: open));
+      final switcher = find.byKey(const Key('post-album-switcher'));
+      expect(
+        tester.getSemantics(switcher),
+        matchesSemantics(
+          label: 'Recents',
+          hint: 'Choose an album',
+          isButton: true,
+          hasTapAction: true,
+          hasExpandedState: true,
+          isExpanded: false,
+        ),
+      );
+      open.value = true; // the list opens (or the picker closes it on a pick)
+      await tester.pumpAndSettle();
+      expect(tester.widget<AnimatedRotation>(arrow).turns, 0.5);
+      expect(tester.getSemantics(switcher), matchesSemantics(
+        label: 'Recents',
+        hint: 'Choose an album',
+        isButton: true,
+        hasTapAction: true,
+        hasExpandedState: true,
+        isExpanded: true,
+      ));
+      open.value = false;
+      await tester.pumpAndSettle();
+      expect(tester.widget<AnimatedRotation>(arrow).turns, 0);
+      semantics.dispose();
+    });
+
+    testWidgets('turns at once with reduced motion; 150 ms otherwise', (tester) async {
+      await tester.pumpWidget(header(onAlbum: () {}, open: ValueNotifier(false)));
+      expect(tester.widget<AnimatedRotation>(arrow).duration, const Duration(milliseconds: 150));
+      await tester.pumpWidget(header(onAlbum: () {}, open: ValueNotifier(false), reduceMotion: true));
+      expect(tester.widget<AnimatedRotation>(arrow).duration, Duration.zero);
+    });
+
+    testWidgets('a long album name ellipsizes and keeps the arrow on screen', (tester) async {
+      setBoardViewport(tester);
+      await tester.pumpWidget(header(onAlbum: () {}, album: 'Screenshots from the summer show in Marfa ' * 3));
+      expect(tester.takeException(), isNull);
+      final box = tester.getRect(arrow);
+      expect(box.right, lessThanOrEqualTo(390));
+      expect(box.left, greaterThan(20));
+    });
+
+    testWidgets('no arrow when the album can\'t be switched', (tester) async {
+      await tester.pumpWidget(header());
+      expect(arrow, findsNothing);
+      expect(find.text('Recents'), findsOneWidget);
+    });
   });
 
   testWidgets('golden: PostMedium', (tester) async {

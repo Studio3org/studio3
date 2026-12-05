@@ -3,20 +3,15 @@ import 'package:flutter/material.dart';
 import '../../../models/piece_summary.dart';
 import '../../../models/post_summary.dart';
 import '../../../widgets/feed_skeleton.dart';
-import '../../../widgets/pill_chip.dart';
 import 'profile_collection_grid.dart';
 import 'profile_masonry_grid.dart';
 import 'profile_seller_pieces.dart';
 import '../models/profile_series_data.dart';
 
-bool _isVideoPost(PostSummary p) {
-  final m = p.mediaType?.toLowerCase();
-  return m == 'video' || m == 'reel' || m == 'reels';
-}
-
 /// What sits under the profile's tabs (`HandoffProfiles`): Pieces (the Series shelf, All with
-/// a count, the Available filter when something is for sale, the 3:4 grid), Scenes, or
-/// Collection (what they've bought). The same for everyone; an empty tab shows nothing.
+/// a count, the Available filter when something is for sale, the 3:4 grid), Scenes (all of
+/// them, newest first as the server sends them; no filters, testing fix #26), or Collection
+/// (what they've bought). The same for everyone; an empty tab shows nothing.
 class ProfileTabContent extends StatelessWidget {
   const ProfileTabContent({
     super.key,
@@ -32,8 +27,6 @@ class ProfileTabContent extends StatelessWidget {
     this.onDeleteScene,
     this.onPublishPiece,
     this.onPublishScene,
-    this.sceneFilter = 'all',
-    this.onSceneFilterChanged,
     this.onSeeAllSeries,
     this.onSeriesTap,
     this.onNewSeries,
@@ -56,8 +49,6 @@ class ProfileTabContent extends StatelessWidget {
   final void Function(PostSummary post)? onDeleteScene;
   final void Function(PieceSummary piece)? onPublishPiece;
   final void Function(PostSummary post)? onPublishScene;
-  final String sceneFilter;
-  final ValueChanged<String>? onSceneFilterChanged;
   final VoidCallback? onSeeAllSeries;
   final void Function(ProfileSeriesData series)? onSeriesTap;
 
@@ -98,43 +89,12 @@ class ProfileTabContent extends StatelessWidget {
 
     if (currentTab == 'scenes') {
       if (scenes.isEmpty) return const SliverToBoxAdapter(child: SizedBox.shrink());
-      final visibleScenes = sceneFilter == 'videos'
-          ? scenes.where(_isVideoPost).toList()
-          : scenes;
-      final Widget gridSliver = visibleScenes.isNotEmpty
-          ? ProfileContentGrid.fromPosts(
-              visibleScenes,
-              onPostTap: (post) =>
-                  openProfileScene(context, visibleScenes, post),
-              onDeletePost: onDeleteScene,
-              onPublishPost: onPublishScene,
-              showOwnerActions: isOwnProfile,
-            )
-          : const SliverToBoxAdapter(child: SizedBox.shrink());
-      return SliverMainAxisGroup(
-        slivers: [
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: Row(
-                children: [
-                  PillChip(
-                    label: 'All',
-                    selected: sceneFilter != 'videos',
-                    onTap: () => onSceneFilterChanged?.call('all'),
-                  ),
-                  const SizedBox(width: 8),
-                  PillChip(
-                    label: 'Videos',
-                    selected: sceneFilter == 'videos',
-                    onTap: () => onSceneFilterChanged?.call('videos'),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          gridSliver,
-        ],
+      return ProfileContentGrid.fromPosts(
+        scenes,
+        onPostTap: (post) => openProfileScene(context, scenes, post),
+        onDeletePost: onDeleteScene,
+        onPublishPost: onPublishScene,
+        showOwnerActions: isOwnProfile,
       );
     }
 

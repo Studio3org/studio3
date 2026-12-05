@@ -606,15 +606,28 @@ location; `test/new_ui/piece_not_for_sale_test.dart` ~112 expects it.
 ### 26. No filters on the Scenes tab (Profiles)
 Today: "All" and "Videos" chips (`profile/widgets/profile_tab_content.dart` ~96–130, state
 `_sceneFilter` in `profile_page.dart`). The server already returns newest first.
-- [ ] Remove the chips and the filter state; show all Scenes.
-- [ ] Tests: update `acceptance_19_1_test.dart` ("Videos").
+- [x] Remove the chips and the filter state; show all Scenes. `ProfileTabContent` no longer
+      takes a filter and `profile_page.dart` has no `_sceneFilter`; the grid gets every Scene
+      in the server's order. No board had the chips, so this matches `HandoffProfiles`.
+- [x] Backend: no change, checked: `GET /api/users/<username>/posts` (`list_user_posts`) sorts
+      by `created_at` newest first, live only (your own drafts too, on your own profile).
+- [x] Tests: `acceptance_19_1_test.dart` never checked "Videos", so nothing to update there.
+      New in `profile_seller_test.dart` (light and dark): no All, Videos or chip, and every
+      Scene, videos and photos, in the order sent.
 - [ ] Device. iPhone [ ] Android [ ]
 
 ### 27. Album switcher arrow (Posting)
 Today: "Recents" is text only (`screens/post_page.dart` `PostPickerHeader` ~373, ~462).
 `StudioIcons.chevronDown` exists.
-- [ ] A small down arrow after the album name; the whole name and arrow open the album list.
-- [ ] Tests: `post_pickers_test.dart`.
+- [x] A small down arrow after the album name; the whole name and arrow open the album list.
+      `PostPickerHeader`: `StudioIcons.chevronDown` 16 in Ink, 4 after the name; turns up while
+      the list is open (150 ms, at once with reduced motion) and is read out as expanded or
+      collapsed. A long album name ellipsizes and keeps the arrow. In New piece / New Scene and
+      Edit piece's Add photos. (The Scene draft screen's `PostingBanner` already had one.)
+- [x] Backend: none (albums are on the phone).
+- [x] Tests: `post_pickers_test.dart` album switcher group (7): size, gap and color in light
+      and dark, the name and the arrow both toggle the list, turns up and says expanded, reduced
+      motion, a long name, no arrow when the album can't be switched.
 - [ ] Device. iPhone [ ] Android [ ]
 
 ### 28. Feedback when reordering photos (Posting)

@@ -76,7 +76,6 @@ class _ProfilePageState extends State<ProfilePage>
   /// Set once someone picks a tab, so a reload never moves them (a collector with no pieces
   /// opens on Collection, `ProfileCollector`).
   bool _tabPicked = false;
-  String _sceneFilter = 'all';
   bool _followBusy = false;
   int _profileLoadAttempts = 0;
 
@@ -375,10 +374,6 @@ class _ProfilePageState extends State<ProfilePage>
       _tabPicked = true;
     });
     _loadActiveTab();
-  }
-
-  void _onSceneFilterChanged(String filter) {
-    setState(() => _sceneFilter = filter);
   }
 
   FollowState get _followState {
@@ -883,8 +878,6 @@ class _ProfilePageState extends State<ProfilePage>
                         onDeleteScene: _deleteScene,
                         onPublishPiece: _publishPiece,
                         onPublishScene: _publishScene,
-                        sceneFilter: _sceneFilter,
-                        onSceneFilterChanged: _onSceneFilterChanged,
                         onSeeAllSeries: () =>
                             _openAllSeries(profile, own: isOwnProfile && !widget.viewerMode),
                         onSeriesTap: (series) => _openSeries(series, profile),
