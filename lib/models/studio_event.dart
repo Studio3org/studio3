@@ -1,4 +1,5 @@
 import 'auction_summary.dart';
+import '../utils/dimensions_text.dart';
 
 /// An event's address without the venue's name at its front. A place search gives the full
 /// line ("Dec on Dragon, 1414 Dragon St, Dallas, …") as the address, so under the name it
@@ -32,6 +33,9 @@ class StudioEvent {
     this.category,
     this.coverMediaUrl,
     this.timezoneName,
+    this.timezoneAbbr,
+    this.startsUtcOffset,
+    this.endsUtcOffset,
     this.venueName,
     this.address,
     this.city,
@@ -87,6 +91,14 @@ class StudioEvent {
   /// The IANA zone the host chose. An event happens in one place, so its time should read
   /// the same to everyone rather than being shifted into each reader's own zone.
   final String? timezoneName;
+
+  /// "CST" / "CDT" (the zone at the start), from the server (BACKEND_CHANGES B50).
+  final String? timezoneAbbr;
+
+  /// Minutes from UTC at the start and the end on the event's own clock (B50); null on an
+  /// older server or without a zone, where times read on the phone's clock as before.
+  final int? startsUtcOffset;
+  final int? endsUtcOffset;
 
   final String? venueName;
   final String? address;
@@ -268,30 +280,52 @@ class StudioEvent {
   /// Card line: `Sat · 8PM CST`.
   String get whenLabel {
     final zone = _zoneSuffix;
-    return '${_weekday(startsAt)} · ${_shortTime(startsAt)}$zone';
+    final s = localStart;
+    return '${_weekday(s)} · ${_shortTime(s)}$zone';
   }
 
   /// Detail line: `Sat, Jul 25 · 8:00 – 10:00 PM CST` (`EvDetail`); the first AM / PM is left out
   /// when both times share it.
   String get scheduleLine {
-    final sameDay = startsAt.year == endsAt.year &&
-        startsAt.month == endsAt.month &&
-        startsAt.day == endsAt.day;
-    final date = '${_weekday(startsAt)}, ${_month(startsAt)} ${startsAt.day}';
-    final end = _longTime(endsAt);
-    final sameHalf = (startsAt.hour < 12) == (endsAt.hour < 12);
-    final start = sameDay && sameHalf ? _longTime(startsAt).split(' ').first : _longTime(startsAt);
+    final s = localStart;
+    final e = localEnd;
+    final sameDay = s.year == e.year && s.month == e.month && s.day == e.day;
+    final date = '${_weekday(s)}, ${_month(s)} ${s.day}';
+    final end = _longTime(e);
+    final sameHalf = (s.hour < 12) == (e.hour < 12);
+    final start = sameDay && sameHalf ? _longTime(s).split(' ').first : _longTime(s);
     if (sameDay) return '$date · $start – $end$_zoneSuffix';
-    final endDate = '${_weekday(endsAt)}, ${_month(endsAt)} ${endsAt.day}';
+    final endDate = '${_weekday(e)}, ${_month(e)} ${e.day}';
     return '$date $start – $endDate $end$_zoneSuffix';
   }
 
-  /// "CST" (the event's own zone), or empty when only an IANA name is known.
+  /// The start on the event's own clock (where it happens), for showing it: a Dallas event at
+  /// 8 PM reads 8 PM in New York too, with its zone (B50). [startsAt] stays the moment, for
+  /// comparing with now. On the phone's clock when the server gave no offset.
+  DateTime get localStart => _onEventClock(startsAt, startsUtcOffset);
+
+  /// The end on the event's own clock (see [localStart]).
+  DateTime get localEnd => _onEventClock(endsAt, endsUtcOffset ?? startsUtcOffset);
+
+  static DateTime _onEventClock(DateTime moment, int? offsetMinutes) {
+    if (offsetMinutes == null) return moment.toLocal();
+    final wall = moment.toUtc().add(Duration(minutes: offsetMinutes));
+    // A plain (zone-less) date and time: what the clock on the wall there says.
+    return DateTime(wall.year, wall.month, wall.day, wall.hour, wall.minute, wall.second);
+  }
+
+  /// "CST" (the event's own zone), or empty when it isn't known.
   String get zoneLabel => _zoneSuffix.trim();
 
   /// The event's own zone, not the reader's. An event happens in one place, and shifting its
   /// time into whatever zone the phone is in makes "8PM" wrong for everyone travelling.
   String get _zoneSuffix {
+    final abbr = timezoneAbbr?.trim();
+    // The server's abbreviation goes with its offsets; without them the times are on the
+    // phone's clock, and only an abbreviation the phone itself gave fits those.
+    if (abbr != null && abbr.isNotEmpty && (startsUtcOffset != null || !(timezoneName ?? '').contains('/'))) {
+      return ' $abbr';
+    }
     final zone = timezoneName;
     if (zone == null || zone.isEmpty) return '';
     // An IANA zone ("America/Chicago") is not something to show a reader; an abbreviation
@@ -385,6 +419,9 @@ class StudioEvent {
         category: category,
         coverMediaUrl: coverMediaUrl,
         timezoneName: timezoneName,
+        timezoneAbbr: timezoneAbbr,
+        startsUtcOffset: startsUtcOffset,
+        endsUtcOffset: endsUtcOffset,
         venueName: venueName,
         address: address,
         city: city,
@@ -441,6 +478,9 @@ class StudioEvent {
         if (category != null) 'category': category,
         if (coverMediaUrl != null) 'coverMediaUrl': coverMediaUrl,
         if (timezoneName != null) 'timezone': timezoneName,
+        if (timezoneAbbr != null) 'timezoneAbbr': timezoneAbbr,
+        if (startsUtcOffset != null) 'startsAtUtcOffset': startsUtcOffset,
+        if (endsUtcOffset != null) 'endsAtUtcOffset': endsUtcOffset,
         if (venueName != null) 'venueName': venueName,
         if (address != null) 'address': address,
         if (city != null) 'city': city,
@@ -476,6 +516,9 @@ class StudioEvent {
       category: json['category'] as String?,
       coverMediaUrl: json['coverMediaUrl'] as String?,
       timezoneName: json['timezone'] as String?,
+      timezoneAbbr: json['timezoneAbbr'] as String?,
+      startsUtcOffset: (json['startsAtUtcOffset'] as num?)?.toInt(),
+      endsUtcOffset: (json['endsAtUtcOffset'] as num?)?.toInt(),
       venueName: json['venueName'] as String?,
       address: json['address'] as String?,
       city: json['city'] as String?,
@@ -804,6 +847,10 @@ class EventLineupItem {
     this.artistUsername,
     this.artistName,
     this.pieceStatus,
+    this.yearCreated,
+    this.medium,
+    this.mediums = const [],
+    this.dimensions,
     this.auction,
     this.approvalStatus,
     this.listingEnded,
@@ -828,6 +875,15 @@ class EventLineupItem {
   final String? artistUsername;
   final String? artistName;
   final String? pieceStatus;
+
+  /// The piece's own facts, for the printed QR label (BACKEND_CHANGES B51); null and empty
+  /// from an older server.
+  final int? yearCreated;
+  final String? medium;
+  final List<String> mediums;
+
+  /// "24x36 in", as [dimensionsText] reads it.
+  final String? dimensions;
 
   /// Live auction state, on `bid` entries only.
   ///
@@ -914,6 +970,10 @@ class EventLineupItem {
         artistUsername: json['artistUsername'] as String?,
         artistName: json['artistName'] as String?,
         pieceStatus: json['pieceStatus'] as String?,
+        yearCreated: (json['yearCreated'] as num?)?.toInt(),
+        medium: json['medium'] as String?,
+        mediums: (json['mediums'] as List?)?.whereType<String>().toList() ?? const [],
+        dimensions: dimensionsText(json['dimensions']),
         auction: json['auction'] is Map<String, dynamic>
             ? AuctionSummary.maybeFrom(json['auction'] as Map<String, dynamic>)
             : null,

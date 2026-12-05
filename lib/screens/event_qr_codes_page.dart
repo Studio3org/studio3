@@ -150,13 +150,19 @@ class _EventQrCodesPageState extends State<EventQrCodesPage> {
                   onPressed: _buildingPdf ? null : _downloadPdf,
                 ),
                 const SizedBox(height: 20),
-                _QrCard(title: widget.eventTitle, subtitle: 'The event itself', url: codes.eventUrl),
+                _QrCard(
+                  title: widget.eventTitle,
+                  subtitle: 'The event itself',
+                  url: codes.eventUrl,
+                  label: QrLabel(url: codes.eventUrl, title: widget.eventTitle),
+                ),
                 for (final piece in codes.pieces) ...[
                   const SizedBox(height: 12),
                   _QrCard(
                     title: piece.title ?? 'Untitled',
                     subtitle: [if (piece.artistName != null) piece.artistName!, piece.modeLabel].join(' · '),
                     url: piece.url,
+                    label: QrLabel.fromCode(piece, event: widget.eventTitle),
                   ),
                 ],
               ],
@@ -168,11 +174,14 @@ class _EventQrCodesPageState extends State<EventQrCodesPage> {
 /// One code: a Card at radius 14 with a Line, the code on white (it must scan in either theme),
 /// the title 15/500, the line 12 Graphite and three 13/500 text actions.
 class _QrCard extends StatelessWidget {
-  const _QrCard({required this.title, required this.subtitle, required this.url});
+  const _QrCard({required this.title, required this.subtitle, required this.url, required this.label});
 
   final String title;
   final String subtitle;
   final String url;
+
+  /// What "Share code" saves: the printable label (`HostQRLabel`).
+  final QrLabel label;
 
   @override
   Widget build(BuildContext context) {
@@ -241,7 +250,7 @@ class _QrCard extends StatelessWidget {
                       label: 'Share code',
                       onTap: () async {
                         try {
-                          await QrImageShare.share(title: title, url: url);
+                          await QrImageShare.share(label);
                         } catch (_) {
                           if (context.mounted) {
                             showStudioToast(context, 'Could not share that code.', icon: null);

@@ -75,7 +75,9 @@ app can ship before the backend.
 | [x] | B46 | Share pages show only public things; a profile share page; Scene and profile links in the iPhone app-link file (testing fix #20; built 2026-12-04, committed `111923f`) | Every Share | none |
 | [x] | B47 | The Events tab's Home order: `home` on browse and `scope=home` (testing fix #21; built 2026-12-04, committed `111923f`) | `EvTab` Home | none |
 | [x] | B48 | Sign-in code messages say "code", not "OTP" (testing fix #23; built 2026-12-04, committed `c1b6be8`) | `SignIn2Code` error | none |
-| [x] | B49 | The venue's pin is checked on create and edit: both or neither, numbers, in range (testing fix #29; built 2026-12-05, not committed) | `EvDetail` map, Directions | none |
+| [x] | B49 | The venue's pin is checked on create and edit: both or neither, numbers, in range (testing fix #29; built 2026-12-05, committed `d0378b8`) | `EvDetail` map, Directions | none |
+| [x] | B50 | Times on the event's own clock: `timezoneAbbr` and the UTC offsets at the start and end (testing fix #30; built 2026-12-05, not committed) | `EvTicket` STARTS; every event time | none (`tzdata` package) |
+| [x] | B51 | Year, medium and size on the QR codes list and the lineup, for the printed label (testing fix #31; built 2026-12-05, not committed) | `HostQRLabel` | none |
 | [ ] | — | [Server bugs found while building auctions](#server-bugs-found-while-building-auctions) (6 besides B16) | Bidding | — |
 
 The server has to be redeployed for B3–B5 to be live.
@@ -1099,7 +1101,57 @@ stored on the server.
 
 ---
 
-## B49. The venue's pin is checked on create and edit — Done 2026-12-05 (not committed yet)
+## B51. The printed QR label's year, medium and size — Done 2026-12-05 (not committed yet)
+
+**Why.** Testing fix #31 replaces the bare 1024 px code with a printable label (`HostQRLabel`,
+600 × 900, about 4 × 6 in): the artist, the title, YEAR, MEDIUM and SIZE, the code, never the
+price. The QR codes list (`GET /api/events/:id/qr-codes`, the "Codes for the room" screen) had
+none of the three facts, and nor did an event's `lineup`, so the host page couldn't print them
+for a piece on a saved event either (only for pieces just picked from a portfolio).
+
+- [x] `GET /api/events/:id/qr-codes`: each entry also has `yearCreated`, `medium`, `mediums`
+      and `dimensions`, as the piece's own JSON has them (`events_controller.qr_code_entry`).
+      `priceCents` stays for the host's list; the label doesn't print it.
+- [x] `GET /api/events/:id` (and every other response with a `lineup`): each lineup entry has
+      the same four (`lineup_entry_to_dict`). They are the piece's public facts, shown on its
+      own page already.
+- [x] `docs/API.md`: the QR codes section.
+- [x] Tests: `tests/unit/test_qr_label_fields_b51.py` (4, pass here, no database: a code and a
+      lineup entry carry the facts; a bare piece gives nulls and `[]`; a missing piece or
+      artist is fine); `tests/api/test_app_links.py::test_each_code_carries_the_label_facts_but_the_label_needs_no_price`
+      (needs `studio3_test`: the codes list and the event's lineup both carry them).
+
+No migration (read only). An older app ignores the new keys.
+
+---
+
+## B50. Times on the event's own clock — Done 2026-12-05 (not committed yet)
+
+**Why.** Testing fix #30 puts STARTS with its zone on the ticket ("8:00 PM CST"). An event with
+a location stores an IANA zone (`America/Chicago`, B28), which the app can neither turn into
+"CST" nor use to read the time on the event's clock, so it showed every time on the phone's
+clock with no zone at all: a Dallas event at 8 PM read 9 PM, unlabelled, on a phone in New York.
+
+- [x] `src/modules/events/event_time.py`, `zone_fields(event)`: `timezoneAbbr` ("CST" / "CDT"
+      at the start; "GMT-3" or "GMT+5:30" for a zone without letters), `startsAtUtcOffset` and
+      `endsAtUtcOffset` (minutes; they differ across a daylight-saving change). A zone the
+      phone sent itself ("CST", no `/`) is kept as the abbreviation with no offsets. No zone,
+      or one the server doesn't know: nothing extra.
+- [x] On every event card (`events_controller.event_card`), so lists, detail, tickets and
+      Your events all have them.
+- [x] `requirements.txt`: `tzdata` (Windows and slim images have no zone database for
+      `zoneinfo`).
+- [x] `docs/API.md`: "Times on the event's own clock (B50)".
+- [x] Tests: `tests/unit/test_event_time_b50.py` (8, pass here): Chicago in winter and summer,
+      a run across the clock change, letterless zones, a stored time without a zone, UTC, the
+      phone's own abbreviation, no zone or an unknown one.
+
+No migration. The app reads every time through `StudioEvent.localStart` / `localEnd` (the
+event's clock when the offsets are there, the phone's as before when not).
+
+---
+
+## B49. The venue's pin is checked on create and edit — Done 2026-12-05 (committed `d0378b8`)
 
 **Why.** Testing fix #29 draws a live map of the venue from the event's `latitude` and
 `longitude`, and Directions has always gone to them. The server stored whatever it was sent:

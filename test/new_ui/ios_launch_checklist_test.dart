@@ -128,7 +128,7 @@ void main() {
     });
   });
 
-  group('sharing codes as images', () {
+  group('sharing codes as printable labels', () {
     final calls = <Map<Object?, Object?>>[];
     late Directory tmp;
 
@@ -157,11 +157,13 @@ void main() {
       expect(args['originHeight'], greaterThan(0));
     }
 
-    testWidgets('one code: the PNG and the link go out, anchored even without a button', (tester) async {
-      await tester.runAsync(() => QrImageShare.share(title: 'Bodies in Color', url: 'https://studio-3.co/p/1'));
+    testWidgets('one label: the PNG and the link go out, anchored even without a button', (tester) async {
+      await tester.runAsync(
+        () => QrImageShare.share(const QrLabel(title: 'Bodies in Color', url: 'https://studio-3.co/p/1')),
+      );
       final args = calls.single;
       final paths = (args['paths'] as List).cast<String>();
-      expect(paths.single, endsWith('bodies-in-color-code.png'));
+      expect(paths.single, endsWith('bodies-in-color-qr-label.png'));
       expect(File(paths.single).lengthSync(), greaterThan(0));
       expect((args['mimeTypes'] as List).single, 'image/png');
       expect(args['text'], 'Bodies in Color\nhttps://studio-3.co/p/1');
@@ -170,22 +172,26 @@ void main() {
 
     testWidgets('a given anchor is kept', (tester) async {
       await tester.runAsync(
-        () => QrImageShare.share(title: 'A', url: 'https://studio-3.co/p/2', origin: const Rect.fromLTWH(10, 20, 30, 40)),
+        () => QrImageShare.share(
+          const QrLabel(title: 'A', url: 'https://studio-3.co/p/2'),
+          origin: const Rect.fromLTWH(10, 20, 30, 40),
+        ),
       );
       final args = calls.single;
       expect([args['originX'], args['originY'], args['originWidth'], args['originHeight']], [10, 20, 30, 40]);
     });
 
-    testWidgets('Download all: every code, names kept apart, anchored', (tester) async {
+    testWidgets('Download all: every label, names kept apart, anchored', (tester) async {
       await tester.runAsync(
-        () => QrImageShare.shareAll([
-          (title: 'Dusk', url: 'https://studio-3.co/p/1'),
-          (title: 'Dusk', url: 'https://studio-3.co/p/2'),
+        () => QrImageShare.shareAll(const [
+          QrLabel(title: 'Dusk', url: 'https://studio-3.co/p/1'),
+          QrLabel(title: 'Dusk', url: 'https://studio-3.co/p/2'),
         ]),
       );
       final args = calls.single;
       final paths = (args['paths'] as List).cast<String>();
-      expect(paths.map((p) => p.split(Platform.pathSeparator).last.split('/').last), ['dusk-code.png', 'dusk-2-code.png']);
+      expect(paths.map((p) => p.split(Platform.pathSeparator).last.split('/').last), ['dusk-qr-label.png', 'dusk-2-qr-label.png']);
+      expect(args['text'], 'Dusk\nhttps://studio-3.co/p/1\n\nDusk\nhttps://studio-3.co/p/2');
       expectAnchored(args);
     });
   });

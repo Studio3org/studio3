@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:studio3/screens/event_ticket_page.dart' show TicketHoloEdge;
 
 /// Runs before every test file under `test/` (Flutter picks this file up by name).
 ///
@@ -23,6 +24,9 @@ Future<void> testExecutable(FutureOr<void> Function() testMain) async {
   final dir = Directory.systemTemp.createTempSync('studio3_test_db');
   await databaseFactory.setDatabasesPath(dir.path);
   await _preloadBundledFonts();
+  // The ticket's drifting edge never stops, so a screen with a ticket would never settle;
+  // its own tests (ev_ticket_test.dart) turn it back on.
+  TicketHoloEdge.debugAnimate = false;
   await testMain();
 }
 

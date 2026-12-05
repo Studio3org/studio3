@@ -85,7 +85,9 @@ class HostDateSelection {
       endDate: multi ? DateTime(e.endsAt.year, e.endsAt.month, e.endsAt.day) : null,
       start: TimeOfDay.fromDateTime(e.startsAt),
       end: TimeOfDay.fromDateTime(e.endsAt),
-      zone: e.zoneLabel.isNotEmpty ? e.zoneLabel : hostZone(),
+      // The sheet edits on the phone's clock, so it names the phone's zone unless the event's
+      // own label is the phone's (no server offset, B50).
+      zone: e.startsUtcOffset == null && e.zoneLabel.isNotEmpty ? e.zoneLabel : hostZone(),
     );
   }
 }

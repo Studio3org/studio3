@@ -3,25 +3,25 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
-import '../../config/app_link_config.dart';
 import '../../utils/qr_image_share.dart';
 import '../studio/studio.dart';
 
 /// Piece link and QR code (`HostPieceQR`): a sheet with the piece (42 × 56, title 16/500,
 /// "artist · price" 13), the code on a white card (radius 16, a Line, 16 padding), the link
-/// in Mono 13 with Copy link, what scanning does, Download QR code (a print-size image) and, once
-/// the event exists, "Download all N QR codes".
+/// in Mono 13 with Copy link, what scanning does, Download QR code (the printable label,
+/// `HostQRLabel`: [label] says what is on it, never the price) and, once the event exists,
+/// "Download all N QR codes".
 Future<void> showHostPieceQrSheet(
   BuildContext context, {
-  required String pieceId,
-  required String title,
+  required QrLabel label,
   String? artistName,
   String? priceLabel,
   String? imageUrl,
   int? allCount,
   VoidCallback? onDownloadAll,
 }) {
-  final url = AppLinkConfig.pieceUrl(pieceId);
+  final url = label.url;
+  final title = label.title;
   return showStudioSheet<void>(
     context: context,
     builder: (sheetContext) {
@@ -136,8 +136,7 @@ Future<void> showHostPieceQrSheet(
                 // iPad anchors the share sheet to the sheet it came from.
                 final box = sheetContext.findRenderObject() as RenderBox?;
                 await QrImageShare.share(
-                  title: title,
-                  url: url,
+                  label,
                   origin: box == null || !box.hasSize ? null : box.localToGlobal(Offset.zero) & box.size,
                 );
               } catch (_) {

@@ -367,6 +367,11 @@ class _HostEventPageState extends State<HostEventPage> {
             priceCents: item.priceCents,
             authorName: item.artistName,
             authorUsername: item.artistUsername,
+            // For the printed QR label (B51).
+            yearCreated: item.yearCreated,
+            medium: item.medium,
+            mediums: item.mediums,
+            dimensions: item.dimensions,
           ),
           mode: switch (item.mode) {
             'sale' => EventPieceMode.sale,
@@ -1065,13 +1070,18 @@ class _HostEventPageState extends State<HostEventPage> {
   /// Every tagged piece's code at once ("Download all", `HostPieceQR`).
   Future<void> _downloadAllCodes() async {
     try {
-      await QrImageShare.shareAll([
-        for (final p in _pieces) (title: p.piece.title, url: AppLinkConfig.pieceUrl(p.piece.id)),
-      ]);
+      await QrImageShare.shareAll([for (final p in _pieces) _qrLabel(p.piece)]);
     } catch (_) {
       if (mounted) showStudioToast(context, 'Could not save those codes.', icon: null);
     }
   }
+
+  /// The printed label for a tagged piece (`HostQRLabel`): its facts and the event's name.
+  QrLabel _qrLabel(PieceSummary piece) => QrLabel.fromPiece(
+        piece,
+        url: AppLinkConfig.pieceUrl(piece.id),
+        event: _title.text.trim().isEmpty ? null : _title.text.trim(),
+      );
 
   /// "a title, a cover and a date".
   static String _listJoin(List<String> items) =>
@@ -1172,8 +1182,7 @@ class _HostEventPageState extends State<HostEventPage> {
                 onRemove: () => setState(() => _pieces.removeAt(i)),
                 onQr: () => showHostPieceQrSheet(
                   context,
-                  pieceId: _pieces[i].piece.id,
-                  title: _pieces[i].piece.title,
+                  label: _qrLabel(_pieces[i].piece),
                   artistName: _pieces[i].piece.authorName,
                   priceLabel: _pieces[i].mode == EventPieceMode.featured ? null : _priceLine(_pieces[i]),
                   imageUrl: eventPieceCoverUrl(_pieces[i].piece),

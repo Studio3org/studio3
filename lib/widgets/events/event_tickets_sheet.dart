@@ -37,7 +37,7 @@ Color _pickedBorder(BuildContext context) =>
 /// `Sat, Nov 21 · 8:00 PM CST`: every event time shows the event's zone (`NoteEvDetail`), when
 /// it is known.
 String eventStartLabel(StudioEvent e) {
-  final d = e.startsAt;
+  final d = e.localStart; // the event's own clock (B50)
   final hour = d.hour % 12 == 0 ? 12 : d.hour % 12;
   final suffix = d.hour < 12 ? 'AM' : 'PM';
   final zone = e.zoneLabel.isEmpty ? '' : ' ${e.zoneLabel}';

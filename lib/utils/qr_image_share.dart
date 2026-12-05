@@ -1,91 +1,69 @@
 import 'dart:io';
-import 'dart:typed_data';
-import 'dart:ui' as ui;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:path_provider/path_provider.dart';
-import 'package:qr_flutter/qr_flutter.dart';
 import 'package:share_plus/share_plus.dart';
 
+import 'qr_label_image.dart';
 import 'system_share.dart';
 
-/// Sharing one code as an image.
+export 'qr_label_image.dart' show QrLabel;
+
+/// Sharing a piece's code as a printable label (`HostQRLabel`, testing fix #31): "Download QR
+/// code" on a tagged piece, "Download all" on the host's event page, and "Share code" on the
+/// QR codes list.
 ///
 /// The PDF covers a whole room's worth of cards. This covers the other half of the job: a
-/// host messaging one artist "here's the code for your piece", or dropping a single code
-/// into a poster or an Instagram story.
-///
-/// Rendered straight from the QR painter rather than screenshotted from the widget tree, so
-/// the image is exactly the code at whatever size is asked for — no surrounding UI, no device
-/// pixel ratio to reason about, and no dependency on the code being on screen at the time.
+/// host saving one label to print at 4 × 6 in, messaging one artist "here's the code for
+/// your piece", or saving every label at once. Drawn by [QrLabelImage] rather than
+/// screenshotted from the widget tree, so the image is the same on every phone and needs
+/// nothing on screen.
 abstract final class QrImageShare {
   QrImageShare._();
 
-  /// Big enough to stay sharp if somebody drops it into a poster or prints it on its own.
-  static const _size = 1024.0;
+  /// Set in widget tests to see which labels a button would share, without rendering or
+  /// opening the share sheet.
+  @visibleForTesting
+  static void Function(List<QrLabel> labels)? debugOnShare;
 
-  /// Render [url] as a PNG.
-  static Future<Uint8List> render(String url, {double size = _size}) async {
-    final painter = QrPainter(
-      data: url,
-      version: QrVersions.auto,
-      // Matches the printed card. A code shared as an image is just as likely to end up on
-      // a wall as one from the PDF.
-      errorCorrectionLevel: QrErrorCorrectLevel.M,
-      // Black on transparent would vanish against a dark chat background, and a QR needs
-      // its light quiet zone to scan at all.
-      emptyColor: const Color(0xFFFFFFFF),
-    );
-    final image = await painter.toImage(size);
-    final data = await image.toByteData(format: ui.ImageByteFormat.png);
-    if (data == null) {
-      throw StateError('Could not render the code as an image.');
-    }
-    return data.buffer.asUint8List();
-  }
-
-  /// Render and hand to the system share sheet.
+  /// Render [label] and hand it to the system share sheet ("Save Image" keeps it).
   ///
-  /// The URL goes along as the share text, so a recipient whose app strips the image — or
-  /// who simply cannot scan a code on the screen they are reading it from — still has
-  /// something to tap.
-  static Future<void> share({
-    required String url,
-    required String title,
-    Rect? origin,
-  }) async {
-    final bytes = await render(url);
+  /// The link goes along as the share text, so a recipient whose app strips the image, or who
+  /// can't scan a code on the screen they are reading it from, still has something to tap.
+  static Future<void> share(QrLabel label, {Rect? origin}) async {
+    if (debugOnShare case final hook?) return hook([label]);
     final dir = await getTemporaryDirectory();
-    final file = File('${dir.path}/${_slug(title)}-code.png');
-    await file.writeAsBytes(bytes);
+    final file = File('${dir.path}/${_slug(label.title)}-qr-label.png');
+    await file.writeAsBytes(await QrLabelImage.render(label));
 
     await SharePlus.instance.share(
       ShareParams(
-        text: '$title\n$url',
+        text: '${label.title}\n${label.url}',
         files: [XFile(file.path, mimeType: 'image/png')],
         sharePositionOrigin: origin ?? SystemShare.recentTap() ?? _screenCentre(),
       ),
     );
   }
 
-  /// Render every code and hand them to the share sheet together (`HostPieceQR` "Download
-  /// all"), with each title and link as the text.
-  static Future<void> shareAll(List<({String title, String url})> codes, {Rect? origin}) async {
+  /// Render every label and hand them to the share sheet together (`HostPieceQR` "Download
+  /// all"), with each title and link as the text. Two pieces with one title get their own files.
+  static Future<void> shareAll(List<QrLabel> labels, {Rect? origin}) async {
+    if (debugOnShare case final hook?) return hook(labels);
     final dir = await getTemporaryDirectory();
     final files = <XFile>[];
     final used = <String>{};
-    for (final code in codes) {
-      var name = _slug(code.title);
+    for (final label in labels) {
+      var name = _slug(label.title);
       for (var n = 2; !used.add(name); n++) {
-        name = '${_slug(code.title)}-$n';
+        name = '${_slug(label.title)}-$n';
       }
-      final file = File('${dir.path}/$name-code.png');
-      await file.writeAsBytes(await render(code.url));
+      final file = File('${dir.path}/$name-qr-label.png');
+      await file.writeAsBytes(await QrLabelImage.render(label));
       files.add(XFile(file.path, mimeType: 'image/png'));
     }
     await SharePlus.instance.share(
       ShareParams(
-        text: codes.map((c) => '${c.title}\n${c.url}').join('\n\n'),
+        text: labels.map((l) => '${l.title}\n${l.url}').join('\n\n'),
         files: files,
         sharePositionOrigin: origin ?? SystemShare.recentTap() ?? _screenCentre(),
       ),

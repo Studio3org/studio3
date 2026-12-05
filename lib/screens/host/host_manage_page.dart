@@ -96,7 +96,7 @@ class _HostManagePageState extends State<HostManagePage> {
     final now = widget.debugNow ?? DateTime.now();
     final width = MediaQuery.sizeOf(context).width - 48;
     final zone = e.zoneLabel.isEmpty ? '' : ' ${e.zoneLabel}';
-    final when = '${_day(e.startsAt)} · ${_time(e.startsAt)}$zone';
+    final when = '${_day(e.localStart)} · ${_time(e.localStart)}$zone';
     final active = e.isPublished && !e.isOver;
     final scanning = e.isPublished || e.status == 'archived';
     final going = e.capacity == null ? '${e.rsvpCount}' : '${e.rsvpCount} of ${e.capacity}';
@@ -275,7 +275,7 @@ class _HostManagePageState extends State<HostManagePage> {
             bottom: 0,
             child: StudioBottomBar(
               left: StudioBottomBarInfo(label: 'Going', value: going, mono: true, monoSize: 17),
-              right: StudioBottomBarInfo(label: 'Doors open', value: '${_time(e.startsAt)}$zone', mono: true, monoSize: 17),
+              right: StudioBottomBarInfo(label: 'Doors open', value: '${_time(e.localStart)}$zone', mono: true, monoSize: 17),
               button: StudioButton(label: 'Check in guests', onPressed: scanning ? _checkIn : null),
             ),
           ),
