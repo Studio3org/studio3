@@ -310,6 +310,11 @@ void main() {
       await tester.tap(find.text('Save'));
       await _settle(tester);
       expect(_server.bodies('/api/user/me').last!['website'], 'jordanlee.studio');
+      // Testing fix #25: no Pinned banner, and a save leaves the server's banner fields alone.
+      expect(
+        _server.bodies('/api/user/me').last!.keys.where((k) => k.startsWith('banner')),
+        isEmpty,
+      );
       await tester.pump(const Duration(seconds: 3));
     });
 

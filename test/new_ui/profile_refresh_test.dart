@@ -92,7 +92,7 @@ void main() {
     expect(server.requests, isEmpty, reason: 'from the save itself, no GET to wait for');
     expect(UserService.instance.peekMeCached()!.name, 'Amara O.', reason: 'Settings and Edit profile paint it too');
 
-    // The Upcoming show card, which a save's reply leaves out, is kept.
+    // A field the save's reply leaves out (the profile's next event) is kept.
     final raw = CacheService.instance.peekCache<Map<String, dynamic>>(
       key: 'user.me',
       parse: (json) => json['data'] as Map<String, dynamic>,

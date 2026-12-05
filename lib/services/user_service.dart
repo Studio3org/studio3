@@ -95,14 +95,10 @@ class UserService {
     String? coverPhotoUrl,
     double? latitude,
     double? longitude,
-    String? bannerAutoRule,
     String? messagePermission,
     String? profileVisibility,
     String? themePreference,
     String? phone,
-    bool updateBannerTarget = false,
-    String? bannerTargetType,
-    String? bannerTargetId,
     List<String>? profileMediums,
     bool? collectionPrivate,
   }) async {
@@ -123,7 +119,6 @@ class UserService {
     if (coverPhotoUrl != null) body['coverPhotoUrl'] = coverPhotoUrl;
     if (latitude != null) body['latitude'] = latitude;
     if (longitude != null) body['longitude'] = longitude;
-    if (bannerAutoRule != null) body['bannerAutoRule'] = bannerAutoRule;
     if (messagePermission != null) body['messagePermission'] = messagePermission;
     if (profileVisibility != null) body['profileVisibility'] = profileVisibility;
     if (themePreference != null) body['themePreference'] = themePreference;
@@ -133,14 +128,6 @@ class UserService {
     if (profileMediums != null) body['profileMediums'] = profileMediums;
     // Private Collection (B34).
     if (collectionPrivate != null) body['collectionPrivate'] = collectionPrivate;
-    // Backend requires bannerTargetType/Id sent together (both null clears
-    // the manual pin) — only include them when the caller explicitly wants
-    // to change the pin, since plain nullable params can't tell "unset" from
-    // "don't touch".
-    if (updateBannerTarget) {
-      body['bannerTargetType'] = bannerTargetType;
-      body['bannerTargetId'] = bannerTargetId;
-    }
     final json = await _api.patch('/api/user/me', body: body);
     final data = _api.extractData(json) as Map<String, dynamic>;
     final profile = UserProfile.fromJson(data);

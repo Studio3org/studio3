@@ -36,7 +36,6 @@ import 'profile/widgets/profile_locked_placeholder.dart';
 import 'profile/widgets/profile_tab_content.dart';
 import 'profile/widgets/profile_tabs.dart';
 import 'profile/widgets/profile_viewer_mode_capsule.dart';
-import 'event_detail_page.dart' show openEventDetail;
 import 'reels_page.dart' show routeObserver;
 import 'seller_analytics_page.dart';
 import '../utils/require_login.dart';
@@ -809,13 +808,6 @@ class _ProfilePageState extends State<ProfilePage>
                       scenesCount: _scenes.length,
                       savesCount: profile?.savesCount,
                       collectedCount: profile?.collectedCount,
-                      upcomingEvent: profile?.upcomingEvent,
-                      onOpenEvent: profile?.upcomingEvent == null
-                          ? null
-                          : () => openEventDetail(context, profile!.upcomingEvent!),
-                      onEventTickets: profile?.upcomingEvent == null
-                          ? null
-                          : () => openEventDetail(context, profile!.upcomingEvent!, openTickets: true),
                       sellerMode: sellerEnabled,
                       // A private account is never a seller: its stats are a collector's.
                       collectorMode: collectorMode || locked,

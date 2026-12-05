@@ -1,5 +1,4 @@
 import 'piece_summary.dart';
-import 'studio_event.dart';
 
 class UserProfile {
   const UserProfile({
@@ -34,17 +33,12 @@ class UserProfile {
     this.followRequestPending = false,
     this.tastePreferences,
     this.savedPieces = const [],
-    this.banner,
-    this.bannerTargetType,
-    this.bannerTargetId,
-    this.bannerAutoRule = 'none',
     this.messagePermission = 'everyone',
     this.profileVisibility = 'public',
     this.notificationPreferences,
     this.isLocked = false,
     this.followingKnown = true,
     this.statsKnown = true,
-    this.upcomingEvent,
     this.profileMediums = const [],
     this.artistsCount,
     this.collectionPrivate,
@@ -83,10 +77,6 @@ class UserProfile {
   final bool followRequestPending;
   final Map<String, dynamic>? tastePreferences;
   final List<PieceSummary> savedPieces;
-  final ProfileBanner? banner;
-  final String? bannerTargetType;
-  final String? bannerTargetId;
-  final String bannerAutoRule;
   final String messagePermission;
   final String profileVisibility;
   final NotificationPreferences? notificationPreferences;
@@ -113,10 +103,6 @@ class UserProfile {
   /// Private Collection (`SettingsPrivacy`, B34), on your own profile only. Null from a server
   /// that doesn't have it, and then the switch isn't shown.
   final bool? collectionPrivate;
-
-  /// The profile's Upcoming show (`ProfileSeller`, `ProfileOwn`): the soonest published event
-  /// they host that hasn't ended (BACKEND_CHANGES B27). Null when there is none.
-  final StudioEvent? upcomingEvent;
 
   bool get isPrivate => profileVisibility == 'private';
 
@@ -164,12 +150,6 @@ class UserProfile {
       followRequestPending: json['followRequestPending'] as bool? ?? false,
       tastePreferences: json['tastePreferences'] as Map<String, dynamic>?,
       savedPieces: _parseSavedPieces(json),
-      banner: json['banner'] is Map<String, dynamic>
-          ? ProfileBanner.fromJson(json['banner'] as Map<String, dynamic>)
-          : null,
-      bannerTargetType: json['bannerTargetType'] as String?,
-      bannerTargetId: json['bannerTargetId'] as String?,
-      bannerAutoRule: json['bannerAutoRule'] as String? ?? 'none',
       // A locked profile shows Message only when the owner takes messages from everyone
       // (`ProfilePrivate`); when the server doesn't say (before B36), it stays off.
       messagePermission: json['messagePermission'] as String? ?? (isLocked ? 'no_one' : 'everyone'),
@@ -183,9 +163,6 @@ class UserProfile {
       isLocked: isLocked,
       followingKnown: !isLocked || json['followingCount'] != null || json['following'] != null,
       statsKnown: !isLocked || json['collectedCount'] != null || json['savesCount'] != null,
-      upcomingEvent: json['upcomingEvent'] is Map<String, dynamic>
-          ? StudioEvent.fromJson(json['upcomingEvent'] as Map<String, dynamic>)
-          : null,
       profileMediums:
           (json['profileMediums'] as List?)?.whereType<String>().where((m) => m.trim().isNotEmpty).take(3).toList() ??
           const [],
@@ -231,17 +208,12 @@ class UserProfile {
       followRequestPending: followRequestPending ?? this.followRequestPending,
       tastePreferences: tastePreferences,
       savedPieces: savedPieces,
-      banner: banner,
-      bannerTargetType: bannerTargetType,
-      bannerTargetId: bannerTargetId,
-      bannerAutoRule: bannerAutoRule,
       messagePermission: messagePermission,
       profileVisibility: profileVisibility,
       notificationPreferences: notificationPreferences,
       isLocked: isLocked,
       followingKnown: followingKnown,
       statsKnown: statsKnown,
-      upcomingEvent: upcomingEvent,
       profileMediums: profileMediums,
       artistsCount: artistsCount,
       collectionPrivate: collectionPrivate,
@@ -281,24 +253,6 @@ class UserProfile {
 
   String get followingFollowers =>
       '$followingCount following · $followersCount followers';
-}
-
-/// Resolved profile "magnum opus" banner — either a manually-pinned piece/post
-/// or one computed by the backend per `bannerAutoRule`.
-class ProfileBanner {
-  const ProfileBanner({this.targetType, this.targetId, this.mediaUrl});
-
-  final String? targetType;
-  final String? targetId;
-  final String? mediaUrl;
-
-  factory ProfileBanner.fromJson(Map<String, dynamic> json) {
-    return ProfileBanner(
-      targetType: json['targetType'] as String?,
-      targetId: json['targetId'] as String?,
-      mediaUrl: json['mediaUrl'] as String?,
-    );
-  }
 }
 
 /// `notificationPreferences` blob from `GET /api/user/me` /

@@ -10,12 +10,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:studio3/models/auth_user.dart';
 import 'package:studio3/screens/available_piece_detail_page.dart';
 import 'package:studio3/screens/conversation_thread_page.dart';
-import 'package:studio3/screens/event_detail_page.dart';
 import 'package:studio3/screens/piece_detail_page.dart';
 import 'package:studio3/screens/profile_page.dart';
 import 'package:studio3/screens/profile/profile_all_series_page.dart';
 import 'package:studio3/screens/profile/widgets/profile_tabs.dart';
-import 'package:studio3/screens/profile/widgets/profile_upcoming_show.dart';
 import 'package:studio3/screens/series_view_page.dart';
 import 'package:studio3/services/api_client.dart';
 import 'package:studio3/services/auth_session.dart';
@@ -414,39 +412,18 @@ void main() {
       await tester.pump(const Duration(seconds: 11));
     });
 
-    testWidgets('Upcoming show ($theme, B27): the card between the bio and the stats opens the show; '
-        'Tickets opens Choose tickets', (tester) async {
+    // Testing fix #25 (decision #25): no "UPCOMING SHOW" card, even when the server still sends
+    // the profile's next event (its fields stay for older apps).
+    testWidgets('no Upcoming show card ($theme), whatever the server sends', (tester) async {
       _server.amaraShow = true;
       setBoardViewport(tester, height: 1200);
       await _open(tester, const ProfilePage(username: 'amara'), dark: dark);
 
-      final card = find.byType(ProfileUpcomingShow);
-      expect(card, findsOneWidget);
-      expect(find.text('UPCOMING SHOW'), findsOneWidget);
-      expect(find.text('Bodies in Color: the show'), findsOneWidget);
-      expect(find.textContaining('Dec on Dragon · '), findsOneWidget);
-      expect(tester.getTopLeft(find.text('Oil on canvas.')).dy, lessThan(tester.getTopLeft(card).dy));
-      expect(tester.getBottomLeft(card).dy, lessThan(tester.getTopLeft(find.text('saves')).dy));
-      // Tickets: a 44 target.
-      expect(tester.getSize(find.bySemanticsLabel('Tickets')).height, greaterThanOrEqualTo(44));
-
-      await _tap(tester, find.text('Bodies in Color: the show'));
-      expect(find.byType(EventDetailPage), findsOneWidget);
-      expect(tester.widget<EventDetailPage>(find.byType(EventDetailPage)).openTickets, isFalse);
-      Navigator.of(tester.element(find.byType(EventDetailPage))).pop();
-      await _settle(tester);
-
-      await _tap(tester, find.bySemanticsLabel('Tickets'));
-      expect(tester.widget<EventDetailPage>(find.byType(EventDetailPage)).openTickets, isTrue);
+      expect(find.text('Oil on canvas.'), findsOneWidget, reason: 'the profile is there');
+      expect(find.text('UPCOMING SHOW'), findsNothing);
+      expect(find.text('Bodies in Color: the show'), findsNothing);
+      expect(find.bySemanticsLabel('Tickets'), findsNothing);
       expect(tester.takeException(), isNull);
-      await tester.pump(const Duration(seconds: 11));
-    });
-
-    testWidgets('no Upcoming show ($theme) when nothing is coming up', (tester) async {
-      setBoardViewport(tester, height: 1200);
-      await _open(tester, const ProfilePage(username: 'amara'), dark: dark);
-
-      expect(find.byType(ProfileUpcomingShow), findsNothing);
       await tester.pump(const Duration(seconds: 11));
     });
 

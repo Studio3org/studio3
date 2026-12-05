@@ -28,8 +28,7 @@ class PieceRelatedScenesRow extends StatelessWidget {
 
   final List<RelatedScene> scenes;
 
-  /// The header, its spacing and padding; the earlier piece body (restored
-  /// `PieceFigmaDetailBody`) sets its own.
+  /// The header, its spacing and padding; each page that shows the row sets its own.
   final String title;
   final double gap;
   final EdgeInsets headerPadding;

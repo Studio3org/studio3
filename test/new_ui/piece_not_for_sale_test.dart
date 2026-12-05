@@ -109,11 +109,32 @@ void main() {
     expect(find.text('Made with'), findsOneWidget);
     expect(find.textContaining('View Materials'), findsNothing);
     expect(find.text('Details'), findsOneWidget);
-    expect(find.text('Ships from'), findsOneWidget);
+    // Testing fix #24: nothing ships, so no "Ships from" (the other details stay).
+    expect(find.text('Ships from'), findsNothing);
+    expect(find.text('Dallas, TX'), findsNothing);
+    expect(find.text('Framing'), findsOneWidget);
     expect(find.text('Part of a series'), findsOneWidget);
     expect(find.text('Like'), findsNothing); // a double tap on the image likes a piece
     expect(find.byType(PieceDoubleTapLike), findsOneWidget);
     expect(find.text('Save'), findsNothing); // only in the top icons
+  });
+
+  // Testing fix #24: "Ships from" only while it can be bought: for sale or at auction.
+  test('Ships from: for sale or at auction, not otherwise', () {
+    List<String> labels(FeedPreviewItem item) => PieceDetailsSection.rowsFor(item).map((r) => r.$1).toList();
+    final listed = _piece().copyWith(isAvailable: true);
+    expect(labels(listed), contains('Ships from'), reason: 'for sale');
+    expect(labels(listed.copyWith(listingType: 'auction')), contains('Ships from'), reason: 'at auction');
+    expect(labels(listed.copyWith(status: 'reserved')), contains('Ships from'), reason: 'held for a checkout');
+    for (final (item, why) in [
+      (_piece(), 'not for sale'),
+      (listed.copyWith(status: 'sold'), 'sold'),
+      (listed.copyWith(listingType: 'auction', status: 'auction_won'), 'auction won'),
+      (listed.copyWith(status: 'delisted'), 'hidden'),
+    ]) {
+      expect(labels(item), isNot(contains('Ships from')), reason: why);
+      expect(labels(item), contains('Framing'), reason: why);
+    }
   });
 
   testWidgets('owner: no Save at the top, "Your piece" instead of Follow, pill alone', (
