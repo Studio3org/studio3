@@ -1,6 +1,6 @@
 /* Piece detail — Instagram-style split on desktop, native stacked layout on
-   phones. Type, color, and spacing match lib/theme/piece_detail_type.dart and
-   lib/widgets/piece_detail/piece_figma_detail_body.dart. */
+   phones. Type, color, and spacing match lib/theme/piece_detail_type.dart and the app's
+   piece page (lib/widgets/piece_detail/piece_page_sections.dart). */
 
 .piece-detail-page {
   --pd-bg: var(--cream-bg-detail);

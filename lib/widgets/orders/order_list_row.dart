@@ -7,6 +7,7 @@ import '../../utils/money_format.dart';
 import '../loading/skeleton_primitives.dart';
 import '../studio/studio.dart';
 import 'order_row.dart';
+import '../../services/image_sizes.dart';
 
 /// A row in Settings › Sales and Purchases (`SettingsSales`, `SettingsPurchases`): a 48 × 64
 /// picture (radius 6), 14 apart, then the title 15/500, what happens next 13 (red when it is
@@ -56,7 +57,7 @@ class OrderListRow extends StatelessWidget {
                   child: url == null || url.isEmpty
                       ? ColoredBox(color: c.surface)
                       : CachedNetworkImage(
-                          imageUrl: url,
+                          imageUrl: ImageSizes.instance.forWidth(url, 144),
                           fit: BoxFit.cover,
                           memCacheWidth: 144,
                           placeholder: (_, _) => ColoredBox(color: c.surface),

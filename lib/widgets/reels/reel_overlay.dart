@@ -5,7 +5,6 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:share_plus/share_plus.dart';
 
 import '../../config/app_link_config.dart';
 import '../../models/feed_item.dart';
@@ -24,6 +23,7 @@ import '../../utils/explore_detail_route.dart';
 import '../../utils/money_format.dart';
 import '../../utils/profile_navigation.dart';
 import '../../utils/require_login.dart';
+import '../../utils/system_share.dart';
 import '../collection_saved_toast.dart';
 import '../save_flow.dart';
 import '../content_actions_sheet.dart';
@@ -235,17 +235,9 @@ class ReelOverlayState extends State<ReelOverlay> with DetailFollowState<ReelOve
     ].join('\n\n');
   }
 
-  Future<void> _share(BuildContext buttonContext) async {
-    final box = buttonContext.findRenderObject() as RenderBox?;
-    final origin = box != null && box.hasSize
-        ? box.localToGlobal(Offset.zero) & box.size
-        : const Rect.fromLTWH(0, 0, 1, 1);
-    try {
-      await SharePlus.instance.share(ShareParams(text: _shareText, sharePositionOrigin: origin));
-    } catch (_) {
-      if (mounted) showStudioToast(context, 'Could not open sharing', icon: null);
-    }
-  }
+  /// The phone's share screen, as every Share in the app (testing fix #20): on iPad it points
+  /// at the button, never at the screen's corner; a failure is a toast.
+  Future<void> _share(BuildContext buttonContext) => SystemShare.text(buttonContext, _shareText);
 
   Future<void> _copyLink() async {
     await Clipboard.setData(ClipboardData(text: _shareLink ?? _shareText));

@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:studio3/main.dart' show MainShell;
 import 'package:studio3/models/auth_user.dart';
+import 'package:studio3/screens/edit_piece_flow.dart';
 import 'package:studio3/screens/event_page.dart';
 import 'package:studio3/screens/explore_page.dart';
 import 'package:studio3/screens/home_feed_page.dart';
@@ -32,8 +33,11 @@ class _Fake implements HttpClientAdapter {
   @override
   Future<ResponseBody> fetch(RequestOptions options, Stream<List<int>>? requestStream, Future<void>? cancelFuture) async {
     paths.add(options.uri.path);
+    final data = options.uri.path == '/api/pieces/p1'
+        ? {'id': 'p1', 'title': 'Bodies in Color', 'status': 'live', 'mediaUrl': '', 'author': {'username': 'amara'}}
+        : {'items': <Object>[], 'nextCursor': null};
     return ResponseBody.fromString(
-      jsonEncode({'success': true, 'data': {'items': <Object>[], 'nextCursor': null}}),
+      jsonEncode({'success': true, 'data': data}),
       200,
       headers: {
         Headers.contentTypeHeader: ['application/json'],
@@ -112,6 +116,29 @@ void main() {
     expect(find.byType(PostPage), findsOneWidget);
     expect(ModalRoute.of(tester.element(find.byType(PostPage)))!.settings.arguments, 'scene');
     expect(built(EventPage), findsOneWidget, reason: 'under posting, the Events tab it came from');
+    expect(AppStateStore.instance.takeReturnToPost(), isNull, reason: 'the note is used once');
+    await tester.pump(const Duration(seconds: 11));
+  });
+
+  // From Edit piece's Add photos the note names the piece: the launch reopens its edit, not
+  // a new post (it opened New piece before, 5 Dec 2026).
+  testWidgets("back from Settings in Edit piece: launch reopens that piece's edit", (tester) async {
+    await AppStateStore.instance.initialize();
+    await AppStateStore.instance.saveNavIndex(BottomNavIndex.profile);
+    await AppStateStore.instance.noteReturnToPost('piece', editPieceId: 'p1');
+
+    setBoardViewport(tester);
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.light,
+      home: const MainShell(),
+      routes: {'/post': (_) => const PostPage()},
+    ));
+    await settle(tester);
+    await tester.pump(const Duration(milliseconds: 600)); // the edit's page slides in
+    expect(find.byType(PostPage), findsNothing, reason: 'not a new post');
+    expect(find.byType(EditPieceFlow), findsOneWidget);
+    expect(tester.widget<EditPieceFlow>(find.byType(EditPieceFlow)).piece.id, 'p1');
+    expect(server.paths, contains('/api/pieces/p1'));
     expect(AppStateStore.instance.takeReturnToPost(), isNull, reason: 'the note is used once');
     await tester.pump(const Duration(seconds: 11));
   });

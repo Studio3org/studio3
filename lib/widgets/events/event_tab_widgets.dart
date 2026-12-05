@@ -339,13 +339,15 @@ class FeaturedEventCard extends StatelessWidget {
             fit: StackFit.expand,
             children: [
               _Flyer(url: event.imageUrl),
+              // Ink 35 % → 0 over the top quarter, like the event page's flyer, so the white
+              // "Featured" reads on a light photo and while it loads (it was lost on both).
               const DecoratedBox(
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
-                    stops: [0.45, 1],
-                    colors: [Color(0x00111111), Color(0xB3111111)],
+                    stops: [0, 0.25, 0.45, 1],
+                    colors: [Color(0x59111111), Color(0x00111111), Color(0x00111111), Color(0xB3111111)],
                   ),
                 ),
               ),

@@ -10,6 +10,7 @@ class PostLocationOption {
     required this.displayName,
     this.lat,
     this.lng,
+    this.city,
   });
 
   final String id;
@@ -21,6 +22,22 @@ class PostLocationOption {
   final String displayName;
   final double? lat;
   final double? lng;
+
+  /// The town it is in, from the search's structured address ("Dallas", "Sivas"): an event's
+  /// place for "Near me" (BACKEND_CHANGES B52). The full address can't say which part is the
+  /// town ("..., Dallas, Dallas County, Texas, 75207, United States"). Null when unknown.
+  final String? city;
+
+  /// The town in a Nominatim result's `address` (with `addressdetails=1`), or null.
+  static String? _town(Map<String, dynamic> json) {
+    final a = json['address'];
+    if (a is! Map) return null;
+    for (final k in const ['city', 'town', 'village', 'hamlet', 'municipality']) {
+      final v = a[k];
+      if (v is String && v.trim().isNotEmpty) return v.trim();
+    }
+    return null;
+  }
 
   /// Parses a Nominatim `/search` or `/reverse` (jsonv2) result.
   factory PostLocationOption.fromNominatim(Map<String, dynamic> json) {
@@ -44,6 +61,7 @@ class PostLocationOption {
       displayName: displayName.isNotEmpty ? displayName : name,
       lat: double.tryParse(json['lat']?.toString() ?? ''),
       lng: double.tryParse(json['lon']?.toString() ?? ''),
+      city: _town(json),
     );
   }
 
@@ -60,7 +78,7 @@ class PostLocationOption {
       return '';
     }
 
-    final city = part(['city', 'town', 'village', 'hamlet', 'municipality']);
+    final city = _town(json) ?? '';
     if (city.isEmpty) return null;
     final country = part(['country']);
     final state = part(['state']);
@@ -73,6 +91,7 @@ class PostLocationOption {
       displayName: displayName,
       lat: double.tryParse(json['lat']?.toString() ?? ''),
       lng: double.tryParse(json['lon']?.toString() ?? ''),
+      city: city,
     );
   }
 }

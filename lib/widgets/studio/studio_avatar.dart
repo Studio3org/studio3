@@ -1,6 +1,7 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
+import '../../services/image_sizes.dart';
 import '../../theme/studio_colors.dart';
 import 'studio_icon.dart';
 
@@ -51,12 +52,15 @@ class StudioAvatar extends StatelessWidget {
       alignment: Alignment.center,
       child: StudioIcon(StudioIcons.profile, size: inner * 0.36, color: c.textTertiary),
     );
+    // Decoded at the size drawn, from the photo's small copy when there is one (B40).
+    final px = (inner * MediaQuery.devicePixelRatioOf(context)).round().clamp(1, 2048);
     Widget photo = ClipOval(
       child: hasUrl
           ? CachedNetworkImage(
-              imageUrl: url!,
+              imageUrl: ImageSizes.instance.forWidth(url!, px),
               width: inner,
               height: inner,
+              memCacheWidth: px,
               fit: BoxFit.cover,
               placeholder: (_, _) => Container(width: inner, height: inner, color: c.surface),
               errorWidget: (_, _, _) => placeholder,

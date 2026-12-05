@@ -293,7 +293,8 @@ class _EditPieceFlowState extends State<EditPieceFlow> {
                     maxSelection: room,
                     onAlbumChanged: (name) => setState(() => _albumName = name),
                     onSelectionChanged: (assets) => setState(() => _picked = assets),
-                    onOpenSettings: () => AppStateStore.instance.noteReturnToPost('piece'),
+                    // Back from Settings after a restart: this piece's edit, not a new post.
+                    onOpenSettings: () => AppStateStore.instance.noteReturnToPost('piece', editPieceId: widget.piece.id),
                   ),
                 ),
               ],

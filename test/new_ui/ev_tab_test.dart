@@ -185,6 +185,14 @@ void main() {
       expect(tester.getSize(featured), const Size(390, 470));
       expect(find.text('GALLERY WALK'), findsOneWidget);
       expect(find.text('Sat, Nov 21 · 6:00 PM CST'), findsOneWidget);
+      // "Featured" is white at the top: a shade there (Ink 35 %, as on the event page's flyer)
+      // keeps it readable over a light photo or the grey while it loads.
+      final shade = tester
+          .widgetList<DecoratedBox>(find.descendant(of: featured, matching: find.byType(DecoratedBox)))
+          .map((b) => (b.decoration as BoxDecoration).gradient)
+          .whereType<LinearGradient>()
+          .single;
+      expect(shade.colors.first, const Color(0x59111111));
 
       // Today: the other events today, as list rows with a Mono date line.
       expect(find.text('Today'), findsNWidgets(2)); // the tab and the section

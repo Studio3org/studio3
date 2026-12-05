@@ -3,6 +3,8 @@ import 'dart:convert';
 
 import 'package:hive_flutter/hive_flutter.dart';
 
+import 'image_sizes.dart';
+
 /// Thrown by a `fetchRaw` callback when the caller has decided not to
 /// attempt a network call (e.g. currently offline) — signals
 /// [CacheService.fetchWithCache] to fall back to cache instead of treating
@@ -150,7 +152,10 @@ class CacheService {
     final raw = _box?.get(key);
     if (raw == null) return null;
     final envelope = jsonDecode(raw) as Map<String, dynamic>;
-    return envelope['data'] as Map<String, dynamic>;
+    final data = envelope['data'] as Map<String, dynamic>;
+    // A response kept on the phone carries its photos' small copies too (B40).
+    ImageSizes.instance.absorb(data['imageSizes']);
+    return data;
   }
 
   bool _isStale(String key, Duration ttl) {

@@ -112,9 +112,10 @@ class _FakeServer implements HttpClientAdapter {
         {
           'place_id': 1,
           'name': 'Dec on Dragon',
-          'display_name': '1414 Dragon St, Dallas, TX 75201, United States',
+          'display_name': 'Dec on Dragon, 1414, Dragon Street, Design District, Dallas, Dallas County, Texas, 75207, United States',
           'lat': '32.79',
           'lon': '-96.81',
+          'address': {'city': 'Dallas', 'county': 'Dallas County', 'state': 'Texas', 'postcode': '75207'},
         },
       ]);
     }
@@ -491,6 +492,46 @@ void main() {
     await tester.pump(const Duration(seconds: 11));
   });
 
+  // A feed card carries no ticket types (5 Dec audit): Choose tickets opened from it offered a
+  // paid event's one free "General Admission" place, and the bar said Free.
+  testWidgets("guest: Get tickets on a feed card waits for the event's own ticket types", (tester) async {
+    _server.detailExtra = {
+      'isFree': false,
+      'ticketTypes': [
+        {'id': 'std', 'name': 'Standard', 'priceCents': 2500, 'left': 30, 'perOrderLimit': 4},
+      ],
+    };
+    // What a feed sends: free or not, no types.
+    final card = StudioEvent.fromJson({..._guestEvent(going: false, count: 4), 'isFree': false});
+    setBoardViewport(tester, height: 900);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => openEventDetail(context, card, openTickets: true),
+            child: const Text('open'),
+          ),
+        ),
+      ),
+    );
+    // The event doesn't load at first: the page shows the card, and the sheet doesn't open
+    // from the card's data. The bar doesn't say Free.
+    _server.failing['GET /api/events/ev1'] = 1;
+    await _tap(tester, find.text('open'));
+    expect(find.byType(EventDetailPage), findsOneWidget);
+    expect(find.text('General Admission'), findsNothing);
+    expect(find.text('Free'), findsNothing);
+    expect(find.text('Ticketed'), findsOneWidget);
+    // Get tickets asks again; this time it comes, with the host's paid type.
+    await _tap(tester, _button('Get tickets'));
+    expect(find.text('Standard'), findsOneWidget);
+    expect(find.text('General Admission'), findsNothing);
+    expect(find.text(r'$25'), findsWidgets, reason: 'the bar, from the event itself');
+    expect(_server.count0('GET', '/api/events/ev1'), 2);
+    expect(_server.count0('POST', '/api/events/ev1/rsvp'), 0);
+  });
+
   testWidgets("guest: Can't make it gives the place back", (tester) async {
     _server.going = true;
     _server.count = 5;
@@ -616,6 +657,8 @@ void main() {
     expect(created['title'], 'Open Studio Night');
     expect(created['coverMediaUrl'], 'https://cdn.test/sarah/event/1');
     expect(created['venueName'], 'Dec on Dragon');
+    // The town for Near me comes from the search's own fields, not the address text (B52).
+    expect(created['city'], 'Dallas');
     expect(created['category'], 'gallery_walk');
     expect(created['capacity'], 40);
     expect(DateTime.parse(created['startsAt'] as String).toLocal(), DateTime(2037, 11, 21, 19));

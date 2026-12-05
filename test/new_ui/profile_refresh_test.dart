@@ -92,12 +92,14 @@ void main() {
     expect(server.requests, isEmpty, reason: 'from the save itself, no GET to wait for');
     expect(UserService.instance.peekMeCached()!.name, 'Amara O.', reason: 'Settings and Edit profile paint it too');
 
-    // A field the save's reply leaves out (the profile's next event) is kept.
+    // The save's reply is kept as it came: nothing is carried over from before (the Upcoming
+    // show card it used to keep is gone from the app, testing fix #25).
     final raw = CacheService.instance.peekCache<Map<String, dynamic>>(
       key: 'user.me',
       parse: (json) => json['data'] as Map<String, dynamic>,
     )!;
-    expect(raw['upcomingEvent'], {'id': 'ev1', 'title': 'Open studio'});
+    expect(raw.containsKey('upcomingEvent'), isFalse);
+    expect(raw['name'], 'Amara O.');
   });
 
   test('photos added in sign up show on the profile at once too', () async {

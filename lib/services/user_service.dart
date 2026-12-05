@@ -139,22 +139,10 @@ class UserService {
   /// The profile a save sent back becomes the cached `user.me`. It used to be dropped, so the
   /// profile page went on showing the old name, bio and photos until another
   /// `GET /api/user/me` came back; now it shows the change the moment Edit profile closes.
-  /// The save's reply is the same profile as that GET, but without the Upcoming show card,
-  /// which is kept from before.
-  Future<void> _keepAsMe(Map<String, dynamic> json, Map<String, dynamic> data) async {
-    final before = CacheService.instance.peekCache<Map<String, dynamic>>(
-      key: 'user.me',
-      parse: (raw) => _api.extractData(raw) as Map<String, dynamic>,
-    );
-    await CacheService.instance.write('user.me', {
-      ...json,
-      'data': {
-        ...data,
-        if (!data.containsKey('upcomingEvent') && before != null && before.containsKey('upcomingEvent'))
-          'upcomingEvent': before['upcomingEvent'],
-      },
-    });
-  }
+  /// The save's reply is the same profile as that GET. (It used to keep the Upcoming show card
+  /// from before; the app no longer shows it, testing fix #25.)
+  Future<void> _keepAsMe(Map<String, dynamic> json, Map<String, dynamic> data) =>
+      CacheService.instance.write('user.me', {...json, 'data': data});
 
   /// Authenticated password change — distinct from the unauthenticated
   /// email-token forgot/reset flow in `AuthService`. Revokes the caller's
