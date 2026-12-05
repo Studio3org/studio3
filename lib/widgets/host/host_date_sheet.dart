@@ -358,7 +358,7 @@ class _HostDateSheetState extends State<HostDateSheet> {
               flipX: back,
               child: StudioIcon(
                 StudioIcons.chevronRight,
-                size: 16,
+                size: 18,
                 color: back && !canGoBack ? c.textPlaceholder : c.textPrimary,
               ),
             ),

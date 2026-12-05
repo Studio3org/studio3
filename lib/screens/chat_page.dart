@@ -14,6 +14,7 @@ import '../widgets/accept_decline_buttons.dart';
 import '../widgets/glass_card.dart';
 import '../widgets/home_feed/home_feed_widgets.dart';
 import '../widgets/studio_loading.dart';
+import '../widgets/studio/studio_icon.dart';
 
 enum _InboxTab { all, requests }
 
@@ -352,11 +353,7 @@ class _ChatPageState extends State<ChatPage> {
               child: Row(
                 children: [
                   IconButton(
-                    icon: Icon(
-                      Icons.arrow_back_ios_new_rounded,
-                      color: HomeFeedTokens.textPrimary,
-                      size: 20,
-                    ),
+                    icon: StudioIcon(StudioIcons.back, color: HomeFeedTokens.textPrimary, size: 22),
                     onPressed: () => Navigator.pop(context),
                   ),
                   Text(
@@ -439,7 +436,7 @@ class _ChatPageState extends State<ChatPage> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.mail_outline, size: 48, color: AppColors.slate200),
+            StudioIcon(StudioIcons.mail, size: 50, color: AppColors.slate200),
             const SizedBox(height: AppDims.spaceMd),
             Text(
               'No inquiries yet',
@@ -554,11 +551,7 @@ class _ChatPageState extends State<ChatPage> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(
-              Icons.mark_email_unread_outlined,
-              size: 48,
-              color: AppColors.slate200,
-            ),
+            StudioIcon(StudioIcons.mailUnread, size: 50, color: AppColors.slate200),
             const SizedBox(height: AppDims.spaceMd),
             Text(
               'No message requests',
@@ -745,7 +738,7 @@ class _InquiryBottomSheet extends StatelessWidget {
                   ],
                 ),
               ),
-              IconButton(onPressed: onClose, icon: const Icon(Icons.close)),
+              IconButton(onPressed: onClose, icon: const StudioIcon(StudioIcons.close, size: 26)),
             ],
           ),
           const SizedBox(height: AppDims.spaceMd),

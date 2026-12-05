@@ -44,7 +44,7 @@ class BottomNav extends StatelessWidget {
         items: [
           const StudioNavItem(label: 'Home', icon: StudioIcons.home),
           const StudioNavItem(label: 'Explore', icon: StudioIcons.explore),
-          const StudioNavItem(label: 'Post', icon: StudioIcons.post, iconSize: 26),
+          const StudioNavItem(label: 'Post', icon: StudioIcons.post, iconSize: 28),
           const StudioNavItem(label: 'Events', icon: StudioIcons.events),
           StudioNavItem(label: 'Profile', isProfile: true, avatarUrl: photo),
         ],

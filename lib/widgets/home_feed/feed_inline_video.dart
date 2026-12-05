@@ -5,6 +5,7 @@ import 'package:visibility_detector/visibility_detector.dart';
 
 import '../../models/feed_item.dart';
 import '../../utils/video_view_type.dart';
+import '../studio/studio_icon.dart';
 
 /// Inline autoplaying video for a scene/post feed card — plays muted once
 /// enough of the card is on screen, pauses and frees the decoder once it
@@ -165,11 +166,7 @@ class MuteToggleButton extends StatelessWidget {
         shape: BoxShape.circle,
       ),
       alignment: Alignment.center,
-      child: Icon(
-        muted ? Icons.volume_off_rounded : Icons.volume_up_rounded,
-        color: Colors.white,
-        size: 18,
-      ),
+      child: StudioIcon(muted ? StudioIcons.soundOff : StudioIcons.soundOn, color: Colors.white, size: 20),
     );
   }
 }

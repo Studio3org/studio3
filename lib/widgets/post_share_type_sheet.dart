@@ -100,7 +100,7 @@ class _PostShareTypeSheetState extends State<PostShareTypeSheet> {
                     const SizedBox(width: 4),
                     Text('$_drafts', style: StudioType.mono(12, color: c.textSecondary)),
                     const Spacer(),
-                    StudioIcon(StudioIcons.chevronRight, size: 18, color: c.textPlaceholder),
+                    StudioIcon(StudioIcons.chevronRight, size: 20, color: c.textPlaceholder),
                   ],
                 ),
               ),
@@ -137,7 +137,7 @@ class _TypeRow extends StatelessWidget {
                 height: 44,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(12)),
-                child: StudioIcon(icon, size: 20, color: c.textPrimary),
+                child: StudioIcon(icon, size: 22, color: c.textPrimary),
               ),
               const SizedBox(width: 16),
               Expanded(

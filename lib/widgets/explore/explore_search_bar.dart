@@ -30,7 +30,7 @@ class ExploreSearchBar extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: StudioSpace.s16),
       child: Row(
         children: [
-          StudioIcon(StudioIcons.search, size: 20, color: c.textSecondary),
+          StudioIcon(StudioIcons.search, size: 22, color: c.textSecondary),
           const SizedBox(width: 10),
           Expanded(
             child: StudioTapArea(child: TextField(

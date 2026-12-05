@@ -7,6 +7,7 @@ import '../../services/saved_card_service.dart';
 import '../../theme/collect_detail_tokens.dart';
 import '../loading/app_skeletons.dart';
 import '../../theme/app_fonts.dart';
+import '../studio/studio_icon.dart';
 
 /// Choosing which card a bid is authorised against.
 ///
@@ -200,13 +201,9 @@ class _CardRow extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
             child: Row(
               children: [
-                Icon(
-                  Icons.credit_card,
-                  size: 20,
-                  color: expired
+                StudioIcon(StudioIcons.card, size: 22, color: expired
                       ? CollectDetailTokens.textSecondary
-                      : CollectDetailTokens.textPrimary,
-                ),
+                      : CollectDetailTokens.textPrimary),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
@@ -239,11 +236,7 @@ class _CardRow extends StatelessWidget {
                   ),
                 ),
                 if (selected)
-                  const Icon(
-                    Icons.check_circle,
-                    size: 20,
-                    color: CollectDetailTokens.textPrimary,
-                  ),
+                  const StudioIcon(StudioIcons.checkCircleSolid, size: 22, color: CollectDetailTokens.textPrimary),
               ],
             ),
           ),
@@ -316,11 +309,7 @@ class _SheetHeader extends StatelessWidget {
                 behavior: HitTestBehavior.opaque,
                 child: const Padding(
                   padding: EdgeInsets.all(2),
-                  child: Icon(
-                    Icons.close,
-                    size: 18,
-                    color: CollectDetailTokens.textPrimary,
-                  ),
+                  child: StudioIcon(StudioIcons.close, size: 20, color: CollectDetailTokens.textPrimary),
                 ),
               ),
             ),

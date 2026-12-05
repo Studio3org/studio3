@@ -1,5 +1,6 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'studio/studio_icon.dart';
 
 /// Circular profile photo with network URL or Instagram-style empty placeholder.
 class ProfileAvatar extends StatelessWidget {
@@ -37,10 +38,6 @@ class ProfileAvatar extends StatelessWidget {
         height: size,
         color: _emptyBackground,
         alignment: Alignment.center,
-        child: Icon(
-          Icons.person_rounded,
-          color: _emptyIconColor,
-          size: size * 0.52,
-        ),
+        child: StudioIcon(StudioIcons.profile, color: _emptyIconColor, size: size * 0.52 + 2),
       );
 }

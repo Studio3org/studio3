@@ -7,6 +7,7 @@ import '../../theme/home_feed_tokens.dart';
 import '../../utils/auction_time.dart';
 import '../home_feed/home_feed_widgets.dart';
 import '../../theme/app_fonts.dart';
+import '../studio/studio_icon.dart';
 
 /// The works on the bill, and what they are at right now.
 ///
@@ -124,7 +125,7 @@ class _EventLineupSectionState extends State<EventLineupSection> {
             children: [
               Row(
                 children: [
-                  const Icon(Icons.gavel, size: 16, color: Color(0xFFB3261E)),
+                  const StudioIcon(StudioIcons.auction, size: 18, color: Color(0xFFB3261E)),
                   const SizedBox(width: 6),
                   Text(
                     anyOpen ? 'On the block' : 'In this event',

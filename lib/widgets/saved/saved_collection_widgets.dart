@@ -264,7 +264,7 @@ class SavedPieceTile extends StatelessWidget {
                       left: 8,
                       child: StudioIcon(
                         StudioIcons.video,
-                        size: 12,
+                        size: 14,
                         color: StudioColors.galleryWhite,
                         semanticLabel: 'Video',
                       ),
@@ -366,7 +366,7 @@ class SavedEmptyState extends StatelessWidget {
                     style: StudioType.sans(15, weight: StudioType.medium, color: c.textPrimary),
                   ),
                   const SizedBox(width: 6),
-                  StudioIcon(StudioIcons.arrowRight, size: 16, color: c.textPrimary),
+                  StudioIcon(StudioIcons.arrowRight, size: 18, color: c.textPrimary),
                 ],
               ),
             ),
@@ -537,7 +537,7 @@ class SavedNewFolderButton extends StatelessWidget {
         padding: EdgeInsets.zero,
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
       ),
-      icon: StudioIcon(StudioIcons.post, size: 24, color: context.studio.textPrimary),
+      icon: StudioIcon(StudioIcons.post, size: 26, color: context.studio.textPrimary),
     );
   }
 }

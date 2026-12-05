@@ -3,14 +3,13 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 
-import '../data/post_media_assets.dart';
 import '../models/post_image_transform.dart';
 import '../theme/home_feed_tokens.dart';
 import '../utils/crop_cover_math.dart';
 import '../widgets/post_crop_preview.dart';
 import '../theme/app_fonts.dart';
+import '../widgets/studio/studio_icon.dart';
 
 enum _SceneEditTool { size, crop, adjust }
 
@@ -267,21 +266,13 @@ class _SceneEditPageState extends State<SceneEditPage> {
             leading: GestureDetector(
               onTap: widget.onBack,
               behavior: HitTestBehavior.opaque,
-              child: SizedBox(
-                width: 7,
-                height: 14,
-                child: OverflowBox(
-                  maxWidth: 9,
-                  maxHeight: 16,
-                  child: SvgPicture.asset(
-                    PostMediaAssets.sceneEditBack,
-                    width: 9,
-                    height: 16,
-                    colorFilter: const ColorFilter.mode(
-                      HomeFeedTokens.textPrimary,
-                      BlendMode.srcIn,
-                    ),
-                  ),
+              // 44 × 44, the icon at its left edge where the banner's margin puts it.
+              child: const SizedBox(
+                width: 44,
+                height: 44,
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: StudioIcon(StudioIcons.back, size: 24, color: HomeFeedTokens.textPrimary),
                 ),
               ),
             ),
@@ -307,17 +298,17 @@ class _SceneEditPageState extends State<SceneEditPage> {
               children: [
                 if (widget.showSizeTool)
                   _LabeledIcon(
-                    asset: PostMediaAssets.sceneEditSize,
+                    icon: StudioIcons.resize,
                     label: 'Size',
                     onTap: () => _open(_SceneEditTool.size),
                   ),
                 _LabeledIcon(
-                  asset: PostMediaAssets.sceneEditCrop,
+                  icon: StudioIcons.crop,
                   label: 'Crop',
                   onTap: () => _open(_SceneEditTool.crop),
                 ),
                 _LabeledIcon(
-                  asset: PostMediaAssets.sceneEditAdjust,
+                  icon: StudioIcons.sliders,
                   label: 'Adjust',
                   onTap: () => _open(_SceneEditTool.adjust),
                 ),
@@ -381,7 +372,8 @@ class _SceneEditPageState extends State<SceneEditPage> {
         child: SizedBox(
           height: _bannerHeight,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+            // No vertical padding: the row is centred in the 53, and a 44 tap box fits.
+            padding: const EdgeInsets.symmetric(horizontal: 24),
             child: Stack(
               alignment: Alignment.center,
               children: [
@@ -537,11 +529,7 @@ class _SceneEditPageState extends State<SceneEditPage> {
       children: [
         const _SquareIcon(
           selected: true,
-          child: Icon(
-            Icons.crop_5_4,
-            size: 16,
-            color: HomeFeedTokens.textInverse,
-          ),
+          child: StudioIcon(StudioIcons.crop, size: 18, color: HomeFeedTokens.textInverse),
         ),
         for (final ratio in ratios) ...[
           const SizedBox(width: 8),
@@ -567,20 +555,16 @@ class _SceneEditPageState extends State<SceneEditPage> {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        SvgPicture.asset(PostMediaAssets.sceneEditCrop, width: 32, height: 32),
+        const _ToolTile(StudioIcons.crop),
         _SquareIcon(
           selected: false,
           onTap: _rotate90,
-          child: Icon(
-            Icons.crop_rotate,
-            size: 18,
-            color: HomeFeedTokens.textPrimary,
-          ),
+          child: StudioIcon(StudioIcons.cropRotate, size: 20, color: HomeFeedTokens.textPrimary),
         ),
         _SquareIcon(
           selected: false,
           onTap: _flip,
-          child: Icon(Icons.flip, size: 18, color: HomeFeedTokens.textPrimary),
+          child: StudioIcon(StudioIcons.flip, size: 20, color: HomeFeedTokens.textPrimary),
         ),
       ],
     );
@@ -605,43 +589,27 @@ class _SceneEditPageState extends State<SceneEditPage> {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            SvgPicture.asset(
-              PostMediaAssets.sceneEditAdjust,
-              width: 32,
-              height: 32,
-            ),
+            const _ToolTile(StudioIcons.sliders),
             _SquareIcon(
               selected: sub == AdjustSubTool.brightness,
               onTap: () => _onAdjustSubToolTap(AdjustSubTool.brightness),
-              child: Icon(
-                Icons.wb_sunny_outlined,
-                size: 18,
-                color: sub == AdjustSubTool.brightness
+              child: StudioIcon(StudioIcons.brightness, size: 20, color: sub == AdjustSubTool.brightness
                     ? HomeFeedTokens.textInverse
-                    : HomeFeedTokens.textPrimary,
-              ),
+                    : HomeFeedTokens.textPrimary),
             ),
             _SquareIcon(
               selected: sub == AdjustSubTool.contrast,
               onTap: () => _onAdjustSubToolTap(AdjustSubTool.contrast),
-              child: Icon(
-                Icons.contrast,
-                size: 18,
-                color: sub == AdjustSubTool.contrast
+              child: StudioIcon(StudioIcons.contrast, size: 20, color: sub == AdjustSubTool.contrast
                     ? HomeFeedTokens.textInverse
-                    : HomeFeedTokens.textPrimary,
-              ),
+                    : HomeFeedTokens.textPrimary),
             ),
             _SquareIcon(
               selected: sub == AdjustSubTool.exposure,
               onTap: () => _onAdjustSubToolTap(AdjustSubTool.exposure),
-              child: Icon(
-                Icons.exposure_outlined,
-                size: 18,
-                color: sub == AdjustSubTool.exposure
+              child: StudioIcon(StudioIcons.exposure, size: 20, color: sub == AdjustSubTool.exposure
                     ? HomeFeedTokens.textInverse
-                    : HomeFeedTokens.textPrimary,
-              ),
+                    : HomeFeedTokens.textPrimary),
             ),
           ],
         ),
@@ -652,12 +620,13 @@ class _SceneEditPageState extends State<SceneEditPage> {
 
 class _LabeledIcon extends StatelessWidget {
   const _LabeledIcon({
-    required this.asset,
+    required this.icon,
     required this.label,
     required this.onTap,
   });
 
-  final String asset;
+  /// A [StudioIcons] asset.
+  final String icon;
   final String label;
   final VoidCallback onTap;
 
@@ -669,7 +638,7 @@ class _LabeledIcon extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          SvgPicture.asset(asset, width: 32, height: 32),
+          _ToolTile(icon),
           Text(
             label,
             style: AppFonts.geist(
@@ -680,6 +649,27 @@ class _LabeledIcon extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// A tool's icon on its 32 × 32 tile: under each tool's name, and leading the tool's bar.
+class _ToolTile extends StatelessWidget {
+  const _ToolTile(this.icon);
+
+  final String icon;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 32,
+      height: 32,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: _SceneEditPageState._chipFill,
+        borderRadius: BorderRadius.circular(4),
+      ),
+      child: StudioIcon(icon, size: 22, color: HomeFeedTokens.textPrimary),
     );
   }
 }

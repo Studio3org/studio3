@@ -39,7 +39,7 @@ class StudioActionRow extends StatelessWidget {
           ),
           child: Row(
             children: [
-              StudioIcon(icon, size: 22, color: c.textPrimary),
+              StudioIcon(icon, size: 24, color: c.textPrimary),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(

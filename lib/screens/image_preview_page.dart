@@ -70,7 +70,7 @@ class _ImagePreviewPageState extends State<ImagePreviewPage> {
               left: 6,
               child: StudioTopIcon(
                 icon: StudioIcons.close,
-                size: 22,
+                size: 24,
                 semanticLabel: 'Close',
                 onTap: () => Navigator.pop(context),
               ),

@@ -142,16 +142,16 @@ class EventHero extends StatelessWidget {
             right: 6,
             child: Row(
               children: [
-                StudioTopIcon(icon: StudioIcons.back, size: 22, onTap: onBack, semanticLabel: 'Back'),
+                StudioTopIcon(icon: StudioIcons.back, size: 24, onTap: onBack, semanticLabel: 'Back'),
                 const Spacer(),
                 StudioTopIcon(
                   icon: saved ? StudioIcons.saved : StudioIcons.save,
-                  size: 22,
+                  size: 24,
                   onTap: onSave,
                   semanticLabel: saved ? 'Saved' : 'Save',
                 ),
-                StudioTopIcon(icon: StudioIcons.share, size: 22, onTap: onShare, semanticLabel: 'Share'),
-                StudioTopIcon(icon: StudioIcons.more, size: 22, onTap: onMore, semanticLabel: 'More'),
+                StudioTopIcon(icon: StudioIcons.share, size: 24, onTap: onShare, semanticLabel: 'Share'),
+                StudioTopIcon(icon: StudioIcons.more, size: 24, onTap: onMore, semanticLabel: 'More'),
               ],
             ),
           ),
@@ -501,7 +501,7 @@ class _EventFaqRowState extends State<EventFaqRow> {
                     AnimatedRotation(
                       turns: _open ? 0.5 : 0,
                       duration: StudioMotion.quick,
-                      child: StudioIcon(StudioIcons.chevronDown, size: 18, color: c.textTertiary),
+                      child: StudioIcon(StudioIcons.chevronDown, size: 20, color: c.textTertiary),
                     ),
                   ],
                 ),

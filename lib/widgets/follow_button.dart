@@ -100,7 +100,7 @@ class FollowButton extends StatelessWidget {
                         if (state.icon != null) ...[
                           StudioIcon(
                             state.icon!,
-                            size: dense ? 12 : 14,
+                            size: dense ? 14 : 16,
                             color: labelColor,
                           ),
                           SizedBox(width: dense ? 4 : 6),

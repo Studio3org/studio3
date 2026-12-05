@@ -233,7 +233,7 @@ class SceneDetailsStep extends StatelessWidget {
                               const SizedBox(width: 8),
                               StudioIcon(
                                 StudioIcons.chevronRight,
-                                size: 16,
+                                size: 18,
                                 color: c.textTertiary,
                               ),
                             ],
@@ -308,7 +308,7 @@ class _LinkedTile extends StatelessWidget {
                           ),
                           child: const StudioIcon(
                             StudioIcons.unlink,
-                            size: 12,
+                            size: 14,
                             color: Colors.white,
                           ),
                         ),
@@ -356,7 +356,7 @@ class _LinkTile extends StatelessWidget {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                StudioIcon(StudioIcons.newFolder, size: 20, color: c.textSecondary),
+                StudioIcon(StudioIcons.newFolder, size: 22, color: c.textSecondary),
                 const SizedBox(height: 6),
                 Text('Link a piece', style: StudioType.caption12(color: c.textSecondary)),
               ],

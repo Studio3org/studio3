@@ -178,9 +178,9 @@ class _CoverButton extends StatelessWidget {
               children: [
                 Transform.translate(
                   offset: const Offset(0, 1),
-                  child: StudioIcon(icon, size: 22, color: const Color(0x4D000000)),
+                  child: StudioIcon(icon, size: 24, color: const Color(0x4D000000)),
                 ),
-                StudioIcon(icon, size: 22, color: Colors.white),
+                StudioIcon(icon, size: 24, color: Colors.white),
               ],
             ),
           ),

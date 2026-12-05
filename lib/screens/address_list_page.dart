@@ -128,7 +128,7 @@ class _AddressListPageState extends State<AddressListPage> {
             tooltip: 'Add address',
             padding: EdgeInsets.zero,
             constraints: const BoxConstraints.tightFor(width: 44, height: 44),
-            icon: StudioIcon(StudioIcons.post, size: 22, color: context.studio.textPrimary),
+            icon: StudioIcon(StudioIcons.post, size: 24, color: context.studio.textPrimary),
           ),
         ],
       ),
@@ -290,7 +290,7 @@ class _AddressCard extends StatelessWidget {
                 child: SizedBox.square(
                   dimension: 44,
                   child: Center(
-                    child: StudioIcon(StudioIcons.more, size: 20, color: c.textTertiary),
+                    child: StudioIcon(StudioIcons.more, size: 22, color: c.textTertiary),
                   ),
                 ),
               ),

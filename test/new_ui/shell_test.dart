@@ -97,12 +97,13 @@ void main() {
       expect(pad.padding, const EdgeInsets.fromLTRB(16, 0, 16, 34 + 28));
 
       expect(tester.getSize(find.byType(AnimatedContainer).first), const Size(52, 48));
-      expect(tester.getSize(find.byType(SvgPicture).first).width, 24);
+      // The board's 24 and 26, 2 px larger (testing fix #32).
+      expect(tester.getSize(find.byType(SvgPicture).first).width, 26);
       expect(tester.getSize(find.bySemanticsLabel('Post')).width, 52);
       final postIcon = tester.widget<SvgPicture>(
         find.descendant(of: find.bySemanticsLabel('Post'), matching: find.byType(SvgPicture)),
       );
-      expect(postIcon.width, 26);
+      expect(postIcon.width, 28);
 
       await tester.tap(find.bySemanticsLabel('Explore'));
       expect(tapped, BottomNavIndex.explore);
@@ -193,7 +194,7 @@ void main() {
       expect(tester.getSize(find.byType(IconButton)), const Size(44, 44));
       expect(
         tester.getSize(find.descendant(of: find.byType(IconButton), matching: find.byType(SvgPicture))).width,
-        22,
+        24,
       );
 
       await tester.tap(find.byTooltip('Back'));

@@ -11,6 +11,7 @@ import '../../../utils/piece_page_route.dart';
 import '../../available_piece_detail_page.dart';
 import '../../piece_detail_page.dart';
 import '../profile_constants.dart';
+import '../../../widgets/studio/studio_icon.dart';
 
 class ProfileContentGrid extends StatelessWidget {
   const ProfileContentGrid._({
@@ -232,10 +233,7 @@ class _MasonryTile extends StatelessWidget {
           children: [
             if (publish != null)
               ListTile(
-                leading: const Icon(
-                  Icons.publish_outlined,
-                  color: Colors.white,
-                ),
+                leading: const StudioIcon(StudioIcons.publish, size: 26, color: Colors.white),
                 title: const Text(
                   'Publish',
                   style: TextStyle(
@@ -250,10 +248,7 @@ class _MasonryTile extends StatelessWidget {
               ),
             if (delete != null)
               ListTile(
-                leading: const Icon(
-                  Icons.delete_outline,
-                  color: Color(0xFFE05252),
-                ),
+                leading: const StudioIcon(StudioIcons.delete, size: 26, color: Color(0xFFE05252)),
                 title: const Text(
                   'Delete',
                   style: TextStyle(
@@ -295,10 +290,7 @@ class _MasonryTile extends StatelessWidget {
                           .round(),
                   errorWidget: (context, error, stackTrace) => ColoredBox(
                     color: Colors.grey.shade300,
-                    child: Icon(
-                      Icons.broken_image_outlined,
-                      color: Colors.grey.shade500,
-                    ),
+                    child: StudioIcon(StudioIcons.imageOff, size: 26, color: Colors.grey.shade500),
                   ),
                 )
               else
@@ -316,11 +308,7 @@ class _MasonryTile extends StatelessWidget {
                       color: Colors.black.withValues(alpha: 0.45),
                       shape: BoxShape.circle,
                     ),
-                    child: const Icon(
-                      Icons.play_arrow_rounded,
-                      color: Colors.white,
-                      size: 24,
-                    ),
+                    child: const StudioIcon(StudioIcons.play, color: Colors.white, size: 26),
                   ),
                 ),
               if (forSale && price != null)
@@ -384,11 +372,7 @@ class _MasonryTile extends StatelessWidget {
                         shape: BoxShape.circle,
                       ),
                       alignment: Alignment.center,
-                      child: const Icon(
-                        Icons.more_horiz,
-                        color: Colors.white,
-                        size: 16,
-                      ),
+                      child: const StudioIcon(StudioIcons.more, color: Colors.white, size: 18),
                     ),
                   ),
                 ),

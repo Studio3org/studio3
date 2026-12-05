@@ -1,10 +1,8 @@
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 
 import '../data/post_location_options.dart';
-import '../data/post_media_assets.dart';
 import '../models/piece_summary.dart';
 import '../models/post_image_transform.dart';
 import '../services/auth_session.dart';
@@ -20,6 +18,8 @@ import '../utils/payout_setup.dart';
 import '../widgets/publish_result_overlays.dart';
 import 'scene_set_cover_page.dart';
 import '../theme/app_fonts.dart';
+import '../widgets/studio/studio_icon.dart';
+import '../widgets/studio/studio_tap_area.dart';
 
 /// Scene details step — independent of the piece create flow.
 class SceneCreatePage extends StatefulWidget {
@@ -620,13 +620,21 @@ class _SceneCoverPreview extends StatelessWidget {
             Positioned(
               top: 7,
               right: 11,
-              child: GestureDetector(
-                onTap: onEdit,
-                behavior: HitTestBehavior.opaque,
-                child: SvgPicture.asset(
-                  PostMediaAssets.createCoverEditIcon,
-                  width: 26,
-                  height: 18,
+              // The 28 × 20 pill answers taps across 44 × 44.
+              child: StudioTapArea(
+                child: GestureDetector(
+                  onTap: onEdit,
+                  behavior: HitTestBehavior.opaque,
+                  child: Container(
+                    width: 28,
+                    height: 20,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: const Color(0x99231F1B),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: const StudioIcon(StudioIcons.edit, size: 14, color: HomeFeedTokens.textInverse),
+                  ),
                 ),
               ),
             ),
@@ -701,11 +709,7 @@ class _NavRow extends StatelessWidget {
             ] else
               const Spacer(),
             const SizedBox(width: 8),
-            SvgPicture.asset(
-              PostMediaAssets.createDetailsChevronSm,
-              width: 5,
-              height: 8,
-            ),
+            const StudioIcon(StudioIcons.chevronRight, size: 16, color: HomeFeedTokens.textSecondary),
           ],
         ),
       ),

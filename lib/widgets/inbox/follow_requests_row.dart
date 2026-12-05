@@ -116,7 +116,7 @@ class InboxCountRow extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 12),
-              StudioIcon(StudioIcons.chevronRight, size: 16, color: c.textTertiary),
+              StudioIcon(StudioIcons.chevronRight, size: 18, color: c.textTertiary),
             ],
           ),
         ),

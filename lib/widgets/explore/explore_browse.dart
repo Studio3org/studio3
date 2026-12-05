@@ -904,7 +904,7 @@ class _VideoMark extends StatelessWidget {
       child: Center(
         child: StudioIcon(
           StudioIcons.video,
-          size: 12,
+          size: 14,
           color: StudioColors.galleryWhite,
           semanticLabel: 'Video',
         ),

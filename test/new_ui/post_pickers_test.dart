@@ -205,7 +205,7 @@ void main() {
 
     for (final dark in [false, true]) {
       final c = dark ? StudioColors.dark : StudioColors.light;
-      testWidgets('a 16 down arrow 4 after the name, in Ink (${dark ? 'dark' : 'light'})', (
+      testWidgets('an 18 down arrow 4 after the name, in Ink (${dark ? 'dark' : 'light'})', (
         tester,
       ) async {
         await tester.pumpWidget(header(onAlbum: () {}, dark: dark));
@@ -215,7 +215,7 @@ void main() {
         expect(icon.color, c.textPrimary);
         final name = tester.getRect(find.text('Recents'));
         final box = tester.getRect(arrow);
-        expect(box.size, const Size(16, 16));
+        expect(box.size, const Size(18, 18)); // the board's 16 + 2
         expect(box.left - name.right, closeTo(4, 0.01));
         expect(box.center.dy, closeTo(name.center.dy, 1));
         expect(tester.widget<AnimatedRotation>(arrow).turns, 0);

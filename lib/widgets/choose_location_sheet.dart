@@ -185,7 +185,7 @@ class _ChooseLocationSheetState extends State<ChooseLocationSheet> {
                     child: CircularProgressIndicator(strokeWidth: 2, color: c.textPrimary),
                   )
                 else
-                  StudioIcon(StudioIcons.location, size: 20, color: c.textPrimary),
+                  StudioIcon(StudioIcons.location, size: 22, color: c.textPrimary),
                 const SizedBox(width: 10),
                 Text(
                   widget.currentLabel,

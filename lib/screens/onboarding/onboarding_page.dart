@@ -271,7 +271,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
                   height: 72,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(color: c.surface, shape: BoxShape.circle),
-                  child: StudioIcon(StudioIcons.post, size: 26, color: c.textTertiary),
+                  child: StudioIcon(StudioIcons.post, size: 28, color: c.textTertiary),
                 ),
               const SizedBox(width: 16),
               Column(

@@ -4,6 +4,7 @@ import '../../models/explore_feed_block.dart';
 import '../../theme/explore_tokens.dart';
 import '../../utils/explore_detail_route.dart';
 import 'explore_feed_image.dart';
+import '../studio/studio_icon.dart';
 
 class ExploreFeedTileView extends StatefulWidget {
   const ExploreFeedTileView({
@@ -74,11 +75,7 @@ class _ExploreFeedTileViewState extends State<ExploreFeedTileView> {
                           color: Colors.black.withValues(alpha: 0.45),
                           shape: BoxShape.circle,
                         ),
-                        child: const Icon(
-                          Icons.play_arrow_rounded,
-                          color: Colors.white,
-                          size: 28,
-                        ),
+                        child: const StudioIcon(StudioIcons.play, color: Colors.white, size: 30),
                       ),
                     ),
                 ],

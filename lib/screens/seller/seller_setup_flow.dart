@@ -320,7 +320,7 @@ class _SellerSetupPageState extends State<SellerSetupPage> with WidgetsBindingOb
                       ),
                       icon: StudioIcon(
                         _step == _Step.intro || _step == _Step.done ? StudioIcons.close : StudioIcons.backBold,
-                        size: 22,
+                        size: 24,
                         color: c.textPrimary,
                       ),
                     ),
@@ -409,7 +409,7 @@ class _SellerSetupPageState extends State<SellerSetupPage> with WidgetsBindingOb
             height: 36,
             alignment: Alignment.center,
             decoration: BoxDecoration(color: c.surface, shape: BoxShape.circle),
-            child: StudioIcon(icon, size: 18, color: c.textPrimary),
+            child: StudioIcon(icon, size: 20, color: c.textPrimary),
           ),
           const SizedBox(width: 14),
           Expanded(
@@ -444,7 +444,7 @@ class _SellerSetupPageState extends State<SellerSetupPage> with WidgetsBindingOb
         ),
         const SizedBox(height: 14),
         row(
-          StudioIcons.card,
+          StudioIcons.wallet,
           'Set up payouts with Stripe',
           'Studio 3 pays you through Stripe Connect. You will verify your identity and add a bank account on Stripe.',
         ),
@@ -497,7 +497,7 @@ class _SellerSetupPageState extends State<SellerSetupPage> with WidgetsBindingOb
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              StudioIcon(StudioIcons.lock, size: 18, color: c.textPrimary),
+              StudioIcon(StudioIcons.lock, size: 20, color: c.textPrimary),
               const SizedBox(width: 12),
               Expanded(
                 child: Text(
@@ -522,7 +522,7 @@ class _SellerSetupPageState extends State<SellerSetupPage> with WidgetsBindingOb
         if (ready)
           Row(
             children: [
-              StudioIcon(StudioIcons.check, size: 14, color: c.positive),
+              StudioIcon(StudioIcons.check, size: 16, color: c.positive),
               const SizedBox(width: 8),
               Text('Stripe verified', style: StudioType.label13(color: c.positive)),
             ],
@@ -552,7 +552,7 @@ class _SellerSetupPageState extends State<SellerSetupPage> with WidgetsBindingOb
           valueSize: 16,
           readOnly: true,
           onTap: _pickCity,
-          trailing: StudioIcon(StudioIcons.chevronRight, size: 16, color: c.textTertiary),
+          trailing: StudioIcon(StudioIcons.chevronRight, size: 18, color: c.textTertiary),
         ),
       ],
     );
@@ -579,7 +579,7 @@ class _SellerSetupPageState extends State<SellerSetupPage> with WidgetsBindingOb
             height: 56,
             alignment: Alignment.center,
             decoration: BoxDecoration(color: c.textPrimary, shape: BoxShape.circle),
-            child: StudioIcon(StudioIcons.check, size: 24, color: c.background),
+            child: StudioIcon(StudioIcons.check, size: 26, color: c.background),
           ),
           const SizedBox(height: 22),
           Text(

@@ -160,7 +160,7 @@ class EventsTabHeader extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(8, 10, 8, 0),
       child: Row(
         children: [
-          icon(StudioIcons.plus, 'Host an event', onHost, 24),
+          icon(StudioIcons.plus, 'Host an event', onHost, 26),
           Expanded(
             child: Center(
               child: Semantics(
@@ -184,7 +184,7 @@ class EventsTabHeader extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(width: 4),
-                        StudioIcon(StudioIcons.chevronDown, size: 18, color: c.textTertiary),
+                        StudioIcon(StudioIcons.chevronDown, size: 20, color: c.textTertiary),
                       ],
                     ),
                   ),
@@ -192,7 +192,7 @@ class EventsTabHeader extends StatelessWidget {
               ),
             ),
           ),
-          icon(StudioIcons.ticket, 'Your events', onYourEvents, 22),
+          icon(StudioIcons.ticket, 'Your events', onYourEvents, 24),
         ],
       ),
     );
@@ -239,7 +239,7 @@ class EventRangeTabs extends StatelessWidget {
                     clipBehavior: Clip.none,
                     alignment: Alignment.center,
                     children: [
-                      StudioIcon(StudioIcons.sliders, size: 20, color: c.textPrimary),
+                      StudioIcon(StudioIcons.sliders, size: 22, color: c.textPrimary),
                       if (filtersActive)
                         Positioned(
                           top: 4,
@@ -433,7 +433,7 @@ class EventSectionTitle extends StatelessWidget {
                   children: [
                     Text('See all', style: StudioType.label13(color: c.textSecondary)),
                     const SizedBox(width: 4),
-                    StudioIcon(StudioIcons.arrowRight, size: 14, color: c.textSecondary),
+                    StudioIcon(StudioIcons.arrowRight, size: 16, color: c.textSecondary),
                   ],
                 ),
               ),
@@ -446,7 +446,7 @@ class EventSectionTitle extends StatelessWidget {
 
 /// The bookmark on a card: outline Tertiary, filled Ink when saved.
 class EventBookmark extends StatelessWidget {
-  const EventBookmark({super.key, required this.saved, required this.onTap, this.size = 18});
+  const EventBookmark({super.key, required this.saved, required this.onTap, this.size = 20});
 
   final bool saved;
   final VoidCallback onTap;
@@ -604,7 +604,7 @@ class EventPosterCard extends StatelessWidget {
                     const SizedBox(width: 2),
                     Transform.translate(
                       offset: const Offset(4, -3),
-                      child: EventBookmark(saved: saved, onTap: onSave, size: 18),
+                      child: EventBookmark(saved: saved, onTap: onSave, size: 20),
                     ),
                   ],
                 ],

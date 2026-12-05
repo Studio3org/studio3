@@ -1795,7 +1795,7 @@ class _PieceCard extends StatelessWidget {
                   behavior: HitTestBehavior.opaque,
                   child: SizedBox.square(
                     dimension: 44,
-                    child: Center(child: StudioIcon(StudioIcons.close, size: 16, color: c.textTertiary)),
+                    child: Center(child: StudioIcon(StudioIcons.close, size: 18, color: c.textTertiary)),
                   ),
                 ),
               ),
@@ -1853,7 +1853,7 @@ class _PieceCard extends StatelessWidget {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        StudioIcon(StudioIcons.qrCode, size: 14, color: c.textPrimary),
+                        StudioIcon(StudioIcons.qrCode, size: 16, color: c.textPrimary),
                         const SizedBox(width: 6),
                         Text(
                           'Link and QR code',

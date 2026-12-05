@@ -80,7 +80,7 @@ class CollectOrderConfirmationSheet extends StatelessWidget {
                   child: SizedBox.square(
                     dimension: 44,
                     child: Center(
-                      child: StudioIcon(StudioIcons.close, size: 22, color: c.textPrimary),
+                      child: StudioIcon(StudioIcons.close, size: 24, color: c.textPrimary),
                     ),
                   ),
                 ),

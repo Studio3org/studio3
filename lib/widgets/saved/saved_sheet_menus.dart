@@ -32,7 +32,7 @@ class SavedFolderOptionsButton extends StatelessWidget {
       ),
       icon: StudioIcon(
         StudioIcons.folderOptions,
-        size: 22,
+        size: 24,
         color: context.studio.textPrimary,
       ),
     );
@@ -101,7 +101,7 @@ class _MenuRow extends StatelessWidget {
             padding: const EdgeInsets.symmetric(vertical: 14),
             child: Row(
               children: [
-                StudioIcon(icon, size: 22, color: c.textPrimary),
+                StudioIcon(icon, size: 24, color: c.textPrimary),
                 const SizedBox(width: 14),
                 Expanded(
                   child: Column(
@@ -341,7 +341,7 @@ class _HoldRow extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 12),
-                StudioIcon(icon, size: 20, color: c.textPrimary),
+                StudioIcon(icon, size: 22, color: c.textPrimary),
               ],
             ),
           ),

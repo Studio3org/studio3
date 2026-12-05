@@ -62,7 +62,7 @@ class StudioTopIcon extends StatelessWidget {
     required this.icon,
     required this.onTap,
     required this.semanticLabel,
-    this.size = 20,
+    this.size = 22,
   });
 
   final String icon;
@@ -146,10 +146,10 @@ class StudioImageLabel extends StatelessWidget {
               left: 0,
               child: ImageFiltered(
                 imageFilter: ui.ImageFilter.blur(sigmaX: 1, sigmaY: 1),
-                child: StudioIcon(icon!, size: 14, color: const Color(0x66000000)),
+                child: StudioIcon(icon!, size: 16, color: const Color(0x66000000)),
               ),
             ),
-            StudioIcon(icon!, size: 14, color: Colors.white),
+            StudioIcon(icon!, size: 16, color: Colors.white),
           ],
         ),
         const SizedBox(width: 4),

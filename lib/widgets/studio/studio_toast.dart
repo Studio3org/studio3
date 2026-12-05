@@ -148,7 +148,7 @@ class StudioToastBox extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 if (icon != null) ...[
-                  StudioIcon(icon!, size: 16, color: c.tooltipText),
+                  StudioIcon(icon!, size: 18, color: c.tooltipText),
                   const SizedBox(width: 8),
                 ],
                 Flexible(

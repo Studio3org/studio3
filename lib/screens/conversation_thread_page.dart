@@ -1019,7 +1019,7 @@ class _MessageBubble extends StatelessWidget {
                       alignment: Alignment.center,
                       child: const StudioIcon(
                         StudioIcons.play,
-                        size: 18,
+                        size: 20,
                         color: StudioColors.galleryWhite,
                       ),
                     ),
@@ -1199,7 +1199,7 @@ class _Composer extends StatelessWidget {
               child: SizedBox.square(
                 dimension: 40,
                 child: Center(
-                  child: StudioIcon(StudioIcons.attach, size: 22, color: c.textPrimary),
+                  child: StudioIcon(StudioIcons.attach, size: 24, color: c.textPrimary),
                 ),
               ),
             ),
@@ -1255,7 +1255,7 @@ class _Composer extends StatelessWidget {
                       )
                     : StudioIcon(
                         StudioIcons.send,
-                        size: 18,
+                        size: 20,
                         color: canSend ? c.buttonText : StudioColors.galleryWhite,
                       ),
               ),

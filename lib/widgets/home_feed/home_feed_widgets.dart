@@ -149,7 +149,7 @@ class _FeedFilterButton extends StatelessWidget {
             children: [
               Text(label, style: StudioType.header17(color: c.textPrimary)),
               const SizedBox(width: 4),
-              StudioIcon(StudioIcons.filter, size: 14, color: c.textPrimary),
+              StudioIcon(StudioIcons.filter, size: 16, color: c.textPrimary),
             ],
           ),
         ),
@@ -186,7 +186,7 @@ class _HeaderIconButton extends StatelessWidget {
           child: Stack(
             alignment: Alignment.center,
             children: [
-              StudioIcon(icon, size: 22),
+              StudioIcon(icon, size: 24),
               if (badge != null) Positioned(top: 8, right: 8, child: badge!),
             ],
           ),
@@ -1108,7 +1108,7 @@ class _SeriesCoverCard extends StatelessWidget {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const StudioIcon(StudioIcons.layers, size: 14, color: StudioColors.galleryWhite),
+                        const StudioIcon(StudioIcons.layers, size: 16, color: StudioColors.galleryWhite),
                         const SizedBox(width: 4),
                         Text(
                           '$photos',
@@ -1211,7 +1211,7 @@ class _SeeAllSeriesCard extends StatelessWidget {
                 children: [
                   Text('Open the series', style: StudioType.body14(color: c.textSecondary)),
                   const SizedBox(width: 6),
-                  StudioIcon(StudioIcons.arrowRight, size: 16, color: c.textSecondary),
+                  StudioIcon(StudioIcons.arrowRight, size: 18, color: c.textSecondary),
                 ],
               ),
             ],

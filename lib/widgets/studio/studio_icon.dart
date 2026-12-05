@@ -3,96 +3,167 @@ import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../theme/studio_colors.dart';
 
-/// Icon files extracted from the boards (`assets/icons/`, catalog in docs/new-ui/ICONS.md).
-/// Each SVG keeps the board's own stroke width, so only size and color are set here.
+/// The app's one icon set: Iconoir (iconoir.com, MIT, `assets/icons/Iconoir-LICENSE.txt`),
+/// regular weight at stroke 1.5, the icons the canvases draw (`data-iconoir` on each `<svg>`;
+/// testing fix #32, catalog in docs/new-ui/ICONS.md). Solid only for an active state: the
+/// saved bookmark, the liked heart, a play mark, a selected check.
+///
+/// Each name says what it is for; several share one Iconoir glyph where the canvases do (Post,
+/// Add a photo, New folder and Attach are all `plus`). Sizes are 2 px over the canvases'
+/// (20 → 22, 22 → 24, …).
 abstract final class StudioIcons {
   static const String _dir = 'assets/icons';
 
-  static const String arrowRight = '$_dir/arrow_right.svg';
-  static const String attach = '$_dir/attach_a_photo_or_video.svg';
-  static const String back = '$_dir/back.svg';
-  static const String backBold = '$_dir/back_to_explore.svg';
-  static const String block = '$_dir/block.svg';
-  static const String chat = '$_dir/chat.svg';
-  static const String chevronRight = '$_dir/chevron_right.svg';
-  static const String chevronDown = '$_dir/chevron_down.svg';
+  // Navigation and moving through the app.
+  static const String back = '$_dir/nav-arrow-left.svg';
+  static const String backBold = back;
+  static const String chevronRight = '$_dir/nav-arrow-right.svg';
+  static const String chevronDown = '$_dir/nav-arrow-down.svg';
+  static const String arrowRight = '$_dir/arrow-right.svg';
+
+  /// The tab bar: Home, Explore, Post, Events (`home-simple`, `compass`, `plus`, `calendar`).
+  /// The active tab stays the outline on its pill, as the canvases draw it.
+  static const String home = '$_dir/home-simple.svg';
+  static const String explore = '$_dir/compass.svg';
+  static const String post = '$_dir/plus.svg';
+  static const String events = '$_dir/calendar.svg';
+  static const String profile = '$_dir/user.svg';
+
+  // Adding, closing, confirming.
   static const String plus = '$_dir/plus.svg';
-  static const String sliders = '$_dir/sliders.svg';
-  static const String scan = '$_dir/scan.svg';
-  static const String camera = '$_dir/camera.svg';
-  static const String qrCode = '$_dir/qr_code.svg';
-  static const String ticket = '$_dir/ticket.svg';
-  static const String card = '$_dir/card.svg';
+  static const String addBold = plus;
+
+  /// Add a photo, New folder, New message (`plus`, as `PostCover`, `SavedSheet`, `NotifMessages`).
+  static const String newFolder = plus;
+
+  /// `Conversation`: attach a photo or video is the canvas's `plus`.
+  static const String attach = plus;
+  static const String close = '$_dir/xmark.svg';
+
+  /// Unlink a piece from a Scene: the canvas's small `xmark`.
+  static const String unlink = close;
   static const String check = '$_dir/check.svg';
-  static const String close = '$_dir/close.svg';
-  static const String edit = '$_dir/edit_piece.svg';
-  static const String eye = '$_dir/eye.svg';
-  static const String eyeOff = '$_dir/eye_off.svg';
-  static const String events = '$_dir/events.svg';
+
+  /// A selected card, and the published mark (solid: an active state).
+  static const String checkCircleSolid = '$_dir/check-circle-solid.svg';
+
+  // A piece and what you do with it.
+  static const String save = '$_dir/bookmark.svg';
+  static const String saved = '$_dir/bookmark-solid.svg';
+
+  /// Not on any canvas: the piece page keeps its like (plan rule 4). Liked is the solid heart
+  /// in Ink, not red.
+  static const String like = '$_dir/heart.svg';
+  static const String liked = '$_dir/heart-solid.svg';
+  static const String share = '$_dir/share-ios.svg';
+  static const String shareBold = share;
+  static const String more = '$_dir/more-horiz.svg';
+
+  /// Conversation and Folder options.
+  static const String folderOptions = more;
+  static const String chat = '$_dir/chat-bubble.svg';
+
+  /// `Conversation` Send: the canvas's `arrow-up`.
+  static const String send = '$_dir/arrow-up.svg';
+  static const String edit = '$_dir/edit-pencil.svg';
+  static const String renameFolder = edit;
+  static const String deleteFolder = '$_dir/trash.svg';
+  static const String delete = deleteFolder;
   static const String folder = '$_dir/folder.svg';
-  static const String folderOptions = '$_dir/conversation_options.svg';
-  static const String deleteFolder = '$_dir/delete_folder.svg';
-  static const String renameFolder = '$_dir/rename_folder.svg';
-  static const String newFolder = '$_dir/add_a_photo.svg';
-  static const String filter = '$_dir/filter_feed.svg';
-  static const String inbox = '$_dir/inbox_unread_items.svg';
-  static const String layers = '$_dir/layers.svg';
-
-  /// Not on any board: the piece page keeps its like action (plan rule 4), drawn in the
-  /// boards' icon style (24 grid, 1.8 stroke, round caps). Liked is filled Ink, not red.
-  static const String like = '$_dir/like.svg';
-  static const String liked = '$_dir/liked.svg';
   static const String link = '$_dir/link.svg';
-  static const String location = '$_dir/location.svg';
+
+  /// `Main` series cards: the piece count's `album`.
+  static const String layers = '$_dir/album.svg';
+
+  /// `PostCreate`: Piece (`hashtag`) and Scene (`media-video`), as the canvas.
+  static const String pieceGrid = '$_dir/hashtag.svg';
+  static const String video = '$_dir/media-video.svg';
+  static const String scene = video;
+  static const String videoOff = '$_dir/video-camera-off.svg';
+  static const String image = '$_dir/media-image.svg';
+
+  /// A picture that didn't load.
+  static const String imageOff = '$_dir/media-image-xmark.svg';
+
+  /// `BehindTheWork` video Scene cards and players: the solid play triangle.
+  static const String play = '$_dir/play-solid.svg';
+
+  /// `SceneViewer` top bar: sound on and off.
+  static const String soundOn = '$_dir/sound-high.svg';
+  static const String soundOff = '$_dir/sound-off.svg';
+
+  /// Publish a draft.
+  static const String publish = '$_dir/upload.svg';
+
+  // Finding things.
+  static const String search = '$_dir/search.svg';
+
+  /// `Main` feed switcher: the small `nav-arrow-down` after "For you".
+  static const String filter = chevronDown;
+
+  /// `EvTab` filters.
+  static const String sliders = '$_dir/filter-list.svg';
+
+  /// `Main` Inbox, unread items (`bell`).
+  static const String inbox = '$_dir/bell.svg';
+  static const String bellOff = '$_dir/bell-off.svg';
+  static const String mail = '$_dir/mail.svg';
+  static const String mailUnread = '$_dir/mail-in.svg';
+
+  // Events.
+  static const String qrCode = '$_dir/qr-code.svg';
+
+  /// `EvTab` Your events and Manage event (the canvas's `qr-code`; Iconoir has no ticket).
+  static const String ticket = qrCode;
+
+  /// Scan tickets at the door.
+  static const String scan = qrCode;
+  static const String camera = '$_dir/camera.svg';
+  static const String location = '$_dir/map-pin.svg';
+
+  /// "On the block": pieces at auction (`hammer`).
+  static const String auction = '$_dir/hammer.svg';
+
+  /// `SellerIntro`: "Set up payouts" (`wallet`). Add to Apple Wallet is Apple's own button.
+  static const String wallet = '$_dir/wallet.svg';
+
+  // Selling, collecting, account.
+  static const String card = '$_dir/credit-card.svg';
   static const String lock = '$_dir/lock.svg';
-
-  /// `PostCreate`: Piece (a grid) and Scene (a clapper board).
-  static const String pieceGrid = '$_dir/piece_grid.svg';
-  static const String scene = '$_dir/scene.svg';
-  static const String shareBold = '$_dir/share_bold.svg';
-  static const String unlink = '$_dir/unlink.svg';
-  static const String addBold = '$_dir/add_bold.svg';
-  static const String explore = '$_dir/explore.svg';
-  static const String home = '$_dir/home.svg';
-  static const String info = '$_dir/info.svg';
-
-  /// An error, with its words in `alert` (testing fix #23: a wrong sign-in code).
-  static const String alert = '$_dir/alert.svg';
-
-  /// `ProfileOwn` cover, sellers only: the bar chart that opens Insights.
-  static const String insights = '$_dir/insights.svg';
-  static const String more = '$_dir/more.svg';
-  static const String post = '$_dir/post.svg';
-  static const String profile = '$_dir/profile.svg';
-  static const String report = '$_dir/report.svg';
-  static const String reels = '$_dir/reels.svg';
-  static const String save = '$_dir/save.svg';
-  static const String saved = '$_dir/saved.svg';
-  static const String search = '$_dir/search_behind_the_work.svg';
-  static const String send = '$_dir/send.svg';
+  static const String eye = '$_dir/eye.svg';
+  static const String eyeOff = '$_dir/eye-closed.svg';
   static const String settings = '$_dir/settings.svg';
-  static const String share = '$_dir/share.svg';
 
-  /// `SceneViewer` top bar: sound on (the board's speaker with two waves) and off (a cross).
-  static const String soundOn = '$_dir/sound_on.svg';
-  static const String soundOff = '$_dir/sound_off.svg';
+  /// `ProfileOwn` cover, sellers only: Insights (`stats-report`).
+  static const String insights = '$_dir/stats-report.svg';
 
-  /// `PieceCollectedOwner` tracker: shipped (the board's truck) and packed (a parcel, no board
-  /// glyph; drawn in the same style).
+  /// `PieceCollectedOwner` tracker: packed and shipped.
+  static const String package = '$_dir/package.svg';
   static const String truck = '$_dir/truck.svg';
 
-  /// `BehindTheWork` video Scene cards: a filled white play triangle, no circle.
-  static const String play = '$_dir/play.svg';
-  static const String package = '$_dir/package.svg';
-  static const String video = '$_dir/video.svg';
+  // Safety and help.
+  static const String block = '$_dir/prohibition.svg';
+  static const String report = '$_dir/triangle-flag.svg';
+  static const String info = '$_dir/info-circle.svg';
 
-  /// `ConvMenu` Mute notifications and `NotifMessages` muted chats: the board's crossed-out bell.
-  static const String bellOff = '$_dir/bell_off.svg';
+  /// An error, with its words beside it (testing fix #23: a wrong sign-in code).
+  static const String alert = '$_dir/warning-circle.svg';
+
+  // The photo editor (Scene photos): its Size, Crop and Adjust tools (Adjust is [sliders]),
+  // then rotate, flip and the three adjustments.
+  static const String resize = '$_dir/scale-frame-enlarge.svg';
+  static const String crop = '$_dir/crop.svg';
+  static const String cropRotate = '$_dir/crop-rotate-tl.svg';
+  static const String flip = '$_dir/flip.svg';
+  static const String brightness = '$_dir/sun-light.svg';
+  static const String contrast = '$_dir/droplet-half.svg';
+  static const String exposure = '$_dir/brightness.svg';
 }
 
-/// A board icon drawn in one color (defaults to the current text color).
+/// An icon from [StudioIcons] in one colour (defaults to the current text colour). 26 unless
+/// sized: the canvases' 24, 2 px larger (testing fix #32).
 class StudioIcon extends StatelessWidget {
-  const StudioIcon(this.asset, {super.key, this.size = 24, this.color, this.semanticLabel});
+  const StudioIcon(this.asset, {super.key, this.size = 26, this.color, this.semanticLabel});
 
   final String asset;
   final double size;

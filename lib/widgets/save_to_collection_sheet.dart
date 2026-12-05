@@ -399,7 +399,7 @@ class _NewFolderTile extends StatelessWidget {
               child: CustomPaint(
                 painter: _DashedRRectPainter(color: c.lineStrong, radius: StudioRadius.button),
                 child: Center(
-                  child: StudioIcon(StudioIcons.newFolder, size: 22, color: c.textSecondary),
+                  child: StudioIcon(StudioIcons.newFolder, size: 24, color: c.textSecondary),
                 ),
               ),
             ),

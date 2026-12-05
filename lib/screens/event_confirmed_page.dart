@@ -224,7 +224,7 @@ class _EventConfirmedPageState extends State<EventConfirmedPage> with SingleTick
                     behavior: HitTestBehavior.opaque,
                     child: SizedBox.square(
                       dimension: 44,
-                      child: Center(child: StudioIcon(StudioIcons.close, size: 22, color: c.textPrimary)),
+                      child: Center(child: StudioIcon(StudioIcons.close, size: 24, color: c.textPrimary)),
                     ),
                   ),
                 ),

@@ -337,7 +337,7 @@ class StudioInfoButton extends StatelessWidget {
             child: SizedBox.square(
               dimension: 44,
               child: Center(
-                child: StudioIcon(StudioIcons.info, size: 16, color: context.studio.textTertiary),
+                child: StudioIcon(StudioIcons.info, size: 18, color: context.studio.textTertiary),
               ),
             ),
           ),

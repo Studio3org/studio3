@@ -578,7 +578,7 @@ class _SheetHeader extends StatelessWidget {
                 child: SizedBox.square(
                   dimension: 44,
                   child: Center(
-                    child: StudioIcon(StudioIcons.back, size: 22, color: c.textPrimary),
+                    child: StudioIcon(StudioIcons.back, size: 24, color: c.textPrimary),
                   ),
                 ),
               ),

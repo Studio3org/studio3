@@ -158,12 +158,12 @@ void main() {
       );
       expect(find.text('Oct ${_now.subtract(const Duration(days: 20)).day}'), findsWidgets);
       expect(find.byType(Icon), findsNothing);
-      // Muted: the crossed-out bell in Placeholder, 16, where the dot would be.
+      // Muted: the crossed-out bell in Placeholder, 18 (the board's 16 + 2), where the dot would be.
       final bell = tester.widget<StudioIcon>(
         find.byWidgetPredicate((w) => w is StudioIcon && w.semanticLabel == 'Muted'),
       );
       expect(bell.asset, StudioIcons.bellOff);
-      expect(bell.size, 16);
+      expect(bell.size, 18);
       expect(bell.color, c.textPlaceholder);
     });
   }

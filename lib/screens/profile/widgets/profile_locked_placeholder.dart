@@ -42,7 +42,7 @@ class ProfileLockedPlaceholder extends StatelessWidget {
                     border: Border.all(color: c.line),
                   ),
                   alignment: Alignment.center,
-                  child: StudioIcon(StudioIcons.lock, size: 28, color: c.textPrimary),
+                  child: StudioIcon(StudioIcons.lock, size: 30, color: c.textPrimary),
                 ),
                 const SizedBox(height: 10),
                 Text(

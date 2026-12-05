@@ -138,14 +138,10 @@ class _LoginPromptSheetState extends State<_LoginPromptSheet> {
 class GuestAccountPlaceholder extends StatelessWidget {
   const GuestAccountPlaceholder({
     super.key,
-    required this.icon,
     required this.title,
     required this.message,
   });
 
-  // Kept so existing call sites still compile. The signed-out board has no icon.
-  // ignore: unused_field
-  final IconData icon;
   final String title;
   final String message;
 

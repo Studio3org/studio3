@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:studio3/theme/app_theme.dart';
@@ -300,5 +302,108 @@ void main() {
         .descendant(of: find.byType(StudioFloatingNav), matching: find.byType(Container))
         .first;
     expect(tester.getSize(pill).height, 64);
+  });
+
+  // Testing fix #32: one icon set, Iconoir, every icon 2 px larger than the boards draw it.
+  group('icons', () {
+    final source = File('lib/widgets/studio/studio_icon.dart').readAsStringSync();
+    // Every file a StudioIcons constant names, by its constant.
+    final files = {
+      for (final m in RegExp(r"static const String (\w+) = '\$_dir/([\w-]+\.svg)';").allMatches(source))
+        m.group(1)!: m.group(2)!,
+    };
+
+    List<File> dartFiles(String dir) => Directory(dir)
+        .listSync(recursive: true)
+        .whereType<File>()
+        .where((f) => f.path.endsWith('.dart'))
+        .toList();
+    String rel(File f) => f.path.replaceAll(r'\', '/');
+
+    test('no Material or Cupertino icons anywhere in lib/', () {
+      final offenders = [
+        for (final f in dartFiles('lib'))
+          if (RegExp(r'\b(Cupertino)?Icons\.\w').hasMatch(f.readAsStringSync())) rel(f),
+      ];
+      expect(offenders, isEmpty, reason: 'use StudioIcon(StudioIcons.…)');
+    });
+
+    test('SvgPicture only in StudioIcon, the brand marks and the Google Wallet badge', () {
+      const allowed = {
+        'lib/widgets/studio/studio_icon.dart',
+        'lib/widgets/studio/studio_logo.dart', // StudioBrandAssets
+        'lib/screens/event_ticket_page.dart', // the ticket's logo, StudioBrandAssets
+        'lib/widgets/events/event_wallet_button.dart', // Google's badge artwork
+      };
+      final offenders = [
+        for (final f in dartFiles('lib'))
+          if (f.readAsStringSync().contains('SvgPicture') && !allowed.contains(rel(f))) rel(f),
+      ];
+      expect(offenders, isEmpty, reason: 'icons go through StudioIcon');
+      // And in those files, nothing but the brand and the badge.
+      for (final path in allowed.skip(1)) {
+        for (final m in RegExp(r'SvgPicture\.\w+\(\s*([^,]+),').allMatches(File(path).readAsStringSync())) {
+          expect(m.group(1), anyOf(startsWith('StudioBrandAssets.'), "'assets/event/add_to_google_wallet.svg'"),
+              reason: path);
+        }
+      }
+    });
+
+    test('every StudioIcons file is an Iconoir icon, regular at stroke 1.5', () {
+      expect(files, isNotEmpty);
+      for (final MapEntry(key: name, value: file) in files.entries) {
+        final f = File('assets/icons/$file');
+        expect(f.existsSync(), isTrue, reason: '$name: $file is missing');
+        final svg = f.readAsStringSync();
+        expect(svg, contains('viewBox="0 0 24 24"'), reason: file);
+        if (file.endsWith('-solid.svg')) {
+          expect(svg, contains('fill="currentColor"'), reason: file);
+        } else {
+          expect(svg, contains('stroke-width="1.5"'), reason: file);
+          expect(svg, contains('stroke="currentColor"'), reason: file);
+          // Outlines: nothing filled at the root (Iconoir fills only its small dots).
+          expect(RegExp(r'<svg[^>]*fill="none"').hasMatch(svg), isTrue, reason: file);
+        }
+      }
+    });
+
+    test('one set: every file in assets/icons is used, and its licence is beside them', () {
+      final onDisk = Directory('assets/icons').listSync().whereType<File>().map((f) => f.uri.pathSegments.last).toSet();
+      expect(onDisk.difference({...files.values, 'Iconoir-LICENSE.txt'}), isEmpty);
+      expect(File('assets/icons/Iconoir-LICENSE.txt').readAsStringSync(), startsWith('MIT License'));
+    });
+
+    test('solid only for an active state: saved, liked, playing, selected', () {
+      final solid = {
+        for (final MapEntry(key: name, value: file) in files.entries)
+          if (file.endsWith('-solid.svg')) name,
+      };
+      expect(solid, {'saved', 'liked', 'play', 'checkCircleSolid'});
+    });
+
+    testWidgets('StudioIcon is 26 unless sized (the boards\' 24, 2 px larger), in its colour', (tester) async {
+      await tester.pumpWidget(_app(const Center(child: StudioIcon(StudioIcons.back, color: Color(0xFF123456)))));
+      expect(tester.getSize(find.byType(StudioIcon)), const Size(26, 26));
+      await tester.pumpWidget(_app(const Center(child: StudioIcon(StudioIcons.back, size: 18))));
+      expect(tester.getSize(find.byType(StudioIcon)), const Size(18, 18));
+    });
+
+    testWidgets('a small icon still takes taps across 44 × 44', (tester) async {
+      var taps = 0;
+      await tester.pumpWidget(
+        _app(
+          Center(
+            child: StudioTapArea(
+              child: GestureDetector(onTap: () => taps++, child: const StudioIcon(StudioIcons.close, size: 24)),
+            ),
+          ),
+        ),
+      );
+      final centre = tester.getCenter(find.byType(StudioIcon));
+      await tester.tapAt(centre + const Offset(21, 21));
+      expect(taps, 1);
+      await tester.tapAt(centre + const Offset(23, 0));
+      expect(taps, 1, reason: 'past 22 from the centre is outside the 44 area');
+    });
   });
 }

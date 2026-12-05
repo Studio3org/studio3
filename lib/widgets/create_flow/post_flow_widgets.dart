@@ -67,7 +67,7 @@ class PostIconButton extends StatelessWidget {
         child: SizedBox.square(
           dimension: StudioSize.tapTarget,
           child: Center(
-            child: StudioIcon(icon, size: 22, color: color ?? context.studio.textPrimary),
+            child: StudioIcon(icon, size: 24, color: color ?? context.studio.textPrimary),
           ),
         ),
       ),
@@ -270,7 +270,7 @@ class PostChevronRow extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: 8),
-                    StudioIcon(StudioIcons.chevronRight, size: 16, color: c.textTertiary),
+                    StudioIcon(StudioIcons.chevronRight, size: 18, color: c.textTertiary),
                   ],
                 ),
               ),

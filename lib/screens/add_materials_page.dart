@@ -137,7 +137,7 @@ class _AddMaterialsPageState extends State<AddMaterialsPage> {
                         ),
                         child: Row(
                           children: [
-                            StudioIcon(StudioIcons.search, size: 20, color: c.textSecondary),
+                            StudioIcon(StudioIcons.search, size: 22, color: c.textSecondary),
                             const SizedBox(width: 10),
                             Expanded(
                               child: Text(
@@ -258,7 +258,7 @@ class AddOwnMaterialRow extends StatelessWidget {
           height: 48,
           child: Row(
             children: [
-              StudioIcon(StudioIcons.addBold, size: 18, color: c.textPrimary),
+              StudioIcon(StudioIcons.addBold, size: 20, color: c.textPrimary),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
@@ -304,7 +304,7 @@ class _RecentChip extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              StudioIcon(StudioIcons.addBold, size: 14, color: c.textPrimary),
+              StudioIcon(StudioIcons.addBold, size: 16, color: c.textPrimary),
               const SizedBox(width: 6),
               Text(material.type, style: StudioType.label13(color: c.textPrimary)),
               if (material.brand.isNotEmpty) ...[
@@ -383,7 +383,7 @@ class _Group extends StatelessWidget {
                     child: SizedBox.square(
                       dimension: 36,
                       child: Center(
-                        child: StudioIcon(StudioIcons.close, size: 18, color: c.textTertiary),
+                        child: StudioIcon(StudioIcons.close, size: 20, color: c.textTertiary),
                       ),
                     ),
                   ),

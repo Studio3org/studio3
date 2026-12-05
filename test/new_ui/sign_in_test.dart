@@ -416,7 +416,6 @@ void main() {
     await tester.pumpWidget(
       _routed(
         home: const GuestAccountPlaceholder(
-          icon: Icons.bookmark_border_rounded,
           title: 'Keep track of the art you love',
           message: 'Save pieces, follow artists, share your own work, and keep your event tickets in one place.',
         ),
@@ -576,7 +575,7 @@ void main() {
       final icon = tester.widget<StudioIcon>(
         find.descendant(of: find.byKey(const ValueKey('otp-error')), matching: find.byType(StudioIcon)),
       );
-      expect((icon.color, icon.size), (c.alert, 14.0));
+      expect((icon.color, icon.size), (c.alert, 16.0));
       // Beside the words, not under them.
       expect(
         tester.getCenter(find.byWidget(icon)).dx,

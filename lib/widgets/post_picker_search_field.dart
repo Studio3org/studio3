@@ -46,7 +46,7 @@ class PostPickerSearchField extends StatelessWidget {
             valueListenable: controller,
             builder: (context, value, _) => StudioIcon(
               StudioIcons.search,
-              size: 20,
+              size: 22,
               color: value.text.isEmpty ? c.textTertiary : c.textPrimary,
             ),
           ),

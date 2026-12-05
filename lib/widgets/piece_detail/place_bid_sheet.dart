@@ -13,6 +13,7 @@ import '../home_feed/home_feed_widgets.dart';
 import 'bid_card_picker_sheet.dart';
 import 'place_bid_confirmation_sheet.dart';
 import '../../theme/app_fonts.dart';
+import '../studio/studio_icon.dart';
 
 /// Bid-amount sheet — Figma "Piece detail - bid" (2707:3664) flow, screens 1-2.
 class PlaceBidSheet extends StatefulWidget {
@@ -337,11 +338,7 @@ class _Header extends StatelessWidget {
                 behavior: HitTestBehavior.opaque,
                 child: const Padding(
                   padding: EdgeInsets.all(2),
-                  child: Icon(
-                    Icons.close,
-                    size: 18,
-                    color: CollectDetailTokens.textPrimary,
-                  ),
+                  child: StudioIcon(StudioIcons.close, size: 20, color: CollectDetailTokens.textPrimary),
                 ),
               ),
             ),
@@ -555,11 +552,7 @@ class _CardRow extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
           child: Row(
             children: [
-              const Icon(
-                Icons.credit_card,
-                size: 20,
-                color: CollectDetailTokens.textPrimary,
-              ),
+              const StudioIcon(StudioIcons.card, size: 22, color: CollectDetailTokens.textPrimary),
               const SizedBox(width: 12),
               Expanded(
                 child: Text(
@@ -616,11 +609,7 @@ class _ErrorBanner extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(
-            Icons.error_outline,
-            size: 18,
-            color: CollectDetailTokens.statusError,
-          ),
+          const StudioIcon(StudioIcons.alert, size: 20, color: CollectDetailTokens.statusError),
           const SizedBox(width: 10),
           Expanded(
             child: Text(

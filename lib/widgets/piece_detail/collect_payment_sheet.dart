@@ -62,7 +62,7 @@ class _CollectPaymentSheetState extends State<CollectPaymentSheet> {
                     dimension: 44,
                     child: Align(
                       alignment: Alignment.centerLeft,
-                      child: StudioIcon(StudioIcons.back, size: 22, color: c.textPrimary),
+                      child: StudioIcon(StudioIcons.back, size: 24, color: c.textPrimary),
                     ),
                   ),
                 ),

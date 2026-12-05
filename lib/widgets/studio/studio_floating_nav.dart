@@ -13,7 +13,7 @@ class StudioNavItem {
   const StudioNavItem({
     required this.label,
     this.icon,
-    this.iconSize = 24,
+    this.iconSize = 26,
     this.isProfile = false,
     this.avatarUrl,
   }) : assert(icon != null || isProfile);
@@ -21,7 +21,7 @@ class StudioNavItem {
   final String label;
   final String? icon;
 
-  /// 24 for most icons; the board's Post "+" is 26.
+  /// 26 for most icons; the Post "+" is 28 (the board's 24 and 26, 2 px larger: testing fix #32).
   final double iconSize;
   final bool isProfile;
 
@@ -33,7 +33,7 @@ class StudioNavItem {
 /// safe area. Frosted glass in both themes (the user's call, 2026-11-11): the page behind is
 /// blurred ([StudioSize.navBlur]) under Ink at 60 % with a white 10 % hairline. Slots are
 /// 52 × 48; the active one sits on a round white 14 % pill with a Gallery White icon, others
-/// are #BDBDBD. Icons are 24 px outlines, stroke 1.8. The profile slot is a 30 px avatar
+/// are #BDBDBD. Icons are 26 px Iconoir outlines, stroke 1.5. The profile slot is a 30 px avatar
 /// with a 1.5 px Gallery White ring.
 ///
 /// Place it at the bottom of a [Stack] (it pads itself), e.g. `Positioned(left: 0,

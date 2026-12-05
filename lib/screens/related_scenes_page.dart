@@ -104,7 +104,7 @@ class _RelatedScenesPageState extends State<RelatedScenesPage> {
                           child: SizedBox.square(
                             dimension: StudioSize.tapTarget,
                             child: Center(
-                              child: StudioIcon(StudioIcons.backBold, size: 22, color: c.textPrimary),
+                              child: StudioIcon(StudioIcons.backBold, size: 24, color: c.textPrimary),
                             ),
                           ),
                         ),

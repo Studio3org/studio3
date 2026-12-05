@@ -129,7 +129,7 @@ class _BackButton extends StatelessWidget {
         padding: EdgeInsets.zero,
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
       ),
-      icon: StudioIcon(StudioIcons.backBold, size: 22, color: context.studio.textPrimary),
+      icon: StudioIcon(StudioIcons.backBold, size: 24, color: context.studio.textPrimary),
     );
   }
 }

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../../models/feed_item.dart';
 import '../../theme/explore_tokens.dart';
 import '../home_feed/home_feed_widgets.dart';
+import '../studio/studio_icon.dart';
 
 class ExploreFeaturedCard extends StatelessWidget {
   const ExploreFeaturedCard({
@@ -61,11 +62,7 @@ class ExploreFeaturedCard extends StatelessWidget {
                       color: Colors.black.withValues(alpha: 0.45),
                       shape: BoxShape.circle,
                     ),
-                    child: const Icon(
-                      Icons.play_arrow_rounded,
-                      color: Colors.white,
-                      size: 32,
-                    ),
+                    child: const StudioIcon(StudioIcons.play, color: Colors.white, size: 34),
                   ),
                 ),
               const FeedCardBottomScrim(),

@@ -468,7 +468,7 @@ class _SignUpPageState extends State<SignUpPage> {
                       height: 72,
                       alignment: Alignment.center,
                       decoration: BoxDecoration(color: c.surface, shape: BoxShape.circle),
-                      child: StudioIcon(StudioIcons.post, size: 26, color: c.textTertiary),
+                      child: StudioIcon(StudioIcons.post, size: 28, color: c.textTertiary),
                     )
                   : ClipOval(
                       child: Image.file(
@@ -522,7 +522,7 @@ class _SignUpPageState extends State<SignUpPage> {
               ? Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    StudioIcon(StudioIcons.check, size: 14, color: c.textPrimary),
+                    StudioIcon(StudioIcons.check, size: 16, color: c.textPrimary),
                     const SizedBox(width: 4),
                     Text('available', style: StudioType.mono(12, color: c.textPrimary)),
                   ],

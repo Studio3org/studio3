@@ -146,20 +146,15 @@ flutter:
     - assets/logo/logo_icon_white.png
     - assets/logo/logo_text_black.png
     - assets/logo/logo_text_white.png
-    - assets/post/
     - assets/post/grid/
-    - assets/post/crop/
-    - assets/post/adjust/
-    - assets/post/create/
-    - assets/post/scene/
-    - assets/piece/
+    # The Google Wallet badge (Google's own artwork, not an icon).
     - assets/event/
     # Inter + Geist, in the exact weights the app uses, under the filenames
     # `google_fonts` looks for in the asset bundle (`<Family>-<Variant>.ttf`), so the
     # package resolves GoogleFonts.inter()/geist() from here instead of the network.
     - assets/google_fonts/
-    - assets/nav/
     - assets/profile/
+    # Every icon in the app: Iconoir (MIT, licence beside the files), through StudioIcons.
     - assets/icons/
     - assets/brand/
 
