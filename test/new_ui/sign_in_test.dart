@@ -556,6 +556,37 @@ void main() {
       expect(shownDigits(tester), ['4', '2']);
     });
   });
+
+  // Testing fix #23: a wrong code reads as an error at a glance: red (`alert`) with an icon,
+  // in light and dark; no error, no red.
+  for (final dark in [false, true]) {
+    testWidgets('the code error is red with an alert icon (${dark ? 'dark' : 'light'})', (tester) async {
+      final c = dark ? StudioColors.dark : StudioColors.light;
+      await _surface(tester, const Size(390, 844));
+      Future<void> pump(String? error) => tester.pumpWidget(MaterialApp(
+        theme: AppTheme.light,
+        darkTheme: AppTheme.dark,
+        themeMode: dark ? ThemeMode.dark : ThemeMode.light,
+        home: Scaffold(body: Padding(padding: const EdgeInsets.all(24), child: StudioOtpSlots(errorText: error))),
+      ));
+
+      await pump('Invalid or expired code.');
+      final text = tester.widget<Text>(find.text('Invalid or expired code.'));
+      expect(text.style!.color, c.alert);
+      final icon = tester.widget<StudioIcon>(
+        find.descendant(of: find.byKey(const ValueKey('otp-error')), matching: find.byType(StudioIcon)),
+      );
+      expect((icon.color, icon.size), (c.alert, 14.0));
+      // Beside the words, not under them.
+      expect(
+        tester.getCenter(find.byWidget(icon)).dx,
+        lessThan(tester.getTopLeft(find.text('Invalid or expired code.')).dx),
+      );
+
+      await pump(null);
+      expect(find.byKey(const ValueKey('otp-error')), findsNothing);
+    });
+  }
 }
 
 /// Answers every request 404: a server without the email check (BACKEND_CHANGES B30).

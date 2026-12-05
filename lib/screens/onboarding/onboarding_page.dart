@@ -123,9 +123,9 @@ class _OnboardingPageState extends State<OnboardingPage> {
     final profile = purpose == MediaPurpose.profile;
     if (_loading || (profile ? _uploadingProfile : _uploadingCover)) return;
     // The system picker needs no photo access: nothing is asked first (testing fix #2).
-    final picked = await pickPhoto();
-    if (picked == null || !mounted) return;
-    final file = File(picked.path);
+    // Cropped first: round for the photo, wide for the cover (testing fix #22).
+    final file = await pickCroppedPhoto(context, purpose);
+    if (file == null || !mounted) return;
     final before = profile ? _profileFile : _coverFile;
     setState(() {
       if (profile) {

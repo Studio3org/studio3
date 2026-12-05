@@ -57,7 +57,7 @@ class _Fake implements HttpClientAdapter {
     var status = 200;
     switch ('${options.method} $path') {
       case 'POST /api/auth/otp/generate' || 'POST /api/auth/otp/resend':
-        json = {'success': true, 'data': {'message': 'OTP sent successfully.'}};
+        json = {'success': true, 'data': {'message': 'Code sent.'}};
       case 'POST /api/auth/otp/verify':
         if ((body as Map)['otp'] != _code) {
           status = 400;

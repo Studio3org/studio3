@@ -84,7 +84,7 @@ class _Fake implements HttpClientAdapter {
         if (body['otp'] != '123456' || wrongGuesses >= 5) {
           if (body['otp'] != '123456') wrongGuesses++;
           status = 400;
-          json = {'success': false, 'message': 'Invalid or expired OTP.'};
+          json = {'success': false, 'message': 'Invalid or expired code.'};
         } else if (body['purpose'] == 'login') {
           json = {'success': true, 'data': {'accessToken': 'token', 'user': _user}};
         } else if (body['purpose'] == 'reset') {
@@ -237,7 +237,14 @@ void main() {
 
       // A wrong code says so and stays.
       await _typeCode(tester, '000000');
-      expect(find.text('Invalid or expired OTP.'), findsOneWidget);
+      expect(find.text('Invalid or expired code.'), findsOneWidget);
+      // Testing fix #23: in red, with an alert icon.
+      final error = tester.widget<Text>(find.text('Invalid or expired code.'));
+      expect(error.style!.color, tester.element(find.text('Invalid or expired code.')).studio.alert);
+      expect(
+        find.descendant(of: find.byKey(const ValueKey('otp-error')), matching: find.byType(StudioIcon)),
+        findsOneWidget,
+      );
       expect(find.byType(EmailCodePage), findsOneWidget);
 
       await _typeCode(tester, '123456');

@@ -9,9 +9,12 @@ import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_test/flutter_test.dart';
 // ignore: depend_on_referenced_packages
 import 'package:image_picker_platform_interface/image_picker_platform_interface.dart';
+// ignore: depend_on_referenced_packages
+import 'package:image/image.dart' as img;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:studio3/screens/edit_profile_page.dart';
 import 'package:studio3/screens/onboarding/onboarding_page.dart';
+import 'package:studio3/screens/photo_crop_page.dart';
 import 'package:studio3/services/api_client.dart';
 import 'package:studio3/services/auth_session.dart';
 import 'package:studio3/theme/app_theme.dart';
@@ -158,12 +161,16 @@ void main() {
     await File(second).writeAsBytes(_png);
     server = _Server();
     ApiClient.instance.debugUseAdapter(server);
+    // These tests are about uploading: the crop screen (testing fix #22) hands the photo on
+    // as picked. The crop group below goes through the real one.
+    debugCropPhoto = (path, shape) async => File(path);
     final token = AuthSession.instance.accessToken;
     AuthSession.instance.accessToken = 'token';
     addTearDown(() => AuthSession.instance.accessToken = token);
   });
 
   tearDown(() async {
+    debugCropPhoto = null;
     ImagePickerPlatform.instance = realPicker;
     await dir.delete(recursive: true);
   });
@@ -270,5 +277,139 @@ void main() {
     expect(saved['coverPhotoUrl'], startsWith('$_coverUrl?v='));
     expect(saved['coverPhotoUrl'], isNot(_coverUrl));
     await tester.pump(const Duration(seconds: 11)); // the Saved toast, the photo cache's tidy-up
+  });
+
+  // Testing fix #22: a crop screen after picking. Round for the profile photo, as wide as the
+  // profile's cover for the cover; Done uploads the frame as a JPEG, Cancel uploads nothing.
+  group('crop', () {
+    late String wide;
+
+    setUp(() async {
+      debugCropPhoto = null;
+      wide = '${dir.path}/wide.png';
+      // 120 × 60: neither square nor the cover's shape.
+      await File(wide).writeAsBytes(img.encodePng(img.Image(width: 120, height: 60)));
+    });
+
+    Future<void> openEdit(WidgetTester tester) async {
+      setBoardViewport(tester, height: 1400);
+      await tester.pumpWidget(MaterialApp(theme: AppTheme.light, home: const EditProfilePage()));
+      await _settle(tester);
+    }
+
+    /// Lets the crop screen read the photo, then the renderer bake and encode it.
+    Future<void> settleLong(WidgetTester tester) async {
+      for (var i = 0; i < 40; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+        await tester.pump(const Duration(milliseconds: 50));
+        if (find.byType(PhotoCropPage).evaluate().isEmpty) return;
+      }
+    }
+
+    (int, int) size(File file) {
+      final decoded = img.decodeJpg(file.readAsBytesSync())!;
+      return (decoded.width, decoded.height);
+    }
+
+    testWidgets('the cover: a wide frame; Done uploads a JPEG of its shape', (tester) async {
+      ImagePickerPlatform.instance = _FakePicker([wide]);
+      await openEdit(tester);
+      await _tap(tester, find.bySemanticsLabel('Change cover photo'));
+      await _settle(tester);
+
+      expect(find.byType(PhotoCropPage), findsOneWidget);
+      expect(find.text('Cover photo'), findsOneWidget);
+      final frame = tester.getSize(find.byKey(const ValueKey('photo-crop-frame')));
+      expect(frame.width / frame.height, closeTo(PhotoCropShape.cover.aspect, 0.01));
+      expect(server.bodies('POST', '/api/media/presign'), isEmpty, reason: 'nothing until Done');
+
+      // Pinch in and drag: still a frame of the same shape.
+      final centre = tester.getCenter(find.byKey(const ValueKey('photo-crop-frame')));
+      final a = await tester.startGesture(centre - const Offset(20, 0));
+      final b = await tester.startGesture(centre + const Offset(20, 0), pointer: 2);
+      await a.moveBy(const Offset(-40, 0));
+      await b.moveBy(const Offset(40, 0));
+      await a.up();
+      await b.up();
+      await tester.pump();
+
+      await tester.runAsync(() async {
+        await tester.tap(find.text('Done'));
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      });
+      await settleLong(tester);
+      await _settle(tester);
+
+      expect(find.byType(PhotoCropPage), findsNothing);
+      final file = _picked(tester, 'cover').file;
+      expect(file.path, endsWith('.jpg'));
+      final (w, h) = size(file);
+      expect(w / h, closeTo(PhotoCropShape.cover.aspect, 0.01));
+      final presign = server.bodies('POST', '/api/media/presign').single! as Map;
+      expect((presign['purpose'], presign['contentType']), ('cover', 'image/jpeg'));
+      await tester.pump(const Duration(seconds: 11));
+    });
+
+    testWidgets('the profile photo: a round frame on a square; Done uploads a square', (tester) async {
+      ImagePickerPlatform.instance = _FakePicker([wide]);
+      await openEdit(tester);
+      await _tap(tester, find.bySemanticsLabel('Change profile photo'));
+      await _settle(tester);
+
+      expect(find.text('Profile photo'), findsOneWidget);
+      final frame = tester.getSize(find.byKey(const ValueKey('photo-crop-frame')));
+      expect(frame.width, frame.height);
+      expect(find.bySemanticsLabel(RegExp('Profile photo crop')), findsOneWidget);
+
+      await tester.runAsync(() async {
+        await tester.tap(find.text('Done'));
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      });
+      await settleLong(tester);
+      await _settle(tester);
+
+      final (w, h) = size(_picked(tester, 'profile').file);
+      expect((w, h), (1080, 1080));
+      expect((server.bodies('POST', '/api/media/presign').single! as Map)['purpose'], 'profile');
+      await tester.pump(const Duration(seconds: 11));
+    });
+
+    testWidgets('Cancel uploads nothing and keeps the photo there was', (tester) async {
+      ImagePickerPlatform.instance = _FakePicker([wide]);
+      await openEdit(tester);
+      final before = tester.widgetList<PickedPhoto>(find.byKey(const ValueKey('picked-cover'))).map((p) => p.file).toList();
+      await _tap(tester, find.bySemanticsLabel('Change cover photo'));
+      await _settle(tester);
+      expect(find.byType(PhotoCropPage), findsOneWidget);
+
+      await _tap(tester, find.descendant(of: find.byType(PhotoCropPage), matching: find.text('Cancel')));
+      await tester.pump(const Duration(seconds: 1)); // the screen slides away
+      expect(find.byType(PhotoCropPage), findsNothing);
+      expect(server.bodies('POST', '/api/media/presign'), isEmpty);
+      expect(
+        tester.widgetList<PickedPhoto>(find.byKey(const ValueKey('picked-cover'))).map((p) => p.file).toList(),
+        before,
+      );
+      await tester.pump(const Duration(seconds: 2));
+    });
+
+    testWidgets('sign up: the photo is cropped before it is kept', (tester) async {
+      ImagePickerPlatform.instance = _FakePicker([wide]);
+      setBoardViewport(tester, height: 1000);
+      await tester.pumpWidget(MaterialApp(theme: AppTheme.light, home: const OnboardingPage(initialStep: 1)));
+      await tester.pump();
+      await _tap(tester, find.text('Add a photo').last);
+      await _settle(tester);
+      expect(find.text('Profile photo'), findsOneWidget);
+      await tester.runAsync(() async {
+        await tester.tap(find.text('Done'));
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      });
+      await settleLong(tester);
+      await _settle(tester);
+      final (w, h) = size(_picked(tester, 'profile').file);
+      expect(w, h);
+      await tester.pump(const Duration(seconds: 5));
+    });
   });
 }

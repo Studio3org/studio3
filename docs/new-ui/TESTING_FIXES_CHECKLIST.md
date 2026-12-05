@@ -538,11 +538,22 @@ Today: profile and cover photos upload as picked (`utils/profile_photo_upload.da
 onboarding's own `_uploadPhoto` ~143). No crop package. The posting cover step already has drag
 and pinch in a frame (`post_cover_page.dart` ~122–213) and a renderer
 (`utils/post_image_renderer.dart`).
-- [ ] A crop screen after picking: drag and pinch; round frame for the profile photo, wide frame
-      matching the profile cover; Cancel and Done.
-- [ ] Reuse the cover step's gesture code and the renderer; upload the cropped JPEG.
-- [ ] In sign up and Edit profile, both photos (one shared helper).
-- [ ] Tests: Done uploads a cropped image of the frame's shape; Cancel uploads nothing.
+- [x] A crop screen after picking (`screens/photo_crop_page.dart`): drag and pinch; the
+      profile photo on a square with a round frame (corners dimmed), the cover as wide as the
+      profile shows it (390 × 190); thirds while framing; Cancel and Done; Ink, like the
+      posting cover step (`NoteEditProfile`: "same screen style as other image edits").
+- [x] Reuses `CropCoverMath` (the cover step's drag and pinch), `PostCropPreview` and
+      `PostImageRenderer` (new `maxLongSide`: 1080 for the profile photo, 1920 for the cover);
+      uploads the cropped JPEG. A photo that can't be opened says so; a failed crop is a toast.
+- [x] One helper, `pickCroppedPhoto` (`utils/profile_photo_upload.dart`), for sign up (the
+      form's photo and onboarding's photo and cover), Edit profile (both) and the profile
+      photo sheet.
+- [x] Backend: nothing to change, checked: the presign takes `image/jpeg` for `profile` and
+      `cover`, and the small versions are made from whatever is uploaded (B40, B42).
+- [x] Tests: `profile_photo_upload_test.dart` crop group (4): the cover frame's shape and Done
+      uploads a JPEG of it after a pinch; the profile photo uploads a 1080 square; Cancel
+      uploads nothing and keeps the photo there was; sign up crops before keeping. The upload
+      tests pass the picked photo through.
 - [ ] Device. iPhone [ ] Android [ ]
 
 ## Priority 3: polish and visual updates
@@ -550,8 +561,13 @@ and pinch in a frame (`post_cover_page.dart` ~122–213) and a renderer
 ### 23. "Invalid code" in red (Sign in)
 Today: `widgets/auth_ui.dart` ~1195 draws it in Ink, with no icon. The token exists: `alert`
 (#B3261E light, #F2665C dark).
-- [ ] Text and an alert icon in `c.alert`.
-- [ ] Tests: the error text uses the alert color in light and dark (`sign_in_test.dart`).
+- [x] Text and an alert icon (new `StudioIcons.alert`, a circled !) in `c.alert`, the icon
+      beside the first line; read out when it appears. Every code entry shows it (sign in, sign
+      up, change email). Other field errors stay in Ink (HandoffRules; plan 0.3).
+- [x] Backend **B48** (4 Dec, not committed): the red words were the server's "Invalid or
+      expired OTP."; now "Invalid or expired code." ("Code sent.", "another code" too).
+- [x] Tests: `sign_in_test.dart` (light and dark: red text, red 14 icon beside it, none without
+      an error); `flow_sign_in_b30_test.dart` wrong code in the theme's red.
 - [ ] Device. iPhone [ ] Android [ ]
 
 ### 24. No "Ships from" on pieces not for sale (Browsing)
