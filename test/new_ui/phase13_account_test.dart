@@ -59,7 +59,7 @@ class _Fake implements HttpClientAdapter {
           json = {'success': false, 'message': 'Invalid email or password.'};
         }
       case 'POST /api/auth/otp/generate':
-        json = {'success': true, 'data': {'message': 'OTP sent successfully.'}};
+        json = {'success': true, 'data': {'message': 'Code sent.'}};
       case 'POST /api/auth/forget-password':
         json = {'success': true, 'data': {}};
       case 'POST /api/auth/reset-password':

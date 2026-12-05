@@ -24,16 +24,18 @@ abstract final class PostImageRenderer {
   /// What [render] returns, for the upload.
   static const contentType = 'image/jpeg';
 
+  /// [maxLongSide] caps the output's longer side (a profile photo needs less than a piece).
   static Future<Uint8List> render({
     required String imagePath,
     required PostImageTransform transform,
+    double maxLongSide = maxOutputLongSide,
   }) async {
     final sourceBytes = await _loadSourceBytes(imagePath);
     final codec = await ui.instantiateImageCodec(sourceBytes);
     final frame = await codec.getNextFrame();
     final image = frame.image;
     try {
-      return await _renderTransformed(image, transform);
+      return await _renderTransformed(image, transform, maxLongSide);
     } finally {
       image.dispose();
     }
@@ -50,6 +52,7 @@ abstract final class PostImageRenderer {
   static Future<Uint8List> _renderTransformed(
     ui.Image image,
     PostImageTransform transform,
+    double maxLongSide,
   ) async {
     final imgW = image.width.toDouble();
     final imgH = image.height.toDouble();
@@ -59,10 +62,10 @@ abstract final class PostImageRenderer {
     double outW;
     double outH;
     if (ratio >= 1) {
-      outW = maxOutputLongSide;
+      outW = maxLongSide;
       outH = outW / ratio;
     } else {
-      outH = maxOutputLongSide;
+      outH = maxLongSide;
       outW = outH * ratio;
     }
 

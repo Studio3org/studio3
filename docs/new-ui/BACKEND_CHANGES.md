@@ -74,6 +74,7 @@ app can ship before the backend.
 | [x] | B45 | New series from the profile: `pieceIds` checked first and moved from an old series; pieces list says which series; Edit saves Made with AI (testing fix #19; built 2026-12-04, committed `b326e57`) | `ProfileOwn` Series, New series, Edit piece | none |
 | [x] | B46 | Share pages show only public things; a profile share page; Scene and profile links in the iPhone app-link file (testing fix #20; built 2026-12-04, not committed) | Every Share | none |
 | [x] | B47 | The Events tab's Home order: `home` on browse and `scope=home` (testing fix #21; built 2026-12-04, not committed) | `EvTab` Home | none |
+| [x] | B48 | Sign-in code messages say "code", not "OTP" (testing fix #23; built 2026-12-04, not committed) | `SignIn2Code` error | none |
 | [ ] | — | [Server bugs found while building auctions](#server-bugs-found-while-building-auctions) (6 besides B16) | Bidding | — |
 
 The server has to be redeployed for B3–B5 to be live.
@@ -1094,6 +1095,26 @@ stored on the server.
       Scene. A server without the drafts list still gives piece drafts
 
 **Deploy.** Migration `050_scene_extras`.
+
+---
+
+## B48. Sign-in code messages say "code", not "OTP" — Done 2026-12-04 (not committed yet)
+
+**Why.** Testing fix #23 shows a wrong sign-in code in red. The words in red are the server's
+own message, which the app shows as it comes: "Invalid or expired OTP." The rate limit said
+"another OTP" and the send said "OTP sent successfully.", jargon people don't use.
+
+- [x] `messages.OTP_VERIFICATION_FAILED` (every wrong, used or expired code: sign in, sign up,
+      change email, password reset): "Invalid or expired code."
+- [x] `messages.OTP_SENT` (`/api/auth/otp/generate`, `/otp/resend`, and the controller's own
+      replies, which repeated the string): "Code sent."
+- [x] The resend rate limit (429): "Please wait before requesting another code."
+- [x] Tests: `tests/unit/test_auth_messages_b48.py` (pass here, no database): the two
+      messages, and no auth error or shared message says "OTP"
+
+No migration; codes and status codes are unchanged (the app keys on the 400, not the words).
+Older apps show the new words too. **App (done):** the code error is red with an alert icon
+(`StudioOtpSlots`).
 
 ---
 

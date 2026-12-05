@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../screens/photo_crop_page.dart';
 import '../services/api_exception.dart';
 import '../services/media_service.dart';
 import '../services/user_service.dart';
@@ -20,7 +21,27 @@ final _picker = ImagePicker();
 // names each upload anew too (BACKEND_CHANGES B42); the `v` keeps older servers right.
 
 /// The system photo picker (no photo access needed: testing fix #2).
-Future<XFile?> pickPhoto() => _picker.pickImage(source: ImageSource.gallery);
+Future<XFile?> pickPhoto() => debugPickPhoto?.call() ?? _picker.pickImage(source: ImageSource.gallery);
+
+/// For tests: the photo the picker returns.
+@visibleForTesting
+Future<XFile?> Function()? debugPickPhoto;
+
+/// For tests: the crop screen's answer, in place of opening it.
+@visibleForTesting
+Future<File?> Function(String imagePath, PhotoCropShape shape)? debugCropPhoto;
+
+/// Picks a photo and opens the crop screen for [purpose] (`profile`: square, shown round;
+/// `cover`: as wide as the profile shows it). The cropped JPEG, or null when nothing was
+/// picked or the crop was cancelled (testing fix #22). Sign up, onboarding, Edit profile and
+/// the profile photo sheet all come through here.
+Future<File?> pickCroppedPhoto(BuildContext context, String purpose) async {
+  final picked = await pickPhoto();
+  if (picked == null || !context.mounted) return null;
+  final shape = PhotoCropShape.forPurpose(purpose);
+  final crop = debugCropPhoto;
+  return crop != null ? crop(picked.path, shape) : PhotoCropPage.open(context, picked.path, shape);
+}
 
 /// [url] with `v` set to [at] (now): a URL no image cache has seen.
 String freshPhotoUrl(String url, {DateTime? at}) {
@@ -69,7 +90,8 @@ Future<String> uploadPickedPhoto(String purpose, File file, {String? replacing})
   return fresh;
 }
 
-/// Picks an image and uploads it for [purpose]. Does not persist profile fields.
+/// Picks an image, crops it (testing fix #22) and uploads it for [purpose]. Does not persist
+/// profile fields.
 ///
 /// With [onPicked], the caller shows the picked file at once while it uploads (and goes back
 /// to what it showed before if the upload fails, which returns null); without it, a loading
@@ -80,10 +102,8 @@ Future<String?> pickAndUploadPhoto(
   String? replacing,
   ValueChanged<File>? onPicked,
 }) async {
-  final picked = await pickPhoto();
-  if (picked == null) return null;
-  if (!context.mounted) return null;
-  final file = File(picked.path);
+  final file = await pickCroppedPhoto(context, purpose);
+  if (file == null || !context.mounted) return null;
   final preview = onPicked != null;
   if (preview) {
     onPicked(file);

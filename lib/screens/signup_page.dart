@@ -2,12 +2,12 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:image_picker/image_picker.dart';
 
 import '../services/api_exception.dart';
 import '../services/auth_service.dart';
 import '../services/auth_session.dart';
 import '../utils/auth_validators.dart';
+import '../utils/profile_photo_upload.dart';
 import '../widgets/auth_ui.dart';
 import '../widgets/studio/studio.dart';
 import '../widgets/studio_loading.dart';
@@ -79,7 +79,6 @@ class _SignUpPageState extends State<SignUpPage> {
   bool get _codeExpired => _wrongCodeCount >= kMaxCodeAttempts;
 
   String? _photoPath;
-  final _picker = ImagePicker();
 
   bool _checkingUsername = false;
   bool? _usernameAvailable;
@@ -256,9 +255,10 @@ class _SignUpPageState extends State<SignUpPage> {
 
   Future<void> _pickPhoto() async {
     try {
-      final picked = await _picker.pickImage(source: ImageSource.gallery);
-      if (picked == null || !mounted) return;
-      setState(() => _photoPath = picked.path);
+      // Cropped round first (testing fix #22); uploaded when the account is made.
+      final cropped = await pickCroppedPhoto(context, 'profile');
+      if (cropped == null || !mounted) return;
+      setState(() => _photoPath = cropped.path);
     } catch (e) {
       if (mounted) showAuthError(context, e);
     }

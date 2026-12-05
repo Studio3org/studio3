@@ -1202,9 +1202,28 @@ class _StudioOtpSlotsState extends State<StudioOtpSlots> {
             ),
           ],
         ),
+        // Testing fix #23: a wrong or expired code is red with an alert icon, so it reads as an
+        // error at a glance (HandoffRules keeps other errors in Ink; plan 0.3).
         if (widget.errorText != null) ...[
           const SizedBox(height: 8),
-          Text(widget.errorText!, style: StudioType.caption12(height: 1.45, color: c.textPrimary)),
+          Semantics(
+            liveRegion: true,
+            child: Row(
+              key: const ValueKey('otp-error'),
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  // Centred on the first line (12 × 1.45).
+                  padding: const EdgeInsets.only(top: 1.7),
+                  child: StudioIcon(StudioIcons.alert, size: 14, color: c.alert),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(widget.errorText!, style: StudioType.caption12(height: 1.45, color: c.alert)),
+                ),
+              ],
+            ),
+          ),
         ],
       ],
     );
