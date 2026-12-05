@@ -52,7 +52,7 @@ void main() {
     final c = dark ? StudioColors.dark : StudioColors.light;
     final theme = dark ? 'dark' : 'light';
 
-    testWidgets('Edit profile: underline fields, banner picker, camera labels ($theme)', (tester) async {
+    testWidgets('Edit profile: underline fields, camera labels, no pinned banner ($theme)', (tester) async {
       setBoardViewport(tester, height: 1400);
       await tester.pumpWidget(_app(const EditProfilePage(), dark: dark));
       await _settle(tester);
@@ -60,22 +60,18 @@ void main() {
       expect(find.byType(ProfileEditHeader), findsOneWidget);
       expect(find.bySemanticsLabel('Change cover photo'), findsOneWidget);
       expect(find.bySemanticsLabel('Change profile photo'), findsOneWidget);
-      // `EditProfile`: Name, Username, Bio as underline fields (and Pronouns and the Banner rule
-      // picker, kept below); Location and Website as rows with a chevron.
-      expect(find.byType(StudioUnderlineField), findsNWidgets(5));
+      // `EditProfile`: Name, Username, Bio as underline fields (and Pronouns, kept below);
+      // Location and Website as rows with a chevron.
+      expect(find.byType(StudioUnderlineField), findsNWidgets(4));
       expect(find.text('Location'), findsOneWidget);
       expect(find.text('Website'), findsOneWidget);
       // Location is picked from the city sheet (a real place), never typed or raw GPS.
       expect(find.text('Use my current location'), findsNothing);
-      expect(find.text('PINNED BANNER'), findsOneWidget);
-      expect(_button('Pin a piece or post'), findsOneWidget);
-
-      await tester.tap(find.text('None (manual pin)'));
-      await tester.pumpAndSettle();
-      expect(find.text('Most saved'), findsOneWidget);
-      await tester.tap(find.text('Most saved'));
-      await tester.pumpAndSettle();
-      expect(find.text('Most saved'), findsOneWidget); // now the field's value
+      // Testing fix #25 (decision #25): the Pinned banner section is gone.
+      expect(find.text('PINNED BANNER'), findsNothing);
+      expect(find.text('Pinned banner'), findsNothing);
+      expect(_button('Pin a piece or post'), findsNothing);
+      expect(find.text('Banner rule'), findsNothing);
     });
 
     testWidgets('Privacy: Who can message you in a sheet ($theme)', (tester) async {

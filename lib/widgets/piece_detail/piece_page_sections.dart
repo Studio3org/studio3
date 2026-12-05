@@ -190,7 +190,8 @@ class PieceExhibited extends StatelessWidget {
 
 /// "Details": 17/500 header, rows of label (14 Graphite) and value (14, right aligned),
 /// 16 apart, 11 above and below, 1 px Line under. Only rows with data: Framing, Handling,
-/// Ships from.
+/// Ships from (only for a piece for sale or at auction: nothing ships otherwise; testing fix
+/// #24).
 class PieceDetailsSection extends StatelessWidget {
   const PieceDetailsSection({super.key, required this.rows});
 
@@ -199,7 +200,7 @@ class PieceDetailsSection extends StatelessWidget {
   static List<(String, String)> rowsFor(FeedPreviewItem item) => [
     if ((item.framingNote ?? '').trim().isNotEmpty) ('Framing', item.framingNote!.trim()),
     if ((item.handlingNotes ?? '').trim().isNotEmpty) ('Handling', item.handlingNotes!.trim()),
-    if ((item.location ?? '').trim().isNotEmpty) ('Ships from', item.location!.trim()),
+    if (item.isOnSale && (item.location ?? '').trim().isNotEmpty) ('Ships from', item.location!.trim()),
   ];
 
   @override

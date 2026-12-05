@@ -573,18 +573,34 @@ Today: `widgets/auth_ui.dart` ~1195 draws it in Ink, with no icon. The token exi
 ### 24. No "Ships from" on pieces not for sale (Browsing)
 Today: `widgets/piece_detail/piece_page_sections.dart` ~199 adds it whenever there is a
 location; `test/new_ui/piece_not_for_sale_test.dart` ~112 expects it.
-- [ ] Only for sale or at auction.
-- [ ] Update that test; add one for for sale.
-- [ ] Remove the dead `piece_details_section.dart` / `piece_figma_detail_body.dart` if unused.
+- [x] Only for sale or at auction: `FeedPreviewItem.isOnSale` (listed, and live or held for a
+      checkout). Not on a piece not for sale, sold, auction won or hidden; Framing and Handling
+      stay.
+- [x] Backend: no change, checked: `location` (the city the artist chose to show) stays in the
+      piece's JSON, since Edit piece fills it in from there, and nothing else reads it as
+      "ships from".
+- [x] Update that test; add one for for sale. `piece_not_for_sale_test.dart`: no Ships from on
+      the page, and the rule for each status (for sale, auction, reserved; not for sale, sold,
+      auction won, hidden). `piece_page_test.dart` already checks it on a piece for sale.
+- [x] Remove the dead `piece_details_section.dart` / `piece_figma_detail_body.dart` (nothing
+      imported them), with the three widgets only they used: `auction_bid_bar.dart`,
+      `owner_listing_summary.dart`, `piece_series_card.dart`.
 - [ ] Device. iPhone [ ] Android [ ]
 
 ### 25. Remove the pinned banner on profiles (Profiles)
-- [ ] Remove both (decision #25): the "UPCOMING SHOW" card
-      (`profile/widgets/profile_upcoming_show.dart`, `profile_header.dart` ~224) and the "Pinned
-      banner" section of Edit profile (`edit_profile_page.dart` ~443–482,
-      `profile_banner_picker_sheet.dart`).
-- [ ] Backend cleanup of the banner fields: optional, later.
-- [ ] Tests: `flow_profiles_test.dart`, `phase10_account_test.dart`.
+- [x] Remove both (decision #25): the "UPCOMING SHOW" card
+      (`profile/widgets/profile_upcoming_show.dart` deleted, `ProfileHeader` and the profile
+      page no longer take an event) and the "Pinned banner" section of Edit profile (gone,
+      with `profile_banner_picker_sheet.dart` and the now unused `labeled_dropdown.dart`). The
+      app no longer reads `banner*` or `upcomingEvent` (`UserProfile`) or sends `banner*`
+      (`UserService.updateMe`), so a save leaves the server's banner as it is.
+- [ ] Backend cleanup of the banner fields: optional, later. Checked: the server still sends
+      `banner`, `bannerAutoRule` and `upcomingEvent` on profiles. Kept for now (decision #25),
+      because app versions already in the stores show them; drop with a migration once those
+      are gone.
+- [x] Tests: `flow_profiles_test.dart` (no card in light and dark even when the server sends
+      the event), `phase10_account_test.dart` (no Pinned banner, four underline fields),
+      `phase13_account_test.dart` (a save sends no `banner*`).
 - [ ] Device. iPhone [ ] Android [ ]
 
 ### 26. No filters on the Scenes tab (Profiles)

@@ -192,6 +192,10 @@ class FeedPreviewItem {
 
   bool get isAuction => listingType == 'auction';
 
+  /// For sale now, at a fixed price or at auction: listed, and live or held for a checkout.
+  /// Not a piece that isn't for sale, has sold or whose auction is won (testing fix #24).
+  bool get isOnSale => isAvailable && (isLive || status == 'reserved');
+
   /// The auction closed with a winning bid and is awaiting the winner's checkout.
   bool get isAuctionWon => status == 'auction_won';
 

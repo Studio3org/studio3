@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
 import '../services/api_exception.dart';
@@ -13,17 +12,8 @@ import '../utils/profile_photo_upload.dart';
 import '../data/post_picker_options.dart';
 import '../widgets/choose_location_sheet.dart';
 import '../widgets/post_create_option_sheet.dart';
-import '../widgets/labeled_dropdown.dart';
 import '../widgets/profile_edit_header.dart';
-import '../widgets/settings_tile.dart' show SettingsSectionLabel;
 import '../widgets/studio_loading.dart';
-import 'profile_banner_picker_sheet.dart';
-
-const _bannerRuleOptions = [
-  ('most_saved', 'Most saved'),
-  ('most_recent', 'Most recent'),
-  ('none', 'None (manual pin)'),
-];
 
 /// Edit profile (`EditProfile`): Cancel / Edit profile / Save; the cover ("Change cover") and
 /// the photo with its pencil badge; Name; Username with a grey @ and "You can change this once
@@ -32,8 +22,9 @@ const _bannerRuleOptions = [
 ///
 /// Mediums (sellers only, between Bio and Location): the same medium list as posting, up to 3,
 /// in the order picked (the first is their main one); shown under the username on the profile
-/// (BACKEND_CHANGES B31). Pronouns and the pinned banner aren't on the board; they stay below
-/// until that is decided (REMAINING_UI_CHECKLIST section 1).
+/// (BACKEND_CHANGES B31). Pronouns isn't on the board; it stays below. The Pinned banner
+/// section is gone (testing fix #25, decision #25); a save leaves the server's banner fields
+/// as they are.
 class EditProfilePage extends StatefulWidget {
   const EditProfilePage({super.key});
 
@@ -71,12 +62,6 @@ class _EditProfilePageState extends State<EditProfilePage> {
   double? _longitude;
   Timer? _usernameDebounce;
 
-  String _username = '';
-  String _bannerAutoRule = 'none';
-  String? _bannerTargetType;
-  String? _bannerTargetId;
-  String? _bannerMediaUrl;
-  bool _bannerPinChanged = false;
 
   /// Mediums by name, in order (sellers only).
   List<String> _mediums = const [];
@@ -117,11 +102,6 @@ class _EditProfilePageState extends State<EditProfilePage> {
         _latitude = profile.latitude;
         _longitude = profile.longitude;
         _canChangeUsername = profile.canChangeUsername;
-        _username = profile.username;
-        _bannerAutoRule = profile.bannerAutoRule;
-        _bannerTargetType = profile.bannerTargetType;
-        _bannerTargetId = profile.bannerTargetId;
-        _bannerMediaUrl = profile.banner?.mediaUrl;
         _mediums = List.of(profile.profileMediums);
         _seller = profile.sellerEnabled;
         _loading = false;
@@ -142,8 +122,6 @@ class _EditProfilePageState extends State<EditProfilePage> {
     _pronounsController.text.trim(),
     _profilePhotoUrl,
     _coverPhotoUrl,
-    _bannerAutoRule,
-    _bannerPinChanged,
     _mediums.join(','),
   ].join('|');
 
@@ -223,18 +201,6 @@ class _EditProfilePageState extends State<EditProfilePage> {
       'Dec',
     ];
     return 'You can change it again on ${months[next.month - 1]} ${next.day}.';
-  }
-
-  Future<void> _pickBanner() async {
-    final result = await showProfileBannerPicker(context, username: _username);
-    if (result == null) return;
-    setState(() {
-      _bannerTargetType = result.$1;
-      _bannerTargetId = result.$2;
-      _bannerMediaUrl =
-          null; // cleared/changed locally; server confirms on save
-      _bannerPinChanged = true;
-    });
   }
 
   void _onUsernameChanged(String value) {
@@ -341,10 +307,6 @@ class _EditProfilePageState extends State<EditProfilePage> {
         latitude: _latitude,
         longitude: _longitude,
         website: _websiteController.text.trim(),
-        bannerAutoRule: _bannerAutoRule,
-        updateBannerTarget: _bannerPinChanged,
-        bannerTargetType: _bannerTargetType,
-        bannerTargetId: _bannerTargetId,
         profileMediums: _seller ? _mediums : null,
       );
       if (!mounted) return;
@@ -488,49 +450,6 @@ class _EditProfilePageState extends State<EditProfilePage> {
                       label: 'Pronouns',
                       controller: _pronounsController,
                       onChanged: (_) => setState(() {}),
-                    ),
-                    const SettingsSectionLabel('Pinned banner', top: 34),
-                    const SizedBox(height: 4),
-                    Text(
-                      'A piece or post highlighted on your profile — separate from '
-                      'the cover photo above.',
-                      style: StudioType.label13(color: c.textSecondary),
-                    ),
-                    const SizedBox(height: 16),
-                    LabeledDropdown(
-                      label: 'Banner rule',
-                      value: _bannerAutoRule,
-                      options: _bannerRuleOptions,
-                      onChanged: (v) => setState(() => _bannerAutoRule = v),
-                    ),
-                    const SizedBox(height: 18),
-                    Row(
-                      children: [
-                        if (_bannerMediaUrl != null) ...[
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(
-                              StudioRadius.small,
-                            ),
-                            child: CachedNetworkImage(
-                              imageUrl: _bannerMediaUrl!,
-                              height: 64,
-                              width: 64,
-                              fit: BoxFit.cover,
-                              errorWidget: (_, _, _) =>
-                                  ColoredBox(color: c.surface),
-                            ),
-                          ),
-                          const SizedBox(width: 14),
-                        ],
-                        StudioButton(
-                          label: _bannerTargetId != null
-                              ? 'Change pinned banner'
-                              : 'Pin a piece or post',
-                          variant: StudioButtonVariant.outline,
-                          expand: false,
-                          onPressed: _pickBanner,
-                        ),
-                      ],
                     ),
                   ],
                 ),
