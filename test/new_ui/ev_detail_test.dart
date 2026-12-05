@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -9,6 +10,7 @@ import 'package:studio3/models/studio_event.dart';
 import 'package:studio3/screens/event_detail_page.dart';
 import 'package:studio3/theme/app_theme.dart';
 import 'package:studio3/widgets/events/event_detail_widgets.dart';
+import 'package:studio3/widgets/events/event_venue_map.dart';
 import 'package:studio3/widgets/studio/studio.dart';
 
 import 'golden_harness.dart';
@@ -140,11 +142,11 @@ void main() {
       expect(find.text(r'$3,500'), findsOneWidget);
       expect(find.text(r'Bid $1,300'), findsOneWidget);
 
-      // Location: the venue, its address and a 180 map.
+      // Location: the venue and its address; no pin, so no map (testing fix #29).
       final location = find.byKey(const ValueKey('event-location'));
       expect(find.descendant(of: location, matching: find.text('Dec on Dragon')), findsOneWidget);
       expect(find.descendant(of: location, matching: find.text('1414 Dragon St, Dallas, TX 75201')), findsOneWidget);
-      expect(tester.getSize(find.byType(EventMapCard)).height, 180);
+      expect(find.byKey(const Key('event-venue-map')), findsNothing);
 
       // FAQs open and close.
       expect(find.textContaining('Street parking'), findsNothing);
@@ -253,6 +255,211 @@ void main() {
       expect(paragraph.didExceedMaxLines, isFalse, reason: text);
       expect(paragraph.size.height, greaterThan(30), reason: '$text wraps onto a second line');
     }
+  });
+
+  // Testing fix #29: a live map of the venue when the event has a pin, the address under it.
+  group('venue map', () {
+    final bare = _event(bare: true);
+    final pinned = StudioEvent(
+      id: bare.id,
+      title: bare.title,
+      startsAt: bare.startsAt,
+      endsAt: bare.endsAt,
+      status: bare.status,
+      venueName: bare.venueName,
+      address: bare.address,
+      latitude: 32.7831,
+      longitude: -96.8067,
+    );
+    final map = find.byKey(const Key('event-venue-map'));
+    late List<String> launched;
+
+    setUp(() {
+      VenueMapSupport.debugAvailable = true;
+      EventVenueMap.debugMapBuilder = (context, lat, lng) =>
+          ColoredBox(key: ValueKey('map at $lat,$lng'), color: const Color(0xFFD7E3DA));
+      launched = [];
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
+        const MethodChannel('plugins.flutter.io/url_launcher'),
+        (call) async {
+          if (call.method == 'launch') launched.add((call.arguments as Map)['url'] as String);
+          return true;
+        },
+      );
+    });
+
+    tearDown(() {
+      VenueMapSupport.debugAvailable = null;
+      EventVenueMap.debugMapBuilder = null;
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
+        const MethodChannel('plugins.flutter.io/url_launcher'),
+        null,
+      );
+    });
+
+    for (final dark in [false, true]) {
+      final c = dark ? StudioColors.dark : StudioColors.light;
+      testWidgets('a pin: a 180 map at the pin, the Ink dot centred, the address under it '
+          '(${dark ? 'dark' : 'light'})', (tester) async {
+        setBoardViewport(tester, height: 2340);
+        await tester.pumpWidget(_app(pinned, dark: dark));
+        await tester.pump();
+
+        expect(map, findsOneWidget);
+        final card = tester.getRect(map);
+        expect(card.height, 180);
+        expect(card.width, 390 - 40);
+        expect(find.byKey(const ValueKey('map at 32.7831,-96.8067')), findsOneWidget);
+        final clip = tester.widget<ClipRRect>(find.descendant(of: map, matching: find.byType(ClipRRect)));
+        expect(clip.borderRadius, BorderRadius.circular(14));
+
+        final pin = find.byKey(const Key('event-venue-pin'));
+        expect(tester.getCenter(pin).dx, closeTo(card.center.dx, 0.01));
+        expect(tester.getCenter(pin).dy, closeTo(card.center.dy, 0.01));
+        final dot = tester.widget<Container>(pin).decoration! as BoxDecoration;
+        expect(dot.color, c.textPrimary);
+        expect(dot.shape, BoxShape.circle);
+
+        // The venue and its address follow the map.
+        final location = find.byKey(const ValueKey('event-location'));
+        expect(tester.getTopLeft(location).dy, greaterThan(card.bottom));
+        expect(find.descendant(of: location, matching: find.text('Dec on Dragon')), findsOneWidget);
+        expect(find.descendant(of: location, matching: find.text('1414 Dragon St, Dallas, TX 75201')), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    testWidgets('it reads as a button to directions, and the map itself takes no touches', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      setBoardViewport(tester, height: 2340);
+      await tester.pumpWidget(_app(pinned));
+      await tester.pump();
+      expect(
+        tester.getSemantics(map),
+        matchesSemantics(
+          label: 'Map of Dec on Dragon',
+          hint: 'Opens directions',
+          isButton: true,
+          hasTapAction: true,
+        ),
+      );
+      final ignoring = find.ancestor(
+        of: find.byKey(const ValueKey('map at 32.7831,-96.8067')),
+        matching: find.byType(IgnorePointer),
+      );
+      expect(tester.widgetList<IgnorePointer>(ignoring).any((w) => w.ignoring), isTrue);
+      semantics.dispose();
+    });
+
+    testWidgets('a tap opens directions to the pin', (tester) async {
+      setBoardViewport(tester, height: 2340);
+      await tester.pumpWidget(_app(pinned));
+      await tester.pump();
+      await tester.tap(map);
+      await tester.pump();
+      expect(launched, hasLength(1));
+      final uri = Uri.parse(launched.single);
+      expect(uri.host, 'www.google.com');
+      expect(uri.queryParameters['destination'], '32.7831,-96.8067');
+    });
+
+    testWidgets('no pin: the address alone', (tester) async {
+      setBoardViewport(tester, height: 2340);
+      await tester.pumpWidget(_app(_event(bare: true)));
+      await tester.pump();
+      expect(map, findsNothing);
+      expect(find.text('1414 Dragon St, Dallas, TX 75201'), findsOneWidget);
+    });
+
+    testWidgets('a pin but no map on this phone (Android without a key): the address alone', (
+      tester,
+    ) async {
+      VenueMapSupport.debugAvailable = false;
+      setBoardViewport(tester, height: 2340);
+      await tester.pumpWidget(_app(pinned));
+      await tester.pump();
+      expect(map, findsNothing);
+      expect(find.text('Location'), findsOneWidget);
+      expect(find.text('1414 Dragon St, Dallas, TX 75201'), findsOneWidget);
+      expect(find.byType(ColoredBox).evaluate().where((e) => e.widget.key is ValueKey<String>), isEmpty);
+    });
+
+    testWidgets('a pin with no venue or address: Location with the map alone', (tester) async {
+      final e = _event(bare: true);
+      final onlyPin = StudioEvent(
+        id: e.id,
+        title: e.title,
+        startsAt: e.startsAt,
+        endsAt: e.endsAt,
+        status: e.status,
+        latitude: 32.7831,
+        longitude: -96.8067,
+      );
+      final semantics = tester.ensureSemantics();
+      setBoardViewport(tester, height: 2340);
+      await tester.pumpWidget(_app(onlyPin));
+      await tester.pump();
+      expect(find.text('Location'), findsOneWidget);
+      expect(map, findsOneWidget);
+      expect(tester.getSemantics(map), matchesSemantics(
+        label: 'Map of the venue',
+        hint: 'Opens directions',
+        isButton: true,
+        hasTapAction: true,
+      ));
+      semantics.dispose();
+    });
+  });
+
+  group('which phones draw the map', () {
+    const channel = MethodChannel('studio3/maps');
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+
+    setUp(VenueMapSupport.debugReset);
+
+    tearDown(() {
+      debugDefaultTargetPlatformOverride = null;
+      messenger.setMockMethodCallHandler(channel, null);
+      VenueMapSupport.debugReset();
+    });
+
+    test('iPhone: always (Apple Maps needs no key), without asking', () async {
+      var asked = false;
+      messenger.setMockMethodCallHandler(channel, (_) async => asked = true);
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      expect(await VenueMapSupport.available(), isTrue);
+      expect(asked, isFalse);
+    });
+
+    test('Android: only with a key in the build, asked once', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      var calls = 0;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        expect(call.method, 'hasGoogleMapsKey');
+        calls++;
+        return false;
+      });
+      expect(await VenueMapSupport.available(), isFalse);
+      expect(await VenueMapSupport.available(), isFalse);
+      expect(calls, 1);
+
+      VenueMapSupport.debugReset();
+      messenger.setMockMethodCallHandler(channel, (_) async => true);
+      expect(await VenueMapSupport.available(), isTrue);
+    });
+
+    test('Android: no answer from the phone means no map', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      messenger.setMockMethodCallHandler(channel, (_) async => throw PlatformException(code: 'x'));
+      expect(await VenueMapSupport.available(), isFalse);
+    });
+
+    test('elsewhere: no map', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      expect(await VenueMapSupport.available(), isFalse);
+    });
   });
 
   testWidgets('golden: EvDetail', (tester) async {

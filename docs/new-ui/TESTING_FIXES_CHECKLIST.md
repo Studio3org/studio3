@@ -498,7 +498,7 @@ directly; copy them.
       share screen on iPad at all); fixed.
 - [x] Links: a Scene's Share sent a piece link built from the Scene's id (opened nothing); now
       `/share/post/<id>`. Profile: `/share/profile/<username>` (was the website, not hosted).
-- [x] Backend **B46** (4 Dec, not committed): share pages show only what a signed-out person
+- [x] Backend **B46** (4 Dec, committed `111923f`): share pages show only what a signed-out person
       may see (no draft or hidden pieces, nothing from a private account); a profile page; the
       iPhone app-link file lists Scene and profile links.
 - [x] Remove both custom sheets once nothing calls them (`piece_share_sheet.dart`,
@@ -513,7 +513,7 @@ Today: the tab starts on Today (`screens/event_page.dart` ~66) and moves on to T
 This month when Today is empty. The server's browse lists upcoming events by date only. A
 ranking exists for the home-feed event card (backend: `modules/events/event_discovery.py`
 `rank_feed_events`: followed host, then within 80 km, then soonest).
-- [x] Backend **B47** (4 Dec, not committed): `home` on `/api/events/browse` and
+- [x] Backend **B47** (4 Dec, committed `111923f`): `home` on `/api/events/browse` and
       `?scope=home`, ranked by followed artists (host, lineup or work on the bill), saved
       mediums (sign-up and saved pieces), "What brings you" (collectors: auctions, markets,
       pop-ups, work for sale; artists: exhibitions, walks, studio visits, workshops, talks),
@@ -564,7 +564,7 @@ Today: `widgets/auth_ui.dart` ~1195 draws it in Ink, with no icon. The token exi
 - [x] Text and an alert icon (new `StudioIcons.alert`, a circled !) in `c.alert`, the icon
       beside the first line; read out when it appears. Every code entry shows it (sign in, sign
       up, change email). Other field errors stay in Ink (HandoffRules; plan 0.3).
-- [x] Backend **B48** (4 Dec, not committed): the red words were the server's "Invalid or
+- [x] Backend **B48** (4 Dec, committed `c1b6be8`): the red words were the server's "Invalid or
       expired OTP."; now "Invalid or expired code." ("Code sent.", "another code" too).
 - [x] Tests: `sign_in_test.dart` (light and dark: red text, red 14 icon beside it, none without
       an error); `flow_sign_in_b30_test.dart` wrong code in the theme's red.
@@ -632,24 +632,55 @@ Today: "Recents" is text only (`screens/post_page.dart` `PostPickerHeader` ~373,
 
 ### 28. Feedback when reordering photos (Posting)
 Today: `post_cover_page.dart` ~273: a `ReorderableListView` strip, no haptic, no wiggle.
-- [ ] Light vibration on pick-up (`HapticFeedback.mediumImpact`).
-- [ ] The other photos wiggle gently while dragging; stop on drop. Off with reduced motion.
-- [ ] Tests: haptic sent on long press; wiggle off with reduced motion (`post_cover_test.dart`).
+- [x] Light vibration on pick-up (`HapticFeedback.mediumImpact`), from the strip's
+      `onReorderStart`, so only a real pick-up knocks (not a tap, not a lone photo). The picked
+      photo also lifts 6 % while held.
+- [x] The other photos wiggle gently while dragging (up to 1.5° each way, 280 ms, neighbours
+      in opposite step); stop on drop. Off with reduced motion (no wiggle at all; the knock
+      stays). Also on Edit piece's photos (the same screen).
+- [x] Backend: none.
+- [x] Tests: `post_cover_test.dart` reorder feedback group (4): the knock on pick-up, not on a
+      tap; the others wiggle within 1.5° in opposite step and keep going, the dragged one
+      doesn't, all still after the drop; reduced motion knocks with no wiggle; one photo
+      neither.
 - [ ] Device. iPhone [ ] Android [ ]
 
 ### 29. Live map of the venue (Events)
 Today: `EventMapCard` (`widgets/events/event_detail_widgets.dart` ~463) is a drawn plan, no
 map. Directions already open Apple Maps or Google Maps. Events have latitude and longitude.
-- [ ] Decision #29: Apple Maps on iPhone (`apple_maps_flutter`, no key), Google Maps on Android
-      (`google_maps_flutter`). The Android key goes in the manifest through a Gradle placeholder
-      read from `local.properties` (never committed); restrict it to the app's package and
-      signing keys in Google Cloud. Ask for the key before the Android part.
-- [ ] A small live map with a pin at the venue; the full address under it.
-- [ ] Tap opens directions (existing `openEventDirections`).
-- [ ] No location: keep the address only.
-- [ ] iOS `Info.plist` / Android manifest keys as the package needs; no location permission is
-      needed to show a map.
-- [ ] Tests: the map shows with a location, the address alone without.
+- [x] Decision #29: Apple Maps on iPhone (`apple_maps_flutter` 1.4, no key), Google Maps on
+      Android. Android uses `google_maps_flutter_android` and its platform interface rather
+      than `google_maps_flutter`, which would also put the Google Maps SDK in the iPhone app.
+      The key goes in the manifest through a Gradle placeholder read from
+      `android/local.properties` as `MAPS_API_KEY=` (never committed; the line is there,
+      empty). Asked 5 Dec: build it all, key to follow; iPhone works now.
+- [ ] **Android key:** put it after `MAPS_API_KEY=` in `android/local.properties`, then
+      restrict it in Google Cloud to the Maps SDK for Android, package `com.studio3.discover`,
+      and the debug and release SHA-1 fingerprints. Until then, Android shows the address
+      without a map: the app asks `MainActivity` (`studio3/maps` channel) whether the build has
+      a key, so it never draws a blank grey map.
+- [x] A small live map with a pin at the venue; the full address under it
+      (`widgets/events/event_venue_map.dart`, `EventVenueMap`): 180 tall, radius 14, street
+      level (zoom 15), the board's Ink dot over the centre. The map doesn't pan or zoom (it
+      would fight the page's scroll). Android draws Google's lite mode (one still image),
+      with a quiet dark style in the dark theme; Apple Maps goes dark by itself. The drawn
+      `EventMapCard` is gone.
+- [x] Tap opens directions (existing `openEventDirections`, to the pin). It reads as a button
+      "Map of <venue>", "Opens directions".
+- [x] No location: keep the address only. Also with a pin but no map on the phone (Android
+      without a key).
+- [x] iOS `Info.plist` / Android manifest keys as the package needs; no location permission is
+      needed to show a map. iPhone: nothing to add (the user's own location is never shown).
+      Android: the `com.google.android.geo.API_KEY` meta-data.
+- [x] Backend **B49** (5 Dec, not committed): the server stored any `latitude`/`longitude`
+      (a string was a 500; out of range or half a pin was kept). Now both or neither, numbers,
+      in range, on create and edit.
+- [x] Tests: `ev_detail_test.dart` venue map group (7): the map with a pin in light and dark
+      (size, radius, at the pin, dot centred, address under it), a button to directions with
+      the map taking no touches, a tap opens directions to the pin, the address alone without
+      a pin, the address alone with a pin but no map, a pin with no address; and which phones
+      draw it (4): iPhone always, Android only with a key (asked once), no answer is no map,
+      elsewhere none.
 - [ ] Device. iPhone [ ] Android [ ]
 
 ### 30. Ticket as a boarding pass (Events)

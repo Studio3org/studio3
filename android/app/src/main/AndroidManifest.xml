@@ -122,6 +122,12 @@
         <meta-data
             android:name="flutterEmbedding"
             android:value="2"/>
+        <!-- The event page's venue map (testing fix #29). Filled from MAPS_API_KEY in
+             android/local.properties by app/build.gradle.kts; empty means no map (the app
+             checks, through MainActivity's studio3/maps channel, and shows the address). -->
+        <meta-data
+            android:name="com.google.android.geo.API_KEY"
+            android:value="${mapsApiKey}"/>
     </application>
     <!-- Required to query activities that can process text, see:
          https://developer.android.com/training/package-visibility and

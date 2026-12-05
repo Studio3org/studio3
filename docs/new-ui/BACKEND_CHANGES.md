@@ -72,9 +72,10 @@ app can ship before the backend.
 | [x] | B43 | Finishing sign up no longer needs a taste (testing fix #14; built 2026-12-04, committed `7b0cbf7`) | Sign up (the taste step is gone) | none |
 | [x] | B44 | Several answers to "What brings you to Studio 3?" kept as `roles` (testing fix #15; built 2026-12-04, committed `7b0cbf7`) | `SignIn4Intention`; ranking (#21) | 063 (`users.roles`) |
 | [x] | B45 | New series from the profile: `pieceIds` checked first and moved from an old series; pieces list says which series; Edit saves Made with AI (testing fix #19; built 2026-12-04, committed `b326e57`) | `ProfileOwn` Series, New series, Edit piece | none |
-| [x] | B46 | Share pages show only public things; a profile share page; Scene and profile links in the iPhone app-link file (testing fix #20; built 2026-12-04, not committed) | Every Share | none |
-| [x] | B47 | The Events tab's Home order: `home` on browse and `scope=home` (testing fix #21; built 2026-12-04, not committed) | `EvTab` Home | none |
-| [x] | B48 | Sign-in code messages say "code", not "OTP" (testing fix #23; built 2026-12-04, not committed) | `SignIn2Code` error | none |
+| [x] | B46 | Share pages show only public things; a profile share page; Scene and profile links in the iPhone app-link file (testing fix #20; built 2026-12-04, committed `111923f`) | Every Share | none |
+| [x] | B47 | The Events tab's Home order: `home` on browse and `scope=home` (testing fix #21; built 2026-12-04, committed `111923f`) | `EvTab` Home | none |
+| [x] | B48 | Sign-in code messages say "code", not "OTP" (testing fix #23; built 2026-12-04, committed `c1b6be8`) | `SignIn2Code` error | none |
+| [x] | B49 | The venue's pin is checked on create and edit: both or neither, numbers, in range (testing fix #29; built 2026-12-05, not committed) | `EvDetail` map, Directions | none |
 | [ ] | — | [Server bugs found while building auctions](#server-bugs-found-while-building-auctions) (6 besides B16) | Bidding | — |
 
 The server has to be redeployed for B3–B5 to be live.
@@ -1098,7 +1099,33 @@ stored on the server.
 
 ---
 
-## B48. Sign-in code messages say "code", not "OTP" — Done 2026-12-04 (not committed yet)
+## B49. The venue's pin is checked on create and edit — Done 2026-12-05 (not committed yet)
+
+**Why.** Testing fix #29 draws a live map of the venue from the event's `latitude` and
+`longitude`, and Directions has always gone to them. The server stored whatever it was sent:
+a string failed the save with a 500, a number out of range or half a pin (one of the two)
+was kept and sent back, and the map and directions would point somewhere else.
+
+- [x] `events_dao.validate_coordinates`: both or neither; each a finite number (not a string,
+      not true/false); latitude −90 to 90, longitude −180 to 180. Else `400` with "latitude
+      and longitude go together." / "... must be numbers." / "... are out of range."
+- [x] `POST /api/events` checks it before anything is stored.
+- [x] `PATCH /api/events/:id` checks the pair, using what is stored for a half not sent (one
+      half can move the pin), before any field changes; `null` for both clears the pin. The
+      time zone from the location (B28) uses the checked pin.
+- [x] `docs/API.md`: the rules on the create and edit rows.
+- [x] Tests: `tests/unit/test_event_coordinates_b49.py` (pass here, no database: the rules,
+      and create refusing a bad pin before adding anything); `tests/api/test_event_coordinates_b49.py`
+      (needs `studio3_test`: create keeps a good pin; half, string, out of range are 400 with
+      nothing made; edit moves one half, refuses a bad half and keeps the old, refuses
+      clearing one half, clears both).
+
+No migration (the columns are unchanged). The app always sends the pair from the place the
+host picked, so nothing it sends today is refused.
+
+---
+
+## B48. Sign-in code messages say "code", not "OTP" — Done 2026-12-04 (committed `c1b6be8`)
 
 **Why.** Testing fix #23 shows a wrong sign-in code in red. The words in red are the server's
 own message, which the app shows as it comes: "Invalid or expired OTP." The rate limit said
@@ -1118,7 +1145,7 @@ Older apps show the new words too. **App (done):** the code error is red with an
 
 ---
 
-## B47. The Events tab's Home order — Done 2026-12-04 (not committed yet)
+## B47. The Events tab's Home order — Done 2026-12-04 (committed `111923f`)
 
 **Why.** Testing fix #21: the Events tab opens on **Home**, everything coming up in the order
 that fits the viewer. Browse only listed by date; the one ranking (`rank_feed_events`, the home
@@ -1156,7 +1183,7 @@ opens on Home (`EventRange.home`, in All's place); For you and the stand-in Feat
 
 ---
 
-## B46. Share pages show only public things; profiles get one — Done 2026-12-04 (not committed yet)
+## B46. Share pages show only public things; profiles get one — Done 2026-12-04 (committed `111923f`)
 
 **Why.** Testing fix #20 sends every Share through the phone's own share screen with the item's
 `/share/...` link. Checking those pages: a piece's link previewed a **draft or hidden piece**
