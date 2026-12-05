@@ -5,6 +5,7 @@ import '../../models/feed_item.dart';
 import '../../theme/explore_tokens.dart';
 import '../home_feed/home_feed_widgets.dart';
 import '../studio/studio_icon.dart';
+import '../../services/image_sizes.dart';
 
 class ExploreFeaturedCard extends StatelessWidget {
   const ExploreFeaturedCard({
@@ -151,15 +152,13 @@ class _HeroImage extends StatelessWidget {
     if (url == null || url!.isEmpty) {
       return const ColoredBox(color: ExploreTokens.skeleton);
     }
+    final px = (MediaQuery.sizeOf(context).width * MediaQuery.devicePixelRatioOf(context)).round();
     return CachedNetworkImage(
-      imageUrl: url!,
+      imageUrl: ImageSizes.instance.forWidth(url!, px),
       fit: BoxFit.cover,
       width: double.infinity,
       height: double.infinity,
-      memCacheWidth:
-          (MediaQuery.sizeOf(context).width *
-                  MediaQuery.devicePixelRatioOf(context))
-              .round(),
+      memCacheWidth: px,
       errorWidget: (context, error, stackTrace) =>
           const ColoredBox(color: ExploreTokens.skeleton),
     );

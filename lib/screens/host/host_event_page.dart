@@ -316,6 +316,7 @@ class _HostEventPageState extends State<HostEventPage> {
         displayName: e.address ?? e.venue,
         lat: e.latitude,
         lng: e.longitude,
+        city: e.city,
       );
     }
     _date = HostDateSelection.fromEvent(e);
@@ -1349,6 +1350,9 @@ class _HostEventPageState extends State<HostEventPage> {
         'category': _category,
         'venueName': location?.name,
         'address': location?.displayName,
+        // The town for Near me, from the place search (B52); without it the server reads one
+        // from the address.
+        'city': location?.city,
         'latitude': location?.lat,
         'longitude': location?.lng,
         'capacity': _capacity,
@@ -1372,6 +1376,7 @@ class _HostEventPageState extends State<HostEventPage> {
           timezoneName: date.zone.isEmpty ? null : date.zone,
           venueName: location?.name,
           address: location?.displayName,
+          city: location?.city,
           latitude: location?.lat,
           longitude: location?.lng,
           capacity: _capacity,

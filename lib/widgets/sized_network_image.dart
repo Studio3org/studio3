@@ -1,6 +1,8 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/widgets.dart';
 
+import '../services/image_sizes.dart';
+
 /// A network photo decoded at the width it is drawn, not at the photo's full size (testing
 /// fix #5, 2 Dec 2026): a grid of full-size photos held tens of MB in memory and made
 /// scrolling stutter. The image itself sizes as a plain [CachedNetworkImage] would.
@@ -33,8 +35,9 @@ class SizedNetworkImage extends StatelessWidget {
 
   /// The image a [CachedNetworkImage] with this [cacheWidth] keeps in the cache, so a photo
   /// fetched ahead of time ([precacheImage]) is the one drawn later.
+  /// Fetches the photo's small copy for that width when the server made one (B40).
   static ImageProvider providerFor(String url, int cacheWidth) =>
-      ResizeImage(CachedNetworkImageProvider(url), width: cacheWidth);
+      ResizeImage(CachedNetworkImageProvider(ImageSizes.instance.forWidth(url, cacheWidth)), width: cacheWidth);
 
   @override
   Widget build(BuildContext context) {
@@ -44,12 +47,14 @@ class SizedNetworkImage extends StatelessWidget {
             (constraints.maxWidth.isFinite ? constraints.maxWidth : MediaQuery.sizeOf(context).width);
         final hold = placeholder;
         final failed = error ?? hold;
+        final px = cacheWidthFor(context, drawn);
         return CachedNetworkImage(
-          imageUrl: url,
+          // The small copy for this width when there is one (B40).
+          imageUrl: ImageSizes.instance.forWidth(url, px),
           fit: fit,
           width: width,
           height: height,
-          memCacheWidth: cacheWidthFor(context, drawn),
+          memCacheWidth: px,
           placeholder: hold == null ? null : (_, _) => hold,
           errorWidget: failed == null ? null : (_, _, _) => failed,
         );

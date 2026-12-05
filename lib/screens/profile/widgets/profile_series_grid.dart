@@ -8,6 +8,7 @@ import '../models/profile_series_data.dart';
 import '../profile_constants.dart';
 import '../../../widgets/sized_network_image.dart';
 import '../../../widgets/studio/studio_icon.dart';
+import '../../../services/image_sizes.dart';
 
 class ProfileSeriesGrid extends StatelessWidget {
   const ProfileSeriesGrid({
@@ -223,7 +224,7 @@ class _SeriesPaletteCard extends StatelessWidget {
       borderRadius: borderRadius,
       child: imageUrl != null && imageUrl!.isNotEmpty
           ? CachedNetworkImage(
-              imageUrl: imageUrl!,
+              imageUrl: ImageSizes.instance.forWidth(imageUrl!, imagePx),
               fit: BoxFit.cover,
               width: double.infinity,
               height: double.infinity,

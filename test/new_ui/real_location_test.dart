@@ -217,6 +217,14 @@ void main() {
       expect(StreetAddress.fromNominatim(_dallas), isNull); // a city, not an address
       expect(StreetAddress.fromNominatim(_paris), isNull);
     });
+
+    test("a venue keeps its town, for an event's Near me (B52)", () {
+      // The address text ends "..., Dallas County, Texas, 75207, United States": no part of it
+      // is plainly the town, so it comes from the search's own fields.
+      expect(PostLocationOption.fromNominatim(_dragonSt).city, 'Dallas');
+      expect(PostLocationOption.cityFromNominatim(_paris)!.city, 'Paris');
+      expect(PostLocationOption.fromNominatim(const {'display_name': 'Somewhere, Nowhere'}).city, isNull);
+    });
   });
 
   group('the city sheet (pieces, posts, scenes, profile)', () {

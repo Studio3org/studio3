@@ -49,8 +49,12 @@ Future<void> checkAcceptance(WidgetTester tester) async {
     await tester.pump();
     await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
     await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
-    final screen = find.byType(Scaffold).evaluate().isEmpty ? find.byType(MaterialApp) : find.byType(Scaffold);
-    final dark = Theme.of(tester.element(screen.first)).brightness == Brightness.dark;
+    // The theme of the screen, read inside the app (the MaterialApp element itself sits above
+    // the theme it gives). A bare board replica, with no app around it, is the light board.
+    final screen = find.byType(Scaffold).evaluate().isNotEmpty
+        ? find.byType(Scaffold)
+        : find.descendant(of: find.byType(MaterialApp), matching: find.byType(Navigator));
+    final dark = screen.evaluate().isNotEmpty && Theme.of(tester.element(screen.first)).brightness == Brightness.dark;
     final c = dark ? StudioColors.dark : StudioColors.light;
     final off = <String>{};
     for (final paragraph in tester.allRenderObjects.whereType<RenderParagraph>()) {

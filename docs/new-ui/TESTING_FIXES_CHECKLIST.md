@@ -97,7 +97,9 @@ Settings (where our sheet sends people); nothing in the app goes Home.
       the post draft: the Settings link notes the post type and tab (`AppStateStore
       .noteReturnToPost`), and the next launch within 15 minutes jumps to that tab and opens
       posting (`MainShell._resumePosting`). Nothing is picked yet when access is refused, so
-      the post type is the whole draft.
+      the post type is the whole draft. From Edit piece's Add photos the note also names the
+      piece, and the launch reopens that piece's edit, not a new post (5 Dec audit: it opened
+      New piece; `tabs_load_on_visit_test.dart`, `photo_access_test.dart`).
 - [x] Tests: granted → no prompt and no popup; not decided → system prompt once; Limited counts
       as granted; refused → Settings line, no prompt, link opens Settings; Android asks and
       lets the system decide; back from Settings fills the grid; the library failing shows the
@@ -162,8 +164,12 @@ Today: feeds already use `CachedNetworkImage` with `memCacheWidth`. Causes found
 - [x] Backend: make small versions on upload (e.g. 480 and 1080 wide) and return them with each
       image; the feed and grids use the small one, the piece page the full one. Written up as
       **B40** in `BACKEND_CHANGES.md` (uploads go straight to S3, so it is an S3 event or a
-      worker). Backend built 4 Dec (not committed): the job worker makes 480 and 1080 JPEGs,
-      returned as `imageSizes` next to `data`. The app part (use them) is still to do.
+      worker). Backend built 4 Dec (committed `fdb7208`): the job worker makes 480 and 1080
+      JPEGs, returned as `imageSizes` next to `data`. App (5 Dec): `services/image_sizes.dart`
+      keeps the map from every response and from the phone's cache; Home, Explore, profile
+      grids, series, seller pieces, order rows and every avatar draw the smallest copy at least
+      as wide as they decode (within 10 %), the next posts are fetched ahead as that copy, the
+      piece page keeps the original. Tests: `image_sizes_test.dart` (10).
 - [x] Until then: `memCacheWidth` sized to the tile on every grid. Home, Explore, Saved and the
       profile masonry grid already had it; added to the profile collection grid, seller pieces,
       the series shelf and the series page (new `widgets/sized_network_image.dart`).
@@ -207,7 +213,7 @@ included; co-hosted events are not).
       "Didn't load", and opening it asks again (its own Try again if that fails too).
 - [x] Ask whether co-hosted events count. Yes (2 Dec). Written up as **B41** in
       `BACKEND_CHANGES.md` (`scope=hosting` adds accepted co-hosts, with `viewerCanEdit`);
-      backend built 4 Dec (not committed).
+      backend built 4 Dec (committed `fdb7208`).
       The app part is done: "Co-host · …" on the card, and no Delete for a co-host (the spec:
       co-hosts edit and scan; deleting and cancelling stay the host's).
 - [x] Tests: `ev_my_tickets_test.dart` for "My events" and a co-hosted event (no ···);
@@ -290,7 +296,7 @@ cache, so Edit profile likely has the same bug (and the profile photo too).
       profile, so after Edit profile closed the profile showed the old one until another
       `GET /api/user/me` came back, and sign up's photos never reached the cache at all. Now
       `UserService._keepAsMe` caches the profile a save sends back (`updateMe`,
-      `changeUsername`, `setOnboardingPhotos`; the Upcoming show card is kept), and an uploaded
+      `changeUsername`, `setOnboardingPhotos`; as sent, nothing carried over), and an uploaded
       photo goes into the photo cache from the file, so it shows without a download.
       Tests: `profile_refresh_test.dart` (2).
 - [ ] Device. iPhone [ ] Android [ ]
@@ -385,7 +391,7 @@ without it** (backend: `modules/user/user_controller.py` ~326).
 ### 15. "What brings you to Studio 3?" with several answers (Sign in)
 Today: one `_role` (`onboarding_page.dart` `_buildRoleStep` ~220), sent as
 `PATCH /api/user/me/role {role}`; the server stores one string (artist, collector, enthusiast).
-- [ ] Backend (new B entry): a list field (e.g. `roles`), the endpoint accepts a list; `role`
+- [x] Backend (new B entry): a list field (e.g. `roles`), the endpoint accepts a list; `role`
       stays as the main one (decision #15: artist if picked, else collector, else enthusiast),
       set by the server from the list, for older apps. **B44**, built 4 Dec (committed `7b0cbf7`;
       migration 063). The app sends `{role: <main>, roles: [...]}`; a server without it keeps
@@ -495,7 +501,9 @@ directly; copy them.
       through `utils/system_share.dart`: `SharePlus.instance.share` with the item's link and an
       iPad anchor (the button just tapped, else the widget, never a zero rect); a failure is a
       toast. Copy link stays in the piece's More sheet. The host live page had no anchor (no
-      share screen on iPad at all); fixed.
+      share screen on iPad at all); fixed. Reels' Share too (5 Dec audit: it called the share
+      screen itself, anchored at the screen's corner when the button had no size;
+      `flow_reels_test.dart` checks the anchor).
 - [x] Links: a Scene's Share sent a piece link built from the Scene's id (opened nothing); now
       `/share/post/<id>`. Profile: `/share/profile/<username>` (was the website, not hosted).
 - [x] Backend **B46** (4 Dec, committed `111923f`): share pages show only what a signed-out person
@@ -532,6 +540,20 @@ ranking exists for the home-feed event card (backend: `modules/events/event_disc
       Featured and For you in server order, other ranges by date, an older server without
       `home`, the team's pick stays, `home` and `lat`/`lng` parsing).
 - [ ] Device: a new account and an account that follows hosts. iPhone [ ] Android [ ]
+- [x] 5 Dec event audit (not committed), checked against the live server's events too:
+      - Near me: an event's town came from the address text, which for an OpenStreetMap
+        address is a ZIP code or a region ("İç Anadolu Bölgesi" for Sivas on the live
+        server), so events never showed under a place. Now the place search's own town is
+        sent and kept (**B52**).
+      - Featured: the white "Featured" had no shade over the flyer's top, so it was lost on a
+        light photo and on the grey while it loads; it now has the event page's (Ink 35 %).
+      - Get tickets on a Home feed event card opened Choose tickets from the card, which has
+        no ticket types: a paid event offered a free General Admission place (Reserve then
+        failed with "This event needs a ticket"), and the bar said Free. The sheet now waits
+        for the event; until then the bar says Ticketed, and if the event doesn't load, Get
+        tickets asks again.
+      - Tests: `ev_tab_test.dart` (the shade), `event_flow_e2e_test.dart` ("Get tickets on a
+        feed card…", fails on the old page), `real_location_test.dart`; EvTab golden.
 
 ### 22. Crop and adjust photos (Sign in, Edit profile)
 Today: profile and cover photos upload as picked (`utils/profile_photo_upload.dart`;
@@ -540,7 +562,7 @@ and pinch in a frame (`post_cover_page.dart` ~122–213) and a renderer
 (`utils/post_image_renderer.dart`).
 - [x] A crop screen after picking (`screens/photo_crop_page.dart`): drag and pinch; the
       profile photo on a square with a round frame (corners dimmed), the cover as wide as the
-      profile shows it (390 × 190); thirds while framing; Cancel and Done; Ink, like the
+      profile shows it (390 × 190); thirds over the frame; Cancel and Done; Ink, like the
       posting cover step (`NoteEditProfile`: "same screen style as other image edits").
 - [x] Reuses `CropCoverMath` (the cover step's drag and pinch), `PostCropPreview` and
       `PostImageRenderer` (new `maxLongSide`: 1080 for the profile photo, 1920 for the cover);
@@ -566,7 +588,10 @@ Today: `widgets/auth_ui.dart` ~1195 draws it in Ink, with no icon. The token exi
       up, change email). Other field errors stay in Ink (HandoffRules; plan 0.3).
 - [x] Backend **B48** (4 Dec, committed `c1b6be8`): the red words were the server's "Invalid or
       expired OTP."; now "Invalid or expired code." ("Code sent.", "another code" too).
-- [x] Tests: `sign_in_test.dart` (light and dark: red text, red 14 icon beside it, none without
+      5 Dec audit (not committed): "OTP verified." and the Redis-down 503 said OTP too; now
+      "Code verified." and "Sign-in codes are unavailable for a moment…", and the unit test
+      reads every message in the auth routes and the code service.
+- [x] Tests: `sign_in_test.dart` (light and dark: red text, red 16 icon beside it (14 + #32's 2), none without
       an error); `flow_sign_in_b30_test.dart` wrong code in the theme's red.
 - [ ] Device. iPhone [ ] Android [ ]
 
@@ -620,7 +645,7 @@ Today: "All" and "Videos" chips (`profile/widgets/profile_tab_content.dart` ~96�
 Today: "Recents" is text only (`screens/post_page.dart` `PostPickerHeader` ~373, ~462).
 `StudioIcons.chevronDown` exists.
 - [x] A small down arrow after the album name; the whole name and arrow open the album list.
-      `PostPickerHeader`: `StudioIcons.chevronDown` 16 in Ink, 4 after the name; turns up while
+      `PostPickerHeader`: `StudioIcons.chevronDown` 18 in Ink (16 + #32's 2), 4 after the name; turns up while
       the list is open (150 ms, at once with reduced motion) and is read out as expanded or
       collapsed. A long album name ellipsizes and keeps the arrow. In New piece / New Scene and
       Edit piece's Add photos. (The Scene draft screen's `PostingBanner` already had one.)
@@ -700,7 +725,7 @@ edge, a dashed line (no notches), the QR, type and "Ticket N of M". No logo, no 
       "Scanned in" and a faded code once used.
 - [x] The 2 px iridescent edge drifts slowly (8 s a turn), still with reduced motion.
 - [x] Canvas: `EvTicket` ("Events 5: the ticket"); measured against it.
-- [x] Backend **B50** (5 Dec, not committed): STARTS needs the event's own zone. Events with a
+- [x] Backend **B50** (5 Dec, committed `efa0931`): STARTS needs the event's own zone. Events with a
       location store an IANA name, so the app showed every time on the phone's clock with no
       zone (a Dallas 8 PM read 9 PM in New York). The server now sends `timezoneAbbr` and the
       UTC offsets, and every event time in the app (ticket, cards, detail, Your events, Manage)
@@ -722,7 +747,7 @@ Today: `utils/qr_image_share.dart` makes a bare 1024 × 1024 QR. The QR codes li
 - [x] Used by "Download QR code" on a tagged piece and "Download all", and by "Share code" on
       Codes for the room (`QrImageShare.share` / `shareAll` take labels; the link still goes
       along as text, and the iPad anchor is kept).
-- [x] Backend **B51** (5 Dec, not committed): year, medium and dimensions on the QR codes list,
+- [x] Backend **B51** (5 Dec, committed `efa0931`): year, medium and dimensions on the QR codes list,
       and on each lineup entry, so a saved event's tagged pieces have them too.
 - [x] Canvas: `HostQRLabel`; measured against it.
 - [x] Tests: `test/qr_image_share_test.dart` (10): the PNG is 600 × 900, ground, border, card
@@ -779,10 +804,16 @@ Write each one up as a new B entry when its item is started.
 
 | Item | Change | Needed for |
 | --- | --- | --- |
-| 5 | Small versions of every uploaded image: **B40**, built 2026-12-04 (app part to do) | fast feeds |
+| 5 | Small versions of every uploaded image: **B40**, built 2026-12-04 (app part built 2026-12-05) | fast feeds |
 | 6 | Co-hosted events in `scope=hosting`: **B41**, built 2026-12-04 | My events |
 | 9 | A new file name per profile or cover upload: **B42**, built 2026-12-04 | cache safety |
 | 14 | `onboarding/complete` no longer requires `taste_preferences`: **B43**, built 2026-12-04 | sign up |
 | 15 | A list of "What brings you" answers: **B44**, built 2026-12-04 (migration 063) | ranking |
-| 21 | A ranked `home` section on `/api/events/browse` | **blocks #21** |
-| 31 | Year, medium, dimensions in `GET /api/events/:id/qr-codes` | QR label |
+| 17 | `aiDisclosed` on PATCH, series create: **B45**, built 2026-12-04 | edit, series |
+| 20 | Share pages for Scenes and profiles: **B46**, built 2026-12-04 | share links |
+| 21 | A ranked `home` section on `/api/events/browse`: **B47**, built 2026-12-04 | Events Home |
+| 23 | "code", not "OTP": **B48**, built 2026-12-04 (2 more messages 2026-12-05) | code error |
+| 29 | The venue's pin checked: **B49**, built 2026-12-05 | venue map |
+| 30 | The event's zone and offsets: **B50**, built 2026-12-05 | STARTS |
+| 31 | Year, medium, dimensions in `GET /api/events/:id/qr-codes`: **B51**, built 2026-12-05 | QR label |
+| 21 | An event's town from the place search: **B52**, built 2026-12-05 (event audit) | Near me |

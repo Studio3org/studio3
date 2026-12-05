@@ -10,6 +10,7 @@ import 'package:path_provider/path_provider.dart';
 import '../config/api_config.dart';
 import 'api_exception.dart';
 import 'auth_session.dart';
+import 'image_sizes.dart';
 
 class ApiClient {
   ApiClient._();
@@ -346,7 +347,10 @@ class ApiClient {
   Future<void> refreshToken() => _refreshToken();
 
   Map<String, dynamic> _parseResponse(Response<Map<String, dynamic>> response) {
-    return response.data ?? {'success': true};
+    final data = response.data;
+    // The small copies of the photos in it (B40), for grids to draw from.
+    ImageSizes.instance.absorb(data?['imageSizes']);
+    return data ?? {'success': true};
   }
 
   /// Always plain, non-technical copy — nothing here should ever read like a

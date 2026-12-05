@@ -27,8 +27,8 @@ import 'selling_settings_page.dart';
 /// ("Finish setup" in red until Stripe can pay them); everyone else one Start selling row (seller
 /// setup, Flow 11). Then Log out, Delete account in red, and the app version in Mono.
 ///
-/// Rows the board doesn't draw (plan section 0.3): Series (Manage series) under Account, and
-/// Appearance under App. Edit profile is the button on the profile; the visibility, follow
+/// Rows the board doesn't draw (plan section 0.3): Appearance under App. (Series moved to the
+/// profile, testing fix #19.) Edit profile is the button on the profile; the visibility, follow
 /// request, blocked, reports and privacy policy rows live on Privacy; email, password and "log
 /// out of all devices" on Account.
 class ProfileSettingsPage extends StatefulWidget {

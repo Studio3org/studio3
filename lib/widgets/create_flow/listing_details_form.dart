@@ -627,7 +627,9 @@ class _DimensionCellState extends State<_DimensionCell> {
     return StudioTapArea(child: GestureDetector(
       onTap: _focus.requestFocus,
       behavior: HitTestBehavior.opaque,
-      // The field inside is the labelled control; this only widens where a tap focuses it.
+      // The field inside is the labelled control; this only widens where a tap focuses it. The
+      // outer StudioTapArea is the field's screen-reader node too: the whole cell, at least 44
+      // tall (a tap area around the field itself would be as narrow as "L").
       excludeFromSemantics: true,
       child: Container(
         padding: EdgeInsets.only(bottom: _focus.hasFocus ? 7.5 : 8),
@@ -645,7 +647,7 @@ class _DimensionCellState extends State<_DimensionCell> {
           children: [
             Flexible(
               child: IntrinsicWidth(
-                child: StudioKeyboardDone(child: StudioTapArea(child: TextField(
+                child: StudioKeyboardDone(child: TextField(
                   controller: widget.controller,
                   focusNode: _focus,
                   style: style,
@@ -666,7 +668,7 @@ class _DimensionCellState extends State<_DimensionCell> {
                     semanticCounterText: '',
                   ),
                   onChanged: (_) => setState(() {}),
-                ))),
+                )),
               ),
             ),
             if (!empty)

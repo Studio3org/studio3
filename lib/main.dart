@@ -69,6 +69,8 @@ import 'utils/require_login.dart';
 import 'widgets/keep_alive_tab.dart';
 import 'widgets/terms_acceptance_dialog.dart';
 import 'widgets/wide_screen_column.dart';
+import 'screens/edit_piece_flow.dart';
+import 'services/piece_service.dart';
 
 Future<void> main() async {
   final widgetsBinding = WidgetsFlutterBinding.ensureInitialized();
@@ -461,7 +463,24 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     if (tabs.contains(back.navIndex) && back.navIndex != _selectedNavIndex.value) {
       _onNavTap(back.navIndex);
     }
+    final editId = back.editPieceId;
+    if (editId != null) {
+      _resumeEditing(editId);
+      return;
+    }
     Navigator.of(context).pushNamed('/post', arguments: back.postType);
+  }
+
+  /// The piece that was being edited, fetched again (the edit's unsaved changes went with the
+  /// restart). A piece that can't be loaded (deleted, offline) just leaves the tab showing.
+  Future<void> _resumeEditing(String pieceId) async {
+    try {
+      final piece = await PieceService.instance.getById(pieceId, auth: true);
+      if (!mounted) return;
+      await EditPieceFlow.open(context, piece, loadPiece: PieceService.instance.getById);
+    } catch (e) {
+      debugPrint('Resume editing $pieceId: $e');
+    }
   }
 
   @override

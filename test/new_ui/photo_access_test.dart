@@ -198,6 +198,13 @@ void main() {
       await AppStateStore.instance.noteReturnToPost('piece', now: then);
       final back = AppStateStore.instance.takeReturnToPost(now: then.add(const Duration(minutes: 2)));
       expect(back?.postType, 'piece');
+      expect(back?.editPieceId, isNull, reason: 'a new post');
+    });
+
+    test('from Edit piece the note names the piece, so the launch reopens its edit', () async {
+      await AppStateStore.instance.noteReturnToPost('piece', editPieceId: 'p1');
+      final back = AppStateStore.instance.takeReturnToPost();
+      expect([back?.postType, back?.editPieceId], ['piece', 'p1']);
     });
   });
 }

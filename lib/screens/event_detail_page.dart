@@ -106,7 +106,7 @@ class _EventDetailPageState extends State<EventDetailPage> with DetailFollowStat
       _applyHostFollow(widget.debugDetail!);
       return;
     }
-    _loadDetail();
+    _firstLoad = _loadDetail();
   }
 
   @override
@@ -114,10 +114,17 @@ class _EventDetailPageState extends State<EventDetailPage> with DetailFollowStat
     super.didChangeDependencies();
     if (widget.openTickets && !_ticketsOpened) {
       _ticketsOpened = true;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        // The card that opened the page has no ticket types (a paid event would offer a free
+        // place), so Choose tickets waits for the event itself; if that fails, Get tickets is
+        // still on the page.
+        if (!_debug) {
+          await (_firstLoad ?? Future<void>.value());
+          if (!mounted || _detail == null) return;
+        }
         final e = _event;
         final soldOut = e.isFull || e.ticketOptions.every((t) => t.isSoldOut);
-        if (mounted && e.canRsvp && !soldOut && !e.viewerIsGoing) _getTickets();
+        if (e.canRsvp && !soldOut && !e.viewerIsGoing) _getTickets();
       });
     }
   }
@@ -133,6 +140,18 @@ class _EventDetailPageState extends State<EventDetailPage> with DetailFollowStat
 
   void _onStore() {
     if (mounted) setState(() {});
+  }
+
+  /// The page's first fetch, which Get tickets waits for rather than asking again. (Later
+  /// fetches, after a change, always ask afresh.)
+  Future<void>? _firstLoad;
+
+  /// The event itself, once the first fetch is done (null if it failed): retried once.
+  Future<StudioEvent?> _ensureDetail() async {
+    if (_detail != null || _debug) return _detail;
+    await (_firstLoad ?? Future<void>.value());
+    if (_detail == null && mounted) await _loadDetail();
+    return _detail;
   }
 
   Future<void> _loadDetail() async {
@@ -326,6 +345,18 @@ class _EventDetailPageState extends State<EventDetailPage> with DetailFollowStat
   /// Choose tickets, then Reserve for free tickets. Signing in is asked at Reserve, so anyone
   /// can look at the ticket types first.
   Future<void> _getTickets() async {
+    // Only the event itself has its ticket types; the card's would offer a free place.
+    if (_detail == null && !_debug) {
+      setState(() => _rsvping = true);
+      await _ensureDetail();
+      if (!mounted) return;
+      setState(() => _rsvping = false);
+      if (_detail == null) {
+        showStudioToast(context, "Tickets didn't load. Try again.", icon: null);
+        return;
+      }
+    }
+    if (!mounted) return;
     final choice = await EventTicketsSheet.show(context, _event);
     if (choice == null || !mounted) return;
     await _continueWith(choice);
@@ -538,7 +569,12 @@ class _EventDetailPageState extends State<EventDetailPage> with DetailFollowStat
     if (e.isOver && !e.isCancelled) return null;
     final when = StudioBottomBarInfo(label: 'When', value: eventDayLabel(e), mono: true);
     final options = e.ticketOptions;
-    final from = StudioBottomBarInfo(label: 'Tickets', value: eventTicketRange(options));
+    // Before the event's ticket types arrive, the card only knows free or not: "Ticketed",
+    // never a "Free" that turns into a price.
+    final from = StudioBottomBarInfo(
+      label: 'Tickets',
+      value: e.ticketTypes.isEmpty && !e.isFree ? e.priceLabel : eventTicketRange(options),
+    );
     final soldOut = e.isFull || options.every((t) => t.isSoldOut);
     if (e.isCancelled) {
       return const StudioBottomBar(button: StudioButton(label: 'Event cancelled', onPressed: null));

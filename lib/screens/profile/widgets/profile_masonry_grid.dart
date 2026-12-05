@@ -12,6 +12,7 @@ import '../../available_piece_detail_page.dart';
 import '../../piece_detail_page.dart';
 import '../profile_constants.dart';
 import '../../../widgets/studio/studio_icon.dart';
+import '../../../services/image_sizes.dart';
 
 class ProfileContentGrid extends StatelessWidget {
   const ProfileContentGrid._({
@@ -282,12 +283,9 @@ class _MasonryTile extends StatelessWidget {
             children: [
               if (url != null && url!.isNotEmpty && !isVideo)
                 CachedNetworkImage(
-                  imageUrl: url!,
+                  imageUrl: ImageSizes.instance.forWidth(url!, _tilePx(context)),
                   fit: BoxFit.cover,
-                  memCacheWidth:
-                      ((MediaQuery.sizeOf(context).width / 2) *
-                              MediaQuery.devicePixelRatioOf(context))
-                          .round(),
+                  memCacheWidth: _tilePx(context),
                   errorWidget: (context, error, stackTrace) => ColoredBox(
                     color: Colors.grey.shade300,
                     child: StudioIcon(StudioIcons.imageOff, size: 26, color: Colors.grey.shade500),
@@ -400,3 +398,7 @@ void openProfilePiece(BuildContext context, PieceSummary piece) {
       : PieceDetailPage(item: preview);
   Navigator.of(context).push<void>(PiecePageRoute<void>(page: page));
 }
+
+/// A masonry tile's decode width: half the screen, in pixels (also picks its small copy, B40).
+int _tilePx(BuildContext context) =>
+    ((MediaQuery.sizeOf(context).width / 2) * MediaQuery.devicePixelRatioOf(context)).round();

@@ -19,6 +19,7 @@ import '../../utils/profile_navigation.dart';
 import '../../utils/require_login.dart';
 import '../explore/explore_browse.dart' show exploreBrowseAspect;
 import '../sized_network_image.dart';
+import '../../services/image_sizes.dart';
 import '../studio/studio.dart';
 
 /// `Main` top bar: "All ▾" (17/500) on the left, the wordmark centered, Saved
@@ -393,7 +394,7 @@ class UserAvatar extends StatelessWidget {
       final px = (size * MediaQuery.devicePixelRatioOf(context)).round();
       return ClipOval(
         child: CachedNetworkImage(
-          imageUrl: url!,
+          imageUrl: ImageSizes.instance.forWidth(url!, px),
           width: size,
           height: size,
           fit: BoxFit.cover,
@@ -575,7 +576,7 @@ class FeedPicsumImage extends StatelessWidget {
         // Surface while loading (a spinner only when motion is allowed) and when it fails.
         final still = MediaQuery.disableAnimationsOf(context);
         return CachedNetworkImage(
-          imageUrl: url,
+          imageUrl: ImageSizes.instance.forWidth(url, cacheWidth),
           fit: fit,
           width: double.infinity,
           height: double.infinity,
@@ -887,10 +888,11 @@ class _FeedPhoto extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final px = (MediaQuery.sizeOf(context).width * MediaQuery.devicePixelRatioOf(context)).round();
     return CachedNetworkImage(
-      imageUrl: url,
+      imageUrl: ImageSizes.instance.forWidth(url, px),
       fit: BoxFit.cover,
-      memCacheWidth: (MediaQuery.sizeOf(context).width * MediaQuery.devicePixelRatioOf(context)).round(),
+      memCacheWidth: px,
       placeholder: (_, _) => ColoredBox(color: context.studio.surface),
       errorWidget: (_, _, _) => ColoredBox(color: context.studio.surface),
     );

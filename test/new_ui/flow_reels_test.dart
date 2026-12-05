@@ -211,6 +211,8 @@ class _FakeVideo extends VideoPlayerPlatform {
 late _Fake _server;
 late _FakeVideo _video_;
 final _shared = <String>[];
+/// Where each share screen was anchored (iPad): x, y, width, height.
+final _sharedFrom = <List<num?>>[];
 final _clipboard = <String>[];
 var _backs = 0;
 
@@ -267,7 +269,9 @@ void main() {
     final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(const MethodChannel('plugins.flutter.io/path_provider'), (call) async => '.');
     messenger.setMockMethodCallHandler(const MethodChannel('dev.fluttercommunity.plus/share'), (call) async {
-      _shared.add((call.arguments as Map)['text'] as String);
+      final args = call.arguments as Map;
+      _shared.add(args['text'] as String);
+      _sharedFrom.add([args['originX'], args['originY'], args['originWidth'], args['originHeight']]);
       return 'dev.fluttercommunity.plus/share/success';
     });
     messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
@@ -287,6 +291,7 @@ void main() {
     VideoPlayerPlatform.instance = _video_;
     ApiClient.instance.debugUseAdapter(_server);
     _shared.clear();
+    _sharedFrom.clear();
     _clipboard.clear();
     _backs = 0;
     sceneSoundOn.value = false;
@@ -413,6 +418,11 @@ void main() {
       await _tap(tester, _control('Share'));
       expect(_shared.single, startsWith('A Scene by Kofi Mensah on Studio 3\n\nScene v3\n\n'));
       expect(_shared.single, endsWith('/share/post/v3'));
+      // Through the app's one share helper (testing fix #20): anchored where Share was tapped,
+      // never the 1 × 1 corner it used to fall back on.
+      final share = tester.getRect(_control('Share').first);
+      final [x!, y!, w!, h!] = _sharedFrom.single;
+      expect(share.contains(Offset((x + w / 2).toDouble(), (y + h / 2).toDouble())), isTrue, reason: 'at the Share button, not ($x, $y)');
       await _tap(tester, _control('More'));
       expect(find.text('Copy link'), findsOneWidget);
       expect(find.text('Block @kofi'), findsOneWidget);

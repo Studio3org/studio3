@@ -193,7 +193,11 @@ class _StudioGalleryBodyState extends State<StudioGalleryBody> {
           children: [
             Text('Push notifications', style: StudioType.body15(color: c.textPrimary)),
             const Spacer(),
-            StudioSwitch(value: _switch, onChanged: (v) => setState(() => _switch = v)),
+            StudioSwitch(
+              value: _switch,
+              semanticLabel: 'Push notifications',
+              onChanged: (v) => setState(() => _switch = v),
+            ),
           ],
         ),
         _section(context, 'Progress'),

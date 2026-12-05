@@ -644,7 +644,7 @@ void showAuthError(BuildContext context, Object error) {
   final message = switch (error) {
     // Prefer the server's own message (now specific and useful — e.g.
     // "Too many requests. Please try again later.", "Sign-in is temporarily
-    // unavailable...", "OTP service is temporarily unavailable...") over a
+    // unavailable...", "Sign-in codes are unavailable for a moment...") over a
     // blanket generic one, for 429 and 5xx too, so failures are actually
     // diagnosable instead of a dead end.
     ApiException(:final message) when message.isNotEmpty => message,
@@ -1075,7 +1075,8 @@ class _ShowHide extends StatelessWidget {
 }
 
 /// Six Geist Mono 32 slots on underlines, 56 tall (`SignIn2Code`). The active slot has a
-/// 2 px underline and a 2 × 30 cursor. Submit is the caller's job on the sixth digit.
+/// 2 px underline and a 2 × 30 cursor. Nothing submits on the sixth digit: the caller's
+/// Continue does (testing fix #12).
 class StudioOtpSlots extends StatefulWidget {
   const StudioOtpSlots({
     super.key,

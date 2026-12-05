@@ -5,10 +5,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// Where to come back to after the phone's Settings ends the app (see
 /// [AppStateStore.noteReturnToPost]).
 class PostReturn {
-  const PostReturn({required this.postType, required this.navIndex});
+  const PostReturn({required this.postType, required this.navIndex, this.editPieceId});
 
   /// `piece` or `scene`, the `/post` route's argument.
   final String postType;
+
+  /// Set when the trip to Settings started in Edit piece's Add photos: reopen editing this
+  /// piece, not a new post.
+  final String? editPieceId;
 
   /// The bottom-nav tab the person was on.
   final int navIndex;
@@ -46,13 +50,17 @@ class AppStateStore {
   /// type and tab here first; the next launch reopens posting there
   /// ([takeReturnToPost]). Nothing was picked yet (access was refused), so the type is the
   /// whole draft.
-  Future<void> noteReturnToPost(String postType, {DateTime? now}) async {
+  ///
+  /// From Edit piece, [editPieceId] is the piece being edited, so the launch reopens its
+  /// edit (its saved fields come back from the server; photos just picked were none).
+  Future<void> noteReturnToPost(String postType, {String? editPieceId, DateTime? now}) async {
     await _prefs?.setString(
       _returnKey,
       jsonEncode({
         'type': postType,
         'tab': _lastNavIndex,
         'at': (now ?? DateTime.now()).millisecondsSinceEpoch,
+        'edit': ?editPieceId,
       }),
     );
   }
@@ -69,7 +77,12 @@ class AppStateStore {
       final age = (now ?? DateTime.now()).difference(at);
       if (age.isNegative || age > returnWindow) return null;
       final type = json['type'] == 'scene' ? 'scene' : 'piece';
-      return PostReturn(postType: type, navIndex: json['tab'] as int? ?? 0);
+      final edit = json['edit'];
+      return PostReturn(
+        postType: type,
+        navIndex: json['tab'] as int? ?? 0,
+        editPieceId: edit is String && edit.isNotEmpty ? edit : null,
+      );
     } catch (_) {
       return null;
     }

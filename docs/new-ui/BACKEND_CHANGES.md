@@ -76,8 +76,9 @@ app can ship before the backend.
 | [x] | B47 | The Events tab's Home order: `home` on browse and `scope=home` (testing fix #21; built 2026-12-04, committed `111923f`) | `EvTab` Home | none |
 | [x] | B48 | Sign-in code messages say "code", not "OTP" (testing fix #23; built 2026-12-04, committed `c1b6be8`) | `SignIn2Code` error | none |
 | [x] | B49 | The venue's pin is checked on create and edit: both or neither, numbers, in range (testing fix #29; built 2026-12-05, committed `d0378b8`) | `EvDetail` map, Directions | none |
-| [x] | B50 | Times on the event's own clock: `timezoneAbbr` and the UTC offsets at the start and end (testing fix #30; built 2026-12-05, not committed) | `EvTicket` STARTS; every event time | none (`tzdata` package) |
-| [x] | B51 | Year, medium and size on the QR codes list and the lineup, for the printed label (testing fix #31; built 2026-12-05, not committed) | `HostQRLabel` | none |
+| [x] | B50 | Times on the event's own clock: `timezoneAbbr` and the UTC offsets at the start and end (testing fix #30; built 2026-12-05, committed `efa0931`) | `EvTicket` STARTS; every event time | none (`tzdata` package) |
+| [x] | B51 | Year, medium and size on the QR codes list and the lineup, for the printed label (testing fix #31; built 2026-12-05, committed `efa0931`) | `HostQRLabel` | none |
+| [x] | B52 | An event's town for Near me comes from the app's place search, not the address text (event audit; built 2026-12-05, not committed) | `EvTab` Near me | none |
 | [ ] | — | [Server bugs found while building auctions](#server-bugs-found-while-building-auctions) (6 besides B16) | Bidding | — |
 
 The server has to be redeployed for B3–B5 to be live.
@@ -1101,7 +1102,38 @@ stored on the server.
 
 ---
 
-## B51. The printed QR label's year, medium and size — Done 2026-12-05 (not committed yet)
+## B52. An event's town, from the place search — Done 2026-12-05 (not committed)
+
+**Why.** Near me (B23) lists and filters events by `city`, which the server read from the
+address as "the part before the last, unless it has a digit". The app's place search is
+OpenStreetMap, whose addresses read "Dec on Dragon, 1414, Dragon Street, Design District,
+Dallas, Dallas County, Texas, 75207, United States": the part before the last is "75207", so
+every such event had no town and never showed under a place. The two events on the live server
+(Sivas, Turkey) got "İç Anadolu Bölgesi", the region. A Google-style "…, Dallas, TX 75201, USA"
+gave nothing too.
+
+- [x] `POST /api/events` and `PATCH /api/events/:id` take `city`, the town the search's
+      structured address names (`city`, `town`, `village`, `hamlet` or `municipality`),
+      trimmed, up to 120 characters. Without it (an older app, a typed address) the town is
+      read from `address` as before (`events_dao.event_city`). A PATCH with `address` or
+      `city` sets it again.
+- [x] The fallback drops a trailing "USA" / "United States" first, so "1 Main St, Dallas, TX
+      75201, USA" is Dallas (`city_from_address`).
+- [x] App: `PostLocationOption.city` from the search result; Host event sends it on create and
+      on every save (an edit keeps the event's own).
+- [x] `docs/API.md`: the create and edit rows.
+- [x] Tests: `tests/unit/test_event_city_b52.py` (18, pass here, no database: the town sent
+      wins, else the address; a trailing USA; create; PATCH with address, city, both, neither).
+      App: `real_location_test.dart` (a venue keeps its town), `event_flow_e2e_test.dart` (the
+      create body has `city: Dallas` from an OpenStreetMap result).
+
+No migration. **Events saved before keep the town they were given** until the host saves the
+location again (the two on the live server are test events). Re-reading old ones would mean
+asking OpenStreetMap for each address; not done.
+
+---
+
+## B51. The printed QR label's year, medium and size — Done 2026-12-05 (committed `efa0931`)
 
 **Why.** Testing fix #31 replaces the bare 1024 px code with a printable label (`HostQRLabel`,
 600 × 900, about 4 × 6 in): the artist, the title, YEAR, MEDIUM and SIZE, the code, never the
@@ -1125,7 +1157,7 @@ No migration (read only). An older app ignores the new keys.
 
 ---
 
-## B50. Times on the event's own clock — Done 2026-12-05 (not committed yet)
+## B50. Times on the event's own clock — Done 2026-12-05 (committed `efa0931`)
 
 **Why.** Testing fix #30 puts STARTS with its zone on the ticket ("8:00 PM CST"). An event with
 a location stores an IANA zone (`America/Chicago`, B28), which the app can neither turn into
@@ -1194,6 +1226,12 @@ own message, which the app shows as it comes: "Invalid or expired OTP." The rate
 No migration; codes and status codes are unchanged (the app keys on the 400, not the words).
 Older apps show the new words too. **App (done):** the code error is red with an alert icon
 (`StudioOtpSlots`).
+
+- [x] Follow-up, 2026-12-05 (not committed): two more said OTP. The verify route's own reply
+      "OTP verified." is `messages.CODE_VERIFIED` ("Code verified."), and the 503 when Redis is
+      down is `messages.CODE_SERVICE_UNAVAILABLE` ("Sign-in codes are unavailable for a moment.
+      Please try again shortly."), which the app shows as is. The unit test now also reads every
+      one-line string in `auth_routes` and `otp_service` (it caught both).
 
 ---
 
@@ -1472,6 +1510,15 @@ Two changes from the first plan, both to keep it in one place instead of ~50 ser
       environment's variables. The S3 user needs GetObject, PutObject, DeleteObject and
       ListBucket on the media bucket (it has them for username changes)
 - [ ] The API tests need the `studio3_test` database (none here); run them before deploy
+- [x] **App (2026-12-05, not committed):** `services/image_sizes.dart` (`ImageSizes`) keeps the
+      map from every response (`ApiClient`) and from responses served from the phone's cache
+      (`CacheService`, so a feed painted on launch has them too), newest 5000 photos. Grids pick
+      the smallest copy at least as wide as they decode, within 10 % (a 390-point card on a 3×
+      phone draws the 1080), else the original: Home cards and avatars, Explore tiles and
+      featured card, profile masonry and series covers, seller pieces and the series page
+      (`SizedNetworkImage`), order rows, and every `StudioAvatar`, which now also decodes at
+      its drawn size. The next posts' photos are fetched ahead as the same copy. The piece page
+      and full-screen viewers keep the original. Tests: `test/new_ui/image_sizes_test.dart` (10)
 
 **App, once live.** The API client keeps every `imageSizes` map it receives (URL → sizes), and
 feed and grid tiles ask it for `480` (or `1080` on a full-width card on a 3x screen); the piece
