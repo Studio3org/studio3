@@ -1,17 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:studio3/models/piece_summary.dart';
+import 'package:studio3/models/post_summary.dart';
 import 'package:studio3/screens/profile/models/profile_series_data.dart';
 import 'package:studio3/screens/profile/profile_constants.dart';
 import 'package:studio3/screens/profile/widgets/profile_header.dart';
 import 'package:studio3/screens/profile/widgets/profile_tab_content.dart';
 import 'package:studio3/screens/profile/widgets/profile_hero.dart';
+import 'package:studio3/screens/profile/widgets/profile_masonry_grid.dart';
 import 'package:studio3/screens/profile/widgets/profile_seller_pieces.dart';
 import 'package:studio3/screens/profile/widgets/profile_tabs.dart';
 import 'package:studio3/theme/app_theme.dart';
 import 'package:studio3/theme/studio_colors.dart';
 import 'package:studio3/theme/studio_type.dart';
 import 'package:studio3/widgets/profile_avatar.dart';
+import 'package:studio3/widgets/pill_chip.dart';
 import 'package:studio3/widgets/profile_cover_image.dart';
 import 'package:studio3/widgets/studio/studio_chip.dart';
 
@@ -263,4 +266,39 @@ void main() {
     expect(tester.widget<Text>(find.text('Scenes')).style!.color, StudioColors.light.textTertiary);
     expect(tester.takeException(), isNull);
   });
+
+  // Testing fix #26: no All / Videos chips; every Scene, newest first as the server sends them.
+  for (final dark in [false, true]) {
+    testWidgets('Scenes: no filters, every Scene in the server\'s order (${dark ? 'dark' : 'light'})', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(390, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      const scenes = [
+        PostSummary(id: 'newest', mediaType: 'video'),
+        PostSummary(id: 'middle', mediaType: 'image'),
+        PostSummary(id: 'oldest', mediaType: 'reel'),
+      ];
+      await tester.pumpWidget(
+        _app(
+          dark: dark,
+          home: const Scaffold(
+            body: CustomScrollView(
+              slivers: [
+                ProfileTabContent(currentTab: 'scenes', seriesItems: [], scenes: scenes),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(find.text('All'), findsNothing);
+      expect(find.text('Videos'), findsNothing);
+      expect(find.byType(PillChip), findsNothing);
+      final grid = tester.widget<ProfileContentGrid>(find.byType(ProfileContentGrid));
+      expect(grid.items.map((i) => i.post!.id), ['newest', 'middle', 'oldest']);
+      expect(grid.items.map((i) => i.isVideo), [true, false, true]);
+      expect(tester.takeException(), isNull);
+    });
+  }
 }
