@@ -505,7 +505,7 @@ void main() {
     });
 
     // BACKEND_CHANGES B7.
-    testWidgets('Saves and follows: Daily summary by default, As they happen saves, off hides the choice', (
+    testWidgets('Saves and follows: As they happen by default, Daily summary saves, off hides the choice', (
       tester,
     ) async {
       setBoardViewport(tester, height: 1300);
@@ -523,32 +523,32 @@ void main() {
       Semantics option(String label) => tester.widget<Semantics>(
         find.byWidgetPredicate((w) => w is Semantics && w.properties.label == label),
       );
-      expect(option('Daily summary').properties.checked, isTrue);
-      expect(option('As they happen').properties.checked, isFalse);
-      expect(find.text('One notification a day with everything grouped'), findsOneWidget);
-      expect(tester.widget<Text>(find.text('Daily summary')).style!.color, c.textPrimary);
-      expect(tester.widget<Text>(find.text('Daily summary')).style!.fontWeight, StudioType.medium);
-      expect(tester.widget<Text>(find.text('As they happen')).style!.color, c.textTertiary);
-      expect(tester.getSize(find.ancestor(of: find.text('As they happen'), matching: find.byType(GestureDetector)).first).height,
-          greaterThanOrEqualTo(44));
-
-      await tester.runAsync(() async {
-        await tester.tap(find.text('As they happen'));
-        await Future<void>.delayed(const Duration(milliseconds: 200));
-      });
-      await tester.pump();
-      expect(server.requests.single.body, {'savesAndFollowsMode': 'instant'});
       expect(option('As they happen').properties.checked, isTrue);
       expect(option('Daily summary').properties.checked, isFalse);
+      expect(find.text('One notification a day with everything grouped'), findsOneWidget);
+      expect(tester.widget<Text>(find.text('As they happen')).style!.color, c.textPrimary);
+      expect(tester.widget<Text>(find.text('As they happen')).style!.fontWeight, StudioType.medium);
+      expect(tester.widget<Text>(find.text('Daily summary')).style!.color, c.textTertiary);
+      expect(tester.getSize(find.ancestor(of: find.text('Daily summary'), matching: find.byType(GestureDetector)).first).height,
+          greaterThanOrEqualTo(44));
 
-      // Refused: back to what it was.
-      server.fail = 1;
       await tester.runAsync(() async {
         await tester.tap(find.text('Daily summary'));
         await Future<void>.delayed(const Duration(milliseconds: 200));
       });
       await tester.pump();
-      expect(option('As they happen').properties.checked, isTrue);
+      expect(server.requests.single.body, {'savesAndFollowsMode': 'daily'});
+      expect(option('Daily summary').properties.checked, isTrue);
+      expect(option('As they happen').properties.checked, isFalse);
+
+      // Refused: back to what it was.
+      server.fail = 1;
+      await tester.runAsync(() async {
+        await tester.tap(find.text('As they happen'));
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+      });
+      await tester.pump();
+      expect(option('Daily summary').properties.checked, isTrue);
       await tester.pump(const Duration(seconds: 3));
 
       // Saves and follows off: no choice to make.
@@ -560,6 +560,17 @@ void main() {
       });
       await tester.pump();
       expect(find.text('Daily summary'), findsNothing);
+    });
+
+    test('savesAndFollowsMode: instant unless the server says daily', () {
+      NotificationPreferences parse(Object? mode) => NotificationPreferences.fromJson({
+        'savesAndFollowsMode': ?mode,
+      });
+      expect(const NotificationPreferences().savesAndFollowsMode, NotificationPreferences.savesAndFollowsInstant);
+      expect(parse(null).savesAndFollowsMode, NotificationPreferences.savesAndFollowsInstant);
+      expect(parse('instant').savesAndFollowsMode, NotificationPreferences.savesAndFollowsInstant);
+      expect(parse('weekly').savesAndFollowsMode, NotificationPreferences.savesAndFollowsInstant);
+      expect(parse('daily').savesAndFollowsMode, NotificationPreferences.savesAndFollowsDaily);
     });
 
     testWidgets('a switch writes every server type in its group', (tester) async {

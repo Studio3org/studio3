@@ -8,6 +8,7 @@ import '../widgets/host/host_widgets.dart';
 import '../widgets/studio/studio.dart';
 import 'event_detail_page.dart';
 import 'host/host_event_page.dart' show HostPriceSheet;
+import '../widgets/sized_network_image.dart';
 
 /// A host asking to show, sell or auction one of the viewer's pieces (Phase 5.2), laid out like
 /// Cancel event: the piece and the event, how it will appear, delivery, the price (the artist
@@ -174,7 +175,7 @@ class _EventPieceRequestPageState extends State<EventPieceRequestPage> {
                   height: 64,
                   child: url.isEmpty
                       ? ColoredBox(color: c.surface)
-                      : Image.network(url, fit: BoxFit.cover, errorBuilder: (_, _, _) => ColoredBox(color: c.surface)),
+                      : SizedNetworkImage(url: url, width: 48, height: 64, error: ColoredBox(color: c.surface)),
                 ),
               ),
               const SizedBox(width: 12),

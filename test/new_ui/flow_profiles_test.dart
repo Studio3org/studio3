@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -65,6 +66,13 @@ class _Fake implements HttpClientAdapter {
   /// Whether your own account sells (the Insights chart on the cover).
   var meSeller = false;
 
+  /// Holds Amara's follow/unfollow until completed, so a test sees the button before the
+  /// server has answered.
+  Completer<void>? followGate;
+
+  /// Follow/unfollow requests to refuse.
+  var failFollow = 0;
+
   Iterable<({String method, String path})> to(String method, String path) =>
       requests.where((r) => r.method == method && r.path == path);
 
@@ -76,6 +84,18 @@ class _Fake implements HttpClientAdapter {
     final path = options.uri.path;
     requests.add((method: options.method, path: path));
     Object json = {'success': true, 'data': {}};
+    var status = 200;
+    if (path == '/api/users/amara/follow') {
+      await followGate?.future;
+      if (failFollow > 0) {
+        failFollow--;
+        return ResponseBody.fromString(
+          jsonEncode({'success': false, 'message': 'down'}),
+          500,
+          headers: {Headers.contentTypeHeader: ['application/json']},
+        );
+      }
+    }
     switch ('${options.method} $path') {
       // Your own account.
       case 'GET /api/user/me':
@@ -219,7 +239,7 @@ class _Fake implements HttpClientAdapter {
     }
     return ResponseBody.fromString(
       jsonEncode(json),
-      200,
+      status,
       headers: {
         Headers.contentTypeHeader: ['application/json'],
       },
@@ -409,6 +429,39 @@ void main() {
       expect(find.byType(ConversationThreadPage), findsOneWidget);
       expect(tester.widget<ConversationThreadPage>(find.byType(ConversationThreadPage)).otherPartyUsername, 'amara');
       expect(tester.takeException(), isNull);
+      await tester.pump(const Duration(seconds: 11));
+    });
+
+    testWidgets('Follow ($theme) moves at once, before the server answers; a refusal puts it back', (tester) async {
+      setBoardViewport(tester, height: 1200);
+      await _open(tester, const ProfilePage(username: 'amara'), dark: dark);
+      expect(find.textContaining('120'), findsWidgets);
+
+      // The server is slow: the button and the count have already moved.
+      _server.followGate = Completer<void>();
+      await tester.tap(_button('Follow').first);
+      await tester.pump();
+      expect(_button('Following'), findsOneWidget);
+      expect(find.textContaining('121'), findsWidgets);
+      _server.followGate!.complete();
+      await _settle(tester);
+      expect(_server.to('POST', '/api/users/amara/follow'), hasLength(1));
+      expect(_button('Following'), findsOneWidget);
+      expect(find.textContaining('121'), findsWidgets);
+
+      // Unfollow refused: Following and 121 come back, with a message.
+      _server.followGate = Completer<void>();
+      _server.failFollow = 1;
+      await tester.tap(_button('Following').first);
+      await tester.pump();
+      expect(_button('Follow'), findsOneWidget);
+      expect(find.textContaining('120'), findsWidgets);
+      _server.followGate!.complete();
+      await _settle(tester);
+      expect(_server.to('DELETE', '/api/users/amara/follow'), hasLength(1));
+      expect(_button('Following'), findsOneWidget);
+      expect(find.textContaining('121'), findsWidgets);
+      expect(find.textContaining('Something went wrong'), findsOneWidget);
       await tester.pump(const Duration(seconds: 11));
     });
 

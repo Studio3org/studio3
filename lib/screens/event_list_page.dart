@@ -57,7 +57,10 @@ class _EventListPageState extends State<EventListPage> {
 
   Future<void> _load() async {
     try {
+      final requestedAt = DateTime.now();
       final events = await widget.load();
+      // The server's saved flags into Saved (saved on another device shows here too).
+      _store.absorbServerEvents(events, requestedAt: requestedAt);
       if (!mounted) return;
       setState(() {
         _events = events
@@ -73,9 +76,12 @@ class _EventListPageState extends State<EventListPage> {
     if (!await requireLogin(context, title: 'Sign in to save events')) return;
     final wasSaved = _store.isSaved(event.id);
     try {
-      await EventService.instance.setSaved(event.id, saved: !wasSaved);
-      if (!mounted) return;
-      _store.toggleEvent(event);
+      // The bookmark flips at once; a refusal puts it back (SavedContentStore).
+      final ran = await _store.toggleEventOptimistic(
+        event,
+        send: (saved) => EventService.instance.setSaved(event.id, saved: saved),
+      );
+      if (!ran || !mounted) return;
       announceEventSave(context, event, saved: !wasSaved);
     } catch (_) {
       if (mounted) showStudioToast(context, 'Could not save that event.', icon: null);

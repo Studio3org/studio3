@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
 import '../services/saved_content_store.dart';
@@ -22,6 +21,7 @@ import '../widgets/auction/auction_widgets.dart';
 import '../widgets/create_flow/post_availability_step.dart' show formatUsd;
 import '../widgets/piece_detail/collect_piece_sheet.dart';
 import '../widgets/studio/studio.dart';
+import '../widgets/sized_network_image.dart';
 
 /// Place a bid from the piece page (Flow 7): sign in, add a card and Ship to the first time
 /// (`BidVerify`), then the bid sheet (`BidSheet`). A returning bidder (a saved card) picks Ship
@@ -302,7 +302,9 @@ class AuctionResultPage extends StatelessWidget {
                       : const ColorFilter.mode(Colors.transparent, BlendMode.dst),
                   child: image == null || image.isEmpty
                       ? ColoredBox(color: c.surface)
-                      : CachedNetworkImage(imageUrl: image, fit: BoxFit.cover),
+                      // Decoded at the width drawn; the server's small copy only when it is
+                      // at least that wide (B40), so the hero stays sharp.
+                      : SizedNetworkImage(url: image),
                 ),
                 const DecoratedBox(
                   decoration: BoxDecoration(

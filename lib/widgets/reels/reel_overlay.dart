@@ -129,8 +129,11 @@ class ReelOverlayState extends State<ReelOverlay> with DetailFollowState<ReelOve
     _saveCount = post?.saveCount;
     _liked = postId != null ? _engagement.resolveLiked(postId, post?.isLiked ?? false) : false;
     _likeCount = postId != null ? _engagement.resolveLikeCount(postId, post?.likeCount ?? 0) : 0;
-    // The count the server sent (it used to start at 0).
-    _commentCount = post?.commentCount ?? 0;
+    // The count the server sent (it used to start at 0), unless a comment posted, deleted
+    // or arrived live since is newer (EngagementStore, as likes).
+    _commentCount = postId != null
+        ? _engagement.resolveCommentCount(postId, post?.commentCount ?? 0)
+        : 0;
     _commentsOff = post?.commentsOff ?? false;
     followState = widget.item.authorIsFollowing ? FollowState.following : FollowState.none;
     _loadLinked();
@@ -180,9 +183,22 @@ class ReelOverlayState extends State<ReelOverlay> with DetailFollowState<ReelOve
   }
 
   void _onEngagementChanged() {
-    if (!mounted || _saveBusy) return;
+    if (!mounted) return;
     final postId = widget.item.post?.id;
     if (postId == null) return;
+    final comments = _engagement.resolveCommentCount(postId, widget.item.post?.commentCount ?? 0);
+    if (comments != _commentCount) setState(() => _commentCount = comments);
+    if (!_likeBusy) {
+      final liked = _engagement.resolveLiked(postId, widget.item.post?.isLiked ?? false);
+      final likes = _engagement.resolveLikeCount(postId, widget.item.post?.likeCount ?? 0);
+      if (liked != _liked || likes != _likeCount) {
+        setState(() {
+          _liked = liked;
+          _likeCount = likes;
+        });
+      }
+    }
+    if (_saveBusy) return;
     final nextSaved = _engagement.resolveSaved(
       postId,
       SavedContentStore.instance.isSaved(postId) || (widget.item.post?.isSaved ?? false),
@@ -207,6 +223,7 @@ class ReelOverlayState extends State<ReelOverlay> with DetailFollowState<ReelOve
       artistUsername: widget.item.authorUsername,
       commentsOff: _commentsOff,
       overMedia: true,
+      // The sheet writes the count to EngagementStore, which updates this overlay.
       onCountChanged: (count) {
         if (mounted) setState(() => _commentCount = count);
       },
@@ -376,23 +393,29 @@ class ReelOverlayState extends State<ReelOverlay> with DetailFollowState<ReelOve
     });
     _engagement.setLiked(postId, next, likeCount: count);
     _likeBusy = true;
+    _engagement.beginWrite(postId);
     try {
       final result = next
           ? await SocialService.instance.likePost(postId)
           : await SocialService.instance.unlikePost(postId);
       final serverCount = result.likeCount;
-      if (mounted && generation == _likeGeneration && serverCount != null) {
-        setState(() => _likeCount = serverCount);
+      if (generation == _likeGeneration) {
         _engagement.setLiked(postId, next, likeCount: serverCount);
+        if (mounted && serverCount != null) setState(() => _likeCount = serverCount);
       }
     } catch (_) {
-      if (!mounted || generation != _likeGeneration) return;
-      setState(() {
-        _liked = !next;
-        _likeCount = math.max(0, count + (next ? -1 : 1));
-      });
-      _engagement.setLiked(postId, !next, likeCount: _likeCount);
+      if (generation != _likeGeneration) return;
+      // The store goes back even when this reel has scrolled away.
+      final reverted = math.max(0, count + (next ? -1 : 1));
+      _engagement.setLiked(postId, !next, likeCount: reverted);
+      if (mounted) {
+        setState(() {
+          _liked = !next;
+          _likeCount = reverted;
+        });
+      }
     } finally {
+      _engagement.endWrite(postId);
       if (generation == _likeGeneration) _likeBusy = false;
     }
   }
@@ -444,12 +467,15 @@ class ReelOverlayState extends State<ReelOverlay> with DetailFollowState<ReelOve
         }
       }
     } catch (_) {
-      // Roll back local state so client/server stay aligned.
-      if (!mounted || generation != _saveGeneration) return;
-      setState(() {
-        _saved = !nextSaved;
-        if (_saveCount != null) _saveCount = math.max(0, _saveCount! + (nextSaved ? -1 : 1));
-      });
+      // Roll back local state so client/server stay aligned — the stores even when this
+      // reel has scrolled away.
+      if (generation != _saveGeneration) return;
+      if (mounted) {
+        setState(() {
+          _saved = !nextSaved;
+          if (_saveCount != null) _saveCount = math.max(0, _saveCount! + (nextSaved ? -1 : 1));
+        });
+      }
       _engagement.setSaved(postId, !nextSaved);
       if (nextSaved) {
         SavedContentStore.instance.unsave(postId);

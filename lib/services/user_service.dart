@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show ValueNotifier;
+
 import '../models/auth_user.dart';
 import '../models/piece_summary.dart';
 import '../models/user_profile.dart';
@@ -16,6 +18,17 @@ class UserService {
 
   final _api = ApiClient.instance;
   final _session = AuthSession.instance;
+
+  /// Goes up when the signed-in profile's numbers changed on the server (a follow or an
+  /// unfollow by this account): the own Profile tab reloads them.
+  final meRevision = ValueNotifier<int>(0);
+
+  /// The cached `user.me` no longer holds (e.g. its following count): drop it and tell the
+  /// own profile.
+  Future<void> markMeStale() async {
+    await CacheService.instance.invalidate('user.me');
+    meRevision.value++;
+  }
 
   Future<UserProfile> getMe() async {
     final json = await _api.get('/api/user/me', auth: true);

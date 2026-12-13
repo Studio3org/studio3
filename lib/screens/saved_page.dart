@@ -8,6 +8,9 @@ import '../utils/system_share.dart';
 
 import '../models/feed_item.dart';
 import '../models/feed_preview_item.dart';
+import '../models/piece_summary.dart';
+import '../models/post_summary.dart';
+import '../services/cache_service.dart';
 import '../services/auth_session.dart';
 import '../services/main_nav_service.dart';
 import '../services/post_service.dart';
@@ -56,7 +59,7 @@ class _SavedPageState extends State<SavedPage>
   }
 
   Future<void> _refreshSaved() => Future.wait([
-        _loadSavedFromApi(),
+        _loadSavedFromApi(force: true),
         _store.loadCollectionsFromApi(),
       ]);
 
@@ -82,42 +85,97 @@ class _SavedPageState extends State<SavedPage>
   /// an empty state on cold app start — `_loadSavedFromApi` below still
   /// runs to confirm/silently refresh via the cached (SWR) service calls.
   void _seedFromCache() {
+    // Kept copies, not a server answer: they add to the store but never remove from it, and
+    // anything saved or unsaved on this phone since stays as it is (requested "at 0").
+    final never = DateTime.fromMillisecondsSinceEpoch(0);
     final pieces = UserService.instance.peekSavedPiecesCached();
     if (pieces != null) {
-      for (final piece in pieces) {
-        _store.savePreview(FeedPreviewItem.fromPieceSummary(piece));
-      }
+      _store.applyServerSaved(
+        kinds: const {SavedContentKind.piece},
+        requestedAt: never,
+        previews: [for (final piece in pieces) FeedPreviewItem.fromPieceSummary(piece)],
+        prune: false,
+      );
     }
     final posts = PostService.instance.peekSavedPostsCached();
     if (posts != null) {
-      for (final post in posts) {
-        _store.saveFeedItem(FeedItem.post(post));
-      }
+      _store.applyServerSaved(
+        kinds: const {SavedContentKind.scene},
+        requestedAt: never,
+        feedItems: [for (final post in posts) FeedItem.post(post)],
+        prune: false,
+      );
     }
   }
 
-  Future<void> _loadSavedFromApi() async {
+  /// Saved pieces, Scenes and events from the server, all three at once. A list the server
+  /// sends (fresh, not the kept copy) replaces what's here — something unsaved on another
+  /// device goes — except for saves and unsaves made on this phone after it was asked for
+  /// ([SavedContentStore.applyServerSaved]). A kept copy only adds. [force]: pull to refresh.
+  Future<void> _loadSavedFromApi({bool force = false}) async {
+    await Future.wait([
+      _loadSavedPieces(force: force),
+      _loadSavedPosts(force: force),
+      _loadSavedEvents(),
+    ]);
+  }
+
+  Future<void> _loadSavedPieces({bool force = false}) async {
+    final requestedAt = DateTime.now();
+    final fresh = force || !CacheService.instance.hasCache('saved.pieces');
+    void apply(List<PieceSummary> pieces, {required bool full}) => _store.applyServerSaved(
+          kinds: const {SavedContentKind.piece},
+          requestedAt: requestedAt,
+          previews: [for (final piece in pieces) FeedPreviewItem.fromPieceSummary(piece)],
+          prune: full,
+        );
     try {
       final pieces = await UserService.instance.getSavedPiecesCached(
-        onBackgroundUpdate: (fresh) {
-          for (final piece in fresh) {
-            _store.savePreview(FeedPreviewItem.fromPieceSummary(piece));
-          }
-        },
+        forceRefresh: force,
+        onBackgroundUpdate: (next) => apply(next, full: true),
       );
-      for (final piece in pieces) {
-        _store.savePreview(FeedPreviewItem.fromPieceSummary(piece));
-      }
+      apply(pieces, full: fresh);
+    } catch (_) {
+      // Keep local saved entries when API is unavailable.
+    }
+  }
+
+  Future<void> _loadSavedPosts({bool force = false}) async {
+    final requestedAt = DateTime.now();
+    final fresh = force || !CacheService.instance.hasCache('saved.posts');
+    void apply(List<PostSummary> posts, {required bool full}) => _store.applyServerSaved(
+          kinds: const {SavedContentKind.scene},
+          requestedAt: requestedAt,
+          feedItems: [for (final post in posts) FeedItem.post(post)],
+          prune: full,
+        );
+    try {
       final posts = await PostService.instance.getSavedPostsCached(
-        onBackgroundUpdate: (fresh) {
-          for (final post in fresh) {
-            _store.saveFeedItem(FeedItem.post(post));
-          }
-        },
+        forceRefresh: force,
+        onBackgroundUpdate: (next) => apply(next, full: true),
       );
-      for (final post in posts) {
-        _store.saveFeedItem(FeedItem.post(post));
-      }
+      apply(posts, full: fresh);
+    } catch (_) {
+      // Keep local saved entries when API is unavailable.
+    }
+  }
+
+  /// The server caps a list at this many; a full page may not be all of them.
+  static const _savedEventsLimit = 50;
+
+  /// Saved events (`GET /api/events?scope=saved`), so events saved on another device show
+  /// here too. Only published events are listed, at most [_savedEventsLimit]: a full page
+  /// might be cut short, so then nothing is removed.
+  Future<void> _loadSavedEvents() async {
+    final requestedAt = DateTime.now();
+    try {
+      final events = await EventService.instance.list(scope: 'saved', limit: _savedEventsLimit);
+      _store.applyServerSaved(
+        kinds: const {SavedContentKind.event},
+        requestedAt: requestedAt,
+        events: events,
+        prune: events.length < _savedEventsLimit,
+      );
     } catch (_) {
       // Keep local saved entries when API is unavailable.
     }

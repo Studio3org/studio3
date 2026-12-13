@@ -135,6 +135,7 @@ class PieceDelivery {
     this.label,
     this.labelLate = false,
     this.orderId,
+    this.arrival,
   });
 
   final bool forArtist;
@@ -152,6 +153,10 @@ class PieceDelivery {
   /// The grey link under the card: "Message Amara" or "See shipping steps".
   final String linkLabel;
   final String? orderId;
+
+  /// The collector's "Estimated arrival: Dec 29–Jan 12" from `arrivalWindow` (FRONTEND_HANDOFF,
+  /// 11 Dec) while it's on its way, also at the start of [detail]; null without one.
+  final String? arrival;
 
   static const _closed = {'pending_payment', 'failed', 'cancelled', 'refunded'};
 
@@ -188,6 +193,8 @@ class PieceDelivery {
     final trackingLine = tracking.isEmpty ? '' : ' Tracking $tracking.';
     final firstName = artistName.trim().split(' ').first;
     final shippedOn = shipment?.shipmentDate;
+    final window = order.arrivalWindow;
+    final deliveredOn = window != null && !window.estimate ? window.from : order.deliveredAt;
 
     if (forArtist) {
       if (delivered) return null;
@@ -227,8 +234,13 @@ class PieceDelivery {
         'On its way',
         '$carrier picked it up from $firstName.$trackingLine',
       ),
-      _ => ('Delivered', 'Delivered', 'Confirm you got it so $firstName gets paid.'),
+      _ => (
+        deliveredOn == null ? 'Delivered' : 'Delivered ${_monthDay(deliveredOn)}',
+        'Delivered',
+        'Confirm you got it so $firstName gets paid.',
+      ),
     };
+    final arrival = step < 3 && window != null && window.estimate ? 'Estimated arrival: ${arrivalRange(window)}' : null;
     return PieceDelivery(
       forArtist: false,
       step: step,
@@ -236,9 +248,13 @@ class PieceDelivery {
       label: flag,
       labelLate: flagLate,
       heading: disputed ? 'Issue reported' : heading,
-      detail: disputed ? 'We are looking into it and will be in touch.' : detail,
+      // The estimate leads the detail line, so the card keeps its height.
+      detail: disputed
+          ? 'We are looking into it and will be in touch.'
+          : (arrival == null ? detail : '$arrival. $detail'),
       linkLabel: 'Message $firstName',
       orderId: order.id,
+      arrival: arrival,
     );
   }
 
@@ -257,9 +273,21 @@ class PieceDelivery {
 
   static const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-  static String _monthDay(DateTime at) {
+  static String _monthDay(DateTime at) => monthDay(at);
+
+  /// "Dec 3", in the phone's time (a date-only value stays its own day).
+  static String monthDay(DateTime at) {
     final local = at.toLocal();
     return '${_months[local.month - 1]} ${local.day}';
+  }
+
+  /// "Dec 15–23", "Dec 29–Jan 12", or one day.
+  static String arrivalRange(ArrivalWindow window) {
+    final from = window.from.toLocal();
+    final to = window.to.toLocal();
+    if (from.year == to.year && from.month == to.month && from.day == to.day) return monthDay(from);
+    if (from.year == to.year && from.month == to.month) return '${monthDay(from)}–${to.day}';
+    return '${monthDay(from)}–${monthDay(to)}';
   }
 }
 

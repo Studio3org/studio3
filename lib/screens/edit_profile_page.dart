@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
+import '../models/user_profile.dart';
 import '../services/api_exception.dart';
 import '../services/auth_service.dart';
 import '../services/auth_session.dart';
@@ -70,7 +71,14 @@ class _EditProfilePageState extends State<EditProfilePage> {
   @override
   void initState() {
     super.initState();
-    _loadProfile();
+    // The cached profile fills the form at once; the server's copy follows.
+    final cached = UserService.instance.peekMeCached();
+    if (cached != null) {
+      _apply(cached);
+      _loading = false;
+      _initial = _signature();
+    }
+    _loadProfile(seeded: cached != null);
   }
 
   @override
@@ -85,25 +93,32 @@ class _EditProfilePageState extends State<EditProfilePage> {
     super.dispose();
   }
 
-  Future<void> _loadProfile() async {
+  void _apply(UserProfile profile) {
+    _nameController.text = profile.name;
+    _bioController.text = profile.bio ?? '';
+    _locationController.text = profile.location ?? '';
+    _usernameController.text = profile.username;
+    _pronounsController.text = profile.pronouns ?? '';
+    _websiteController.text = profile.website ?? '';
+    _lastUsernameChangeAt = profile.lastUsernameChangeAt;
+    _profilePhotoUrl = profile.profilePhotoUrl;
+    _coverPhotoUrl = profile.coverPhotoUrl;
+    _latitude = profile.latitude;
+    _longitude = profile.longitude;
+    _canChangeUsername = profile.canChangeUsername;
+    _mediums = List.of(profile.profileMediums);
+    _seller = profile.sellerEnabled;
+  }
+
+  /// [seeded]: the form already shows the cached profile. The server's copy then replaces it
+  /// only while nothing has been changed, so it never undoes what the person is typing.
+  Future<void> _loadProfile({bool seeded = false}) async {
     try {
       final profile = await UserService.instance.getMe();
       if (!mounted) return;
+      if (seeded && _signature() != _initial) return;
       setState(() {
-        _nameController.text = profile.name;
-        _bioController.text = profile.bio ?? '';
-        _locationController.text = profile.location ?? '';
-        _usernameController.text = profile.username;
-        _pronounsController.text = profile.pronouns ?? '';
-        _websiteController.text = profile.website ?? '';
-        _lastUsernameChangeAt = profile.lastUsernameChangeAt;
-        _profilePhotoUrl = profile.profilePhotoUrl;
-        _coverPhotoUrl = profile.coverPhotoUrl;
-        _latitude = profile.latitude;
-        _longitude = profile.longitude;
-        _canChangeUsername = profile.canChangeUsername;
-        _mediums = List.of(profile.profileMediums);
-        _seller = profile.sellerEnabled;
+        _apply(profile);
         _loading = false;
       });
       _initial = _signature();

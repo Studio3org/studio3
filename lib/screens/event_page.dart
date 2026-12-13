@@ -150,6 +150,7 @@ class _EventPageState extends State<EventPage> with ScrollsToTopOnDoubleTap<Even
     final to = _range.endFrom(_now);
     final city = _place == 'Near me' ? null : _place;
     final cacheAs = _cacheKey;
+    final requestedAt = DateTime.now();
     try {
       final next = debug != null
           ? await debug(from, to, city, q.isEmpty ? null : q)
@@ -162,6 +163,7 @@ class _EventPageState extends State<EventPage> with ScrollsToTopOnDoubleTap<Even
               cacheAs: cacheAs,
               near: await KnownPosition.get(),
             );
+      if (debug == null) _absorbSaved(next, requestedAt);
       if (mounted && call == _refineCalls) {
         setState(() {
           _refined = next;
@@ -310,17 +312,30 @@ class _EventPageState extends State<EventPage> with ScrollsToTopOnDoubleTap<Even
     return const [];
   }
 
+  /// The events' `saved` flags, from a server answer, into Saved (SavedContentStore).
+  void _absorbSaved(EventBrowse browse, DateTime requestedAt) {
+    _store.absorbServerEvents(
+      [?browse.featured, ...browse.home, ...browse.today, ...browse.following, ...browse.upcoming],
+      requestedAt: requestedAt,
+    );
+  }
+
   Future<void> _load({bool fresh = false}) async {
     if (fresh) _loadHosting();
     if (widget.debugBrowse != null) return;
+    final requestedAt = DateTime.now();
+    final fromServer = fresh || !EventService.instance.hasBrowseCache;
     try {
       final browse = fresh
           ? await EventService.instance.browse()
           : await EventService.instance.browseCached(
               onBackgroundUpdate: (next) {
+                // Fresh from the server: its saved flags put events in or out of Saved.
+                _absorbSaved(next, requestedAt);
                 if (mounted) setState(() => _browse = next);
               },
             );
+      if (fromServer) _absorbSaved(browse, requestedAt);
       if (!mounted) return;
       setState(() {
         _browse = browse;
@@ -361,9 +376,12 @@ class _EventPageState extends State<EventPage> with ScrollsToTopOnDoubleTap<Even
     }
     final wasSaved = _store.isSaved(event.id);
     try {
-      await EventService.instance.setSaved(event.id, saved: !wasSaved);
-      if (!mounted) return;
-      _store.toggleEvent(event);
+      // The bookmark flips at once; a refusal puts it back (SavedContentStore).
+      final ran = await _store.toggleEventOptimistic(
+        event,
+        send: (saved) => EventService.instance.setSaved(event.id, saved: saved),
+      );
+      if (!ran || !mounted) return;
       announceEventSave(context, event, saved: !wasSaved);
     } on ApiException catch (e) {
       if (mounted) showStudioToast(context, e.message, icon: null);

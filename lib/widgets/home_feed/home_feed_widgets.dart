@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../../models/chat_message.dart';
 import '../../models/feed_item.dart';
 import '../../models/feed_preview_item.dart';
 import '../../models/piece_summary.dart';
@@ -225,35 +228,81 @@ class _InboxMenuButton extends StatefulWidget {
   State<_InboxMenuButton> createState() => _InboxMenuButtonState();
 }
 
-class _InboxMenuButtonState extends State<_InboxMenuButton> {
+class _InboxMenuButtonState extends State<_InboxMenuButton> with WidgetsBindingObserver {
   int _unreadCount = 0;
   int _followRequestCount = 0;
   int _chatUnreadCount = 0;
+  Timer? _reconcile;
+  bool _refreshing = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _refreshCounts();
     ChatSocketService.instance.onNotificationNew(_onLiveNotification);
+    ChatSocketService.instance.onNewMessage(_onLiveMessage);
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     ChatSocketService.instance.offNotificationNew(_onLiveNotification);
+    ChatSocketService.instance.offNewMessage(_onLiveMessage);
+    _reconcile?.cancel();
     super.dispose();
   }
 
+  /// Back from the background: messages may have come while the socket was down.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _refreshCounts();
+  }
+
   void _onLiveNotification(Map<String, dynamic> json) {
-    final type = json['type'] as String?;
-    if (type == 'message' || type == 'inquiry') return;
     if (!mounted) return;
+    final type = json['type'] as String?;
+    // A chat message is counted from `message:new`. An inquiry is a chat about a piece:
+    // it lights the dot as a message would.
+    if (type == 'message') return;
+    if (type == 'inquiry') {
+      _bumpChats();
+      return;
+    }
     setState(() => _unreadCount += 1);
     NotificationService.instance.invalidateUnreadCache();
   }
 
+  /// Someone else's message: the dot shows at once; the real count follows shortly.
+  void _onLiveMessage(String conversationId, ChatMessage message) {
+    if (!mounted) return;
+    final me = AuthSession.instance.user?.username.toLowerCase();
+    if (me != null && me.isNotEmpty && message.senderUsername?.toLowerCase() == me) return;
+    _bumpChats();
+  }
+
+  void _bumpChats() {
+    setState(() => _chatUnreadCount = _chatUnreadCount == 0 ? 1 : _chatUnreadCount);
+    // One count request for a burst of messages (and the server sends each message to
+    // two rooms), not one per event.
+    _reconcile?.cancel();
+    _reconcile = Timer(const Duration(seconds: 2), () {
+      if (mounted) _refreshCounts();
+    });
+  }
+
   Future<void> _refreshCounts() async {
     // Every count below is per-account; a guest has none to fetch.
-    if (!AuthSession.instance.isLoggedIn) return;
+    if (!AuthSession.instance.isLoggedIn || _refreshing) return;
+    _refreshing = true;
+    try {
+      await _fetchCounts();
+    } finally {
+      _refreshing = false;
+    }
+  }
+
+  Future<void> _fetchCounts() async {
     final results = await Future.wait<int>([
       NotificationService.instance
           .getUnreadCount()

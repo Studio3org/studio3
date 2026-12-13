@@ -32,6 +32,9 @@ class EventService {
   /// The whole events tab in one request. Works signed out — entry is free and open.
   static const _browseKey = 'events.browse';
 
+  /// Whether [browseCached] has a kept answer (without one, it asks the server).
+  bool get hasBrowseCache => CacheService.instance.hasCache(_browseKey);
+
   /// The Events tab, narrowed to a range ([from] to [to]), a [city] and a search [q] on the
   /// server (BACKEND_CHANGES B23). With none of them, everything coming up.
   ///

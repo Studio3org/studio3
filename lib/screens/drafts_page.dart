@@ -1,4 +1,3 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
 import '../models/piece_summary.dart';
@@ -8,6 +7,7 @@ import '../services/piece_service.dart';
 import '../widgets/studio/studio.dart';
 import 'edit_piece_flow.dart';
 import '../utils/app_clock.dart';
+import '../widgets/sized_network_image.dart';
 
 enum _Filter { all, pieces, scenes }
 
@@ -260,11 +260,11 @@ class DraftRow extends StatelessWidget {
                   height: draft.isScene ? 71 : 72,
                   child: image == null || image.isEmpty
                       ? ColoredBox(color: c.surface)
-                      : CachedNetworkImage(
-                          imageUrl: image,
-                          fit: BoxFit.cover,
-                          errorWidget: (_, _, _) => ColoredBox(color: c.surface),
-                          placeholder: (_, _) => ColoredBox(color: c.surface),
+                      : SizedNetworkImage(
+                          url: image,
+                          width: draft.isScene ? 40 : 54,
+                          height: draft.isScene ? 71 : 72,
+                          placeholder: ColoredBox(color: c.surface),
                         ),
                 ),
               ),

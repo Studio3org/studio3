@@ -5,7 +5,9 @@ import 'package:flutter/material.dart';
 import '../../models/chat_message.dart';
 import '../../screens/conversation_thread_page.dart';
 import '../../screens/message_requests_page.dart';
+import '../../services/auth_session.dart';
 import '../../services/chat_service.dart';
+import '../../services/chat_socket_service.dart';
 import '../../theme/studio_colors.dart';
 import '../../theme/studio_type.dart';
 import '../feed_skeleton.dart';
@@ -89,10 +91,13 @@ class ChatsBodyState extends State<ChatsBody> {
     }
     _load();
     _loadRequests();
+    ChatSocketService.instance.onNewMessage(_onLiveMessage);
   }
 
   @override
   void dispose() {
+    ChatSocketService.instance.offNewMessage(_onLiveMessage);
+    _reloadDebounce?.cancel();
     _scrollController.removeListener(_onScroll);
     _scrollController.dispose();
     _searchController.dispose();
@@ -122,6 +127,56 @@ class ChatsBodyState extends State<ChatsBody> {
       }
     }
   }
+
+  Timer? _reloadDebounce;
+
+  /// A message arrived while the list is open: its chat moves to the top with the new last
+  /// line, unread unless I sent it. A chat not in the list yet (a new one, or a request)
+  /// reloads the lists once the burst is over.
+  void _onLiveMessage(String conversationId, ChatMessage message) {
+    if (!mounted || conversationId.isEmpty) return;
+    final me = AuthSession.instance.user?.username.toLowerCase();
+    final mine = me != null && me.isNotEmpty && message.senderUsername?.toLowerCase() == me;
+    bool moveToTop(List<ConversationSummary> list) {
+      final index = list.indexWhere((c) => c.id == conversationId);
+      if (index == -1) return false;
+      final current = list[index];
+      // The server sends it to the chat's room and to my own room: the same message twice.
+      if (!message.createdAt.isAfter(current.updatedAt) && current.preview == message.previewText) {
+        return true;
+      }
+      list
+        ..removeAt(index)
+        ..insert(
+          0,
+          current.copyWith(
+            preview: message.previewText ?? current.preview,
+            updatedAt: message.createdAt,
+            unread: mine ? current.unread : true,
+          ),
+        );
+      return true;
+    }
+
+    var found = false;
+    setState(() {
+      found = moveToTop(_conversations) || moveToTop(_requests);
+    });
+    if (!found) _needsReload = true;
+    // One reload / badge count for a burst of messages, not one request per message.
+    _reloadDebounce?.cancel();
+    _reloadDebounce = Timer(const Duration(milliseconds: 600), () {
+      if (!mounted) return;
+      if (_needsReload) {
+        _needsReload = false;
+        _load();
+        _loadRequests();
+      }
+      widget.onCountsChanged?.call();
+    });
+  }
+
+  bool _needsReload = false;
 
   Future<void> _loadRequests() async {
     try {

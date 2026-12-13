@@ -4,16 +4,29 @@ import 'package:url_launcher/url_launcher.dart';
 import '../models/order.dart';
 import '../services/api_exception.dart';
 import '../services/order_service.dart';
+import '../services/piece_service.dart';
 import '../widgets/orders/order_row.dart';
+import '../widgets/orders/report_issue_sheet.dart';
 import '../widgets/piece_detail/collected_bar.dart' show DeliveryTracker, PieceDelivery;
 import '../widgets/settings_tile.dart' show SettingsSectionLabel;
+import '../widgets/sized_network_image.dart';
 import '../widgets/studio/studio.dart';
 
 class OrderDetailPage extends StatefulWidget {
-  const OrderDetailPage({super.key, required this.orderId, this.isSeller = false, this.debugOrder});
+  const OrderDetailPage({
+    super.key,
+    required this.orderId,
+    this.isSeller = false,
+    this.arrivalWindow,
+    this.debugOrder,
+  });
 
   final String orderId;
   final bool isSeller;
+
+  /// The piece's `viewerOrder.arrivalWindow`, when the piece page opens this: the order
+  /// endpoints don't carry it. Without it, the piece is asked while the order is on its way.
+  final ArrivalWindow? arrivalWindow;
 
   /// For tests: the order, instead of asking the server.
   @visibleForTesting
@@ -39,7 +52,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
     final given = widget.debugOrder;
     if (given != null) {
       setState(() {
-        _order = given;
+        _order = given.withArrivalWindow(widget.arrivalWindow);
         _loading = false;
       });
       return;
@@ -52,15 +65,36 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
       final order = await OrderService.instance.getOrder(widget.orderId);
       if (!mounted) return;
       setState(() {
-        _order = order;
+        _order = order.withArrivalWindow(widget.arrivalWindow ?? _order?.arrivalWindow);
         _loading = false;
       });
+      _loadArrivalWindow();
     } catch (e) {
       if (!mounted) return;
       setState(() {
         _error = e is ApiException ? e.message : 'Could not load order';
         _loading = false;
       });
+    }
+  }
+
+  /// The estimated arrival (FRONTEND_HANDOFF, 11 Dec) is on the piece's `viewerOrder` only:
+  /// read it there while the order is on its way. Best effort; nothing shows without it.
+  Future<void> _loadArrivalWindow() async {
+    final order = _order;
+    if (order == null || order.arrivalWindow != null || order.shipment == null) return;
+    if (order.status != 'paid' && order.status != 'shipped') return;
+    final pieceId = order.items.isEmpty ? null : order.items.first.pieceId;
+    if (pieceId == null || pieceId.isEmpty) return;
+    try {
+      final piece = await PieceService.instance.getById(pieceId);
+      final viewerOrder = piece.viewerOrder;
+      if (!mounted || viewerOrder == null || viewerOrder.id != order.id) return;
+      final current = _order;
+      if (current == null) return;
+      setState(() => _order = current.withArrivalWindow(viewerOrder.arrivalWindow));
+    } catch (_) {
+      // No estimate.
     }
   }
 
@@ -111,7 +145,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
       final updated = await OrderService.instance.confirmReceived(widget.orderId);
       if (!mounted) return;
       setState(() {
-        _order = updated;
+        _order = updated.withArrivalWindow(_order?.arrivalWindow);
         _updating = false;
       });
       showStudioToast(context, 'Thanks for confirming');
@@ -133,19 +167,25 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
   }
 
   /// "Report an issue" (FRONTEND_HANDOFF 2.1): the buyer's route once an order is paid. It
-  /// holds the artist's payment and opens a dispute; the order comes back `disputed`.
+  /// holds the artist's payment and opens a dispute; the order comes back `disputed`. What
+  /// happened, photos (required for damage) and the description (11 Dec).
   Future<void> _reportIssue() async {
-    final reason = await showStudioSheet<String>(
+    final report = await showStudioSheet<ReportIssueResult>(
       context: context,
-      builder: (_) => const _ReportIssueSheet(),
+      builder: (_) => ReportIssueSheet(deliveredAt: _order?.deliveredAt),
     );
-    if (reason == null || reason.isEmpty || !mounted) return;
+    if (report == null || report.reason.isEmpty || !mounted) return;
     setState(() => _updating = true);
     try {
-      final updated = await OrderService.instance.reportIssue(widget.orderId, reason);
+      final updated = await OrderService.instance.reportIssue(
+        widget.orderId,
+        report.reason,
+        kind: report.kind,
+        photoUrls: report.photoUrls,
+      );
       if (!mounted) return;
       setState(() {
-        _order = updated;
+        _order = updated.withArrivalWindow(_order?.arrivalWindow);
         _updating = false;
       });
       showStudioToast(context, "Thanks. We'll look into it and get back to you.");
@@ -201,6 +241,11 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
           // Ink, except the status colours (Completed green, Cancelled grey).
           style: StudioType.header17(color: orderStatusColor(c, order.status, neutral: c.textPrimary)),
         ),
+        if (_arrivalLine(order) case final arrival?) ...[
+          const SizedBox(height: 4),
+          Text(arrival, style: StudioType.body14(color: c.textSecondary)),
+        ],
+        ..._disputeSection(order),
         if (address != null) ...[
           const SettingsSectionLabel('Shipping address', top: 28),
           const SizedBox(height: 8),
@@ -238,6 +283,68 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
   }
 
   static String _money(int cents) => '\$${(cents / 100).toStringAsFixed(2)}';
+
+  /// "Estimated arrival: Dec 29–Jan 12" while it's on its way (FRONTEND_HANDOFF, 11 Dec), or
+  /// "Delivered Dec 20" once the courier delivered it; null when neither is known.
+  static String? _arrivalLine(Order order) {
+    final window = order.arrivalWindow;
+    if (window != null && !window.estimate) return 'Delivered ${PieceDelivery.monthDay(window.from)}';
+    final delivered = order.deliveredAt;
+    if (delivered != null) return 'Delivered ${PieceDelivery.monthDay(delivered)}';
+    if (window == null || const {'completed', 'awaiting_confirmation'}.contains(order.status)) {
+      return null;
+    }
+    return 'Estimated arrival: ${PieceDelivery.arrivalRange(window)}';
+  }
+
+  /// The buyer's report (FRONTEND_HANDOFF, 11 Dec): what happened, the description, the photos,
+  /// and whether it came after Convelio's 48 hours.
+  List<Widget> _disputeSection(Order order) {
+    final dispute = order.dispute;
+    if (dispute == null || widget.isSeller) return const [];
+    final c = context.studio;
+    final kind = dispute.kind;
+    return [
+      const SettingsSectionLabel('Your report', top: 28),
+      const SizedBox(height: 8),
+      if (kind != null) Text(DisputeKind.label(kind), style: StudioType.body15(color: c.textPrimary)),
+      if (dispute.reason.isNotEmpty) ...[
+        const SizedBox(height: 4),
+        Text(dispute.reason, style: StudioType.body14(color: c.textSecondary)),
+      ],
+      if (dispute.photoUrls.isNotEmpty) ...[
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final url in dispute.photoUrls)
+              ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: SizedNetworkImage(
+                  url: url,
+                  width: 64,
+                  height: 64,
+                  placeholder: ColoredBox(color: c.surface),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Text(
+          dispute.photoUrls.length == 1 ? '1 photo' : '${dispute.photoUrls.length} photos',
+          style: StudioType.caption12(color: c.textSecondary),
+        ),
+      ],
+      if (dispute.late == true) ...[
+        const SizedBox(height: 10),
+        Text(
+          "Reported after 48 hours; Convelio may not cover it. We'll still look into it.",
+          style: StudioType.body14(color: c.textPrimary),
+        ),
+      ],
+    ];
+  }
 
   /// Convelio's tracking (FRONTEND_HANDOFF 8.4), when the order carries it: the tracker, a hold
   /// or cancellation, the reference in Mono, and Track shipment.
@@ -291,6 +398,16 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
     }
     // Delivered (FRONTEND_HANDOFF 8.4): confirm it, or it completes by itself in 7 days.
     if (order.canConfirmReceipt) {
+      // Convelio's insurance needs damage reported within 48 hours of delivery (2 Dec).
+      actions.add(
+        Padding(
+          padding: const EdgeInsets.only(bottom: 14),
+          child: Text(
+            'Check your artwork and the packaging. Report any damage within 48 hours, with photos.',
+            style: StudioType.body14(color: context.studio.textPrimary),
+          ),
+        ),
+      );
       actions.add(_actionButton('Confirm received', _confirmReceived));
       actions.add(
         Padding(
@@ -331,58 +448,6 @@ String cancelErrorMessage(ApiException e) {
     return 'We couldn\'t cancel this sale. Please contact support.';
   }
   return e.message.isNotEmpty ? e.message : 'Could not update order';
-}
-
-/// "Report an issue": a title 22, what happens 14 Graphite, one field, Send and Cancel (the
-/// Settings field sheets).
-class _ReportIssueSheet extends StatefulWidget {
-  const _ReportIssueSheet();
-
-  @override
-  State<_ReportIssueSheet> createState() => _ReportIssueSheetState();
-}
-
-class _ReportIssueSheetState extends State<_ReportIssueSheet> {
-  final _text = TextEditingController();
-
-  @override
-  void dispose() {
-    _text.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.studio;
-    final reason = _text.text.trim();
-    return StudioSheet(
-      horizontalPadding: StudioSpace.marginForm,
-      gap: 14,
-      children: [
-        Text('Report an issue', style: StudioType.title22(color: c.textPrimary)),
-        Text(
-          "Tell us what's wrong. We'll hold the artist's payment while we sort it out.",
-          style: StudioType.body14(color: c.textSecondary),
-        ),
-        StudioUnderlineField(
-          label: 'What went wrong',
-          controller: _text,
-          autofocus: true,
-          maxLines: 5,
-          minLines: 1,
-          maxLength: 2000,
-          textCapitalization: TextCapitalization.sentences,
-          onChanged: (_) => setState(() {}),
-        ),
-        const SizedBox(height: 4),
-        StudioButton(
-          label: 'Send',
-          onPressed: reason.isEmpty ? null : () => Navigator.pop(context, reason),
-        ),
-        StudioButton(label: 'Cancel', variant: StudioButtonVariant.text, onPressed: () => Navigator.pop(context)),
-      ],
-    );
-  }
 }
 
 /// 14 Graphite label and Ink value, 6 above and below; Total 15/500 (the checkout summary).

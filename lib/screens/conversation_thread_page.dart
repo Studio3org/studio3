@@ -81,6 +81,8 @@ class ConversationThreadPage extends StatefulWidget {
 class _ConversationThreadPageState extends State<ConversationThreadPage> {
   final List<ChatMessage> _messages = [];
   bool _loading = true;
+  /// A photo or video is uploading. Text never waits on this or on another text (see
+  /// [_sendText]).
   bool _sending = false;
   bool _busy = false;
   bool _otherTyping = false;
@@ -168,12 +170,13 @@ class _ConversationThreadPageState extends State<ConversationThreadPage> {
   void dispose() {
     final id = _conversationId;
     if (id != null) {
+      // Only this page's own listeners: the inbox list and the home dot listen too.
       ChatSocketService.instance.leaveConversation(id);
-      ChatSocketService.instance.offNewMessage();
-      ChatSocketService.instance.offMessageError();
-      ChatSocketService.instance.offTypingStart();
-      ChatSocketService.instance.offTypingStop();
-      ChatSocketService.instance.offConversationRead();
+      ChatSocketService.instance.offNewMessage(_onSocketMessage);
+      ChatSocketService.instance.offMessageError(_onSocketMessageError);
+      ChatSocketService.instance.offTypingStart(_onTypingStart);
+      ChatSocketService.instance.offTypingStop(_onTypingStop);
+      ChatSocketService.instance.offConversationRead(_onConversationRead);
     }
     _typingStopTimer?.cancel();
     _textController.removeListener(_onTextChanged);
@@ -232,10 +235,25 @@ class _ConversationThreadPageState extends State<ConversationThreadPage> {
   void _onSocketMessage(String conversationId, ChatMessage message) {
     if (conversationId != _conversationId || !mounted) return;
     setState(() {
-      _appendMessage(message);
+      // My own message can come back over the socket before its send returns: it takes
+      // the place of its pending bubble (the oldest pending one with the same text), so
+      // the thread never shows it twice and keeps the order it was written in.
+      final pendingIndex = _isFromMe(message)
+          ? _messages.indexWhere((m) => m.isPending && m.body == message.body && m.imageUrl == null && m.videoUrl == null)
+          : -1;
+      if (pendingIndex != -1 && !_messages.any((m) => m.id == message.id)) {
+        _messages[pendingIndex] = message;
+      } else {
+        _appendMessage(message);
+      }
       _status = 'open';
     });
     _scrollToBottom();
+  }
+
+  bool _isFromMe(ChatMessage message) {
+    final me = (widget.debugMyUsername ?? AuthSession.instance.user?.username)?.toLowerCase();
+    return me != null && me.isNotEmpty && message.senderUsername?.toLowerCase() == me;
   }
 
   void _onSocketMessageError(String message, {String? code}) {
@@ -284,6 +302,7 @@ class _ConversationThreadPageState extends State<ConversationThreadPage> {
     String? imageUrl,
     String? videoUrl,
     String? thumbnailUrl,
+    String? sentPendingId,
   }) async {
     final username = widget.otherPartyUsername;
     if (username == null) return null;
@@ -306,7 +325,12 @@ class _ConversationThreadPageState extends State<ConversationThreadPage> {
     final thread = await ChatService.instance.getThread(result.id);
     if (!mounted) return null;
     setState(() {
+      // Messages written while the chat was being started are still on their way: keep
+      // their bubbles after the thread.
+      final stillPending =
+          _messages.where((m) => m.isPending && m.id != sentPendingId).toList();
       _replaceMessagesFromThread(thread);
+      _messages.addAll(stillPending);
       _piece = thread.piece ?? _piece;
     });
     _scrollToBottom();
@@ -318,15 +342,20 @@ class _ConversationThreadPageState extends State<ConversationThreadPage> {
   /// (slow network, or the backend waking from an idle cold-start), and
   /// there's no reason the thread should sit empty/frozen for that whole
   /// time when we already know exactly what's being sent.
-  Future<void> _sendText() async {
+  ///
+  /// The composer is never held: each message gets its own pending bubble and id, and the
+  /// requests go out one after another ([_textSendQueue]) so they arrive in the order they
+  /// were written. Each one succeeds or fails on its own; a failed one leaves the thread
+  /// and its text goes back into the composer.
+  Future<void> _sendText() {
     final text = _textController.text.trim();
-    if (text.isEmpty || _sending) return;
+    if (text.isEmpty) return Future.value();
     final id = _conversationId;
     if (id != null) ChatSocketService.instance.stopTyping(id);
 
     _textController.clear();
     final me = AuthSession.instance.user;
-    final tempId = 'pending-${DateTime.now().microsecondsSinceEpoch}';
+    final tempId = 'pending-${DateTime.now().microsecondsSinceEpoch}-${_pendingSeq++}';
     final pending = ChatMessage(
       id: tempId,
       body: text,
@@ -336,37 +365,50 @@ class _ConversationThreadPageState extends State<ConversationThreadPage> {
       createdAt: DateTime.now(),
       isPending: true,
     );
-    setState(() {
-      _sending = true;
-      _messages.add(pending);
-    });
+    setState(() => _messages.add(pending));
     _scrollToBottom();
+    final sent = _textSendQueue.then((_) => _deliverText(tempId, text));
+    _textSendQueue = sent;
+    return sent;
+  }
+
+  /// Text sends in flight, chained so they reach the server in order.
+  Future<void> _textSendQueue = Future.value();
+  int _pendingSeq = 0;
+
+  /// Sends one queued message. Runs even if the page has closed meanwhile (the person did
+  /// press Send); only the screen updates need it to still be open.
+  Future<void> _deliverText(String tempId, String text) async {
     try {
+      final id = _conversationId;
       if (id == null) {
-        // `_startWithFirstMessage` re-syncs `_messages` wholesale from the
-        // server thread once the conversation exists, which already
-        // replaces this pending bubble with the real one.
-        await _startWithFirstMessage(body: text);
-        if (!mounted) return;
-        setState(() => _sending = false);
+        // `_startWithFirstMessage` re-syncs `_messages` from the server thread once the
+        // conversation exists, which replaces this pending bubble with the real one.
+        await _startWithFirstMessage(body: text, sentPendingId: tempId);
       } else {
         final message = await ChatService.instance.sendMessage(id, body: text);
         if (!mounted) return;
         setState(() {
-          _messages.removeWhere((m) => m.id == tempId);
-          _appendMessage(message);
+          final index = _messages.indexWhere((m) => m.id == tempId);
+          if (_messages.any((m) => m.id == message.id)) {
+            // The socket already brought it.
+            if (index != -1) _messages.removeAt(index);
+          } else if (index != -1) {
+            _messages[index] = message; // in place: later pending bubbles stay after it
+          } else {
+            _messages.add(message);
+          }
           _status = 'open';
-          _sending = false;
         });
         _scrollToBottom();
       }
     } catch (e) {
       if (!mounted) return;
-      setState(() {
-        _messages.removeWhere((m) => m.id == tempId);
-        _sending = false;
-      });
-      _textController.text = text;
+      setState(() => _messages.removeWhere((m) => m.id == tempId));
+      // Nothing is lost: an empty composer gets the text back; one with something new in
+      // it keeps that after the failed text.
+      final current = _textController.text;
+      _textController.text = current.trim().isEmpty ? text : '$text\n$current';
       showStudioToast(context, "Couldn't send. Try again.", icon: null);
     }
   }

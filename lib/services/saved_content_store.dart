@@ -8,6 +8,7 @@ import '../models/feed_item.dart';
 import '../models/feed_preview_item.dart';
 import '../models/piece_summary.dart';
 import '../models/post_summary.dart';
+import 'auth_session.dart';
 import 'cache_service.dart';
 import 'engagement_store.dart';
 import 'social_service.dart';
@@ -156,6 +157,25 @@ class SavedContentStore extends ChangeNotifier {
   final Map<String, SavedEntry> _entries = {};
   final List<SavedCollection> _collections = [];
 
+  /// When this phone last saved or unsaved each id (a person's tap, not a server load). A
+  /// server list fetched before then (or just before: see [_localGrace]) doesn't override it.
+  final Map<String, DateTime> _localWriteAt = {};
+
+  /// A save's request can still be on its way when a list is computed on the server: a
+  /// change made this shortly before a list was asked for is kept over the list too.
+  static const _localGrace = Duration(seconds: 30);
+
+  /// Tests: the clock local writes are stamped with.
+  @visibleForTesting
+  DateTime Function() clock = DateTime.now;
+
+  void _stampLocal(String id) => _localWriteAt[id] = clock();
+
+  bool _changedLocallySince(String id, DateTime requestedAt) {
+    final at = _localWriteAt[id];
+    return at != null && !at.isBefore(requestedAt.subtract(_localGrace));
+  }
+
   /// Restores previously saved entries and collections from disk. Call once
   /// at startup, before any screen that reads from this store builds.
   Future<void> load() async {
@@ -209,6 +229,8 @@ class SavedContentStore extends ChangeNotifier {
   Future<void> clearLocal() async {
     _entries.clear();
     _collections.clear();
+    _localWriteAt.clear();
+    _eventSaveBusy.clear();
     await CacheService.instance.invalidate(_storageKey);
     await CacheService.instance.invalidate(_collectionsStorageKey);
     notifyListeners();
@@ -279,15 +301,28 @@ class SavedContentStore extends ChangeNotifier {
     );
   }
 
-  /// Merges collection summaries from the backend into the local list, so
-  /// collections created on another device show up here too. Never
+  /// Makes the local folders the server's list: folders created on another device show up
+  /// here too, and folders deleted elsewhere go. A folder made on this phone after the
+  /// request started (or one that only exists here: made offline, `col_` id) stays. Never
   /// touches an already-known collection's `entryIds` — local membership
   /// already reflects this device's saves; full membership only refreshes
   /// on-demand via [loadCollectionDetailFromApi] when a folder is opened.
   Future<void> loadCollectionsFromApi() async {
     try {
+      final requestedAt = clock();
       final remote = await SocialService.instance.listCollections();
       var changed = false;
+      final remoteIds = {
+        for (final json in remote) json['id'] as String? ?? '',
+      }..remove('');
+      final before = _collections.length;
+      _collections.removeWhere(
+        (c) =>
+            !remoteIds.contains(c.id) &&
+            !c.id.startsWith('col_') &&
+            c.createdAt.isBefore(requestedAt.subtract(_localGrace)),
+      );
+      if (_collections.length != before) changed = true;
       for (final json in remote) {
         final id = json['id'] as String? ?? '';
         if (id.isEmpty || _collections.any((c) => c.id == id)) continue;
@@ -343,15 +378,17 @@ class SavedContentStore extends ChangeNotifier {
       for (final json in items.reversed) {
         switch (json['targetType']) {
           case 'piece':
-            savePreview(
+            _putPreview(
               FeedPreviewItem.fromPieceSummary(PieceSummary.fromJson(json)),
             );
           case 'post':
-            saveFeedItem(FeedItem.post(PostSummary.fromJson(json)));
+            _putFeedItem(FeedItem.post(PostSummary.fromJson(json)));
           case 'event':
-            saveEvent(StudioEvent.fromJson(json));
+            _putEvent(StudioEvent.fromJson(json));
         }
       }
+      notifyListeners();
+      unawaited(_persistEntries());
 
       final index = _collections.indexWhere((c) => c.id == collectionId);
       if (index != -1) {
@@ -522,7 +559,15 @@ class SavedContentStore extends ChangeNotifier {
       .map((entry) => entry.feedItem!)
       .toList(growable: false);
 
+  /// Saves [item] (a person's save on this phone).
   void savePreview(FeedPreviewItem item) {
+    _stampLocal(item.id);
+    _putPreview(item);
+    notifyListeners();
+    unawaited(_persistEntries());
+  }
+
+  void _putPreview(FeedPreviewItem item, {int? savedAt}) {
     final kind = item.isScene ? SavedContentKind.scene : SavedContentKind.piece;
     FeedItem? feedItem;
     if (item.isScene && item.medium == 'Video') {
@@ -543,22 +588,25 @@ class SavedContentStore extends ChangeNotifier {
       kind: kind,
       preview: item,
       feedItem: feedItem,
-      savedAt: DateTime.now().millisecondsSinceEpoch,
+      savedAt: savedAt ?? DateTime.now().millisecondsSinceEpoch,
     );
     EngagementStore.instance.setSaved(item.id, true);
+  }
+
+  void saveEvent(StudioEvent event) {
+    _stampLocal(event.id);
+    _putEvent(event);
     notifyListeners();
     unawaited(_persistEntries());
   }
 
-  void saveEvent(StudioEvent event) {
+  void _putEvent(StudioEvent event, {int? savedAt}) {
     _entries[event.id] = SavedEntry(
       id: event.id,
       kind: SavedContentKind.event,
       event: event,
-      savedAt: DateTime.now().millisecondsSinceEpoch,
+      savedAt: savedAt ?? DateTime.now().millisecondsSinceEpoch,
     );
-    notifyListeners();
-    unawaited(_persistEntries());
   }
 
   void toggleEvent(StudioEvent event) {
@@ -569,7 +617,157 @@ class SavedContentStore extends ChangeNotifier {
     }
   }
 
+  final Set<String> _eventSaveBusy = {};
+
+  /// A bookmark toggle for this event is waiting on the server.
+  bool isEventSaveBusy(String id) => _eventSaveBusy.contains(id);
+
+  /// Optimistic event bookmark: the store (and so every bookmark on screen) flips at once,
+  /// [send] tells the server, and a refusal puts it back — folders included — and rethrows.
+  /// False (nothing done) while a toggle of the same event is still running.
+  Future<bool> toggleEventOptimistic(
+    StudioEvent event, {
+    required Future<void> Function(bool saved) send,
+  }) async {
+    if (!_eventSaveBusy.add(event.id)) return false;
+    final wasSaved = isSaved(event.id);
+    final previous = _entries[event.id];
+    final folders = [
+      for (final c in _collections)
+        if (c.entryIds.contains(event.id)) c.id,
+    ];
+    if (wasSaved) {
+      unsave(event.id);
+    } else {
+      saveEvent(event);
+    }
+    try {
+      await send(!wasSaved);
+      return true;
+    } catch (_) {
+      if (wasSaved) {
+        _stampLocal(event.id);
+        _entries[event.id] = previous ?? SavedEntry(id: event.id, kind: SavedContentKind.event, event: event);
+        for (var i = 0; i < _collections.length; i++) {
+          final c = _collections[i];
+          if (folders.contains(c.id) && !c.entryIds.contains(event.id)) {
+            _collections[i] = c.copyWith(entryIds: [event.id, ...c.entryIds]);
+          }
+        }
+        notifyListeners();
+        unawaited(_persistEntries());
+        unawaited(_persistCollections());
+      } else {
+        unsave(event.id);
+      }
+      rethrow;
+    } finally {
+      _eventSaveBusy.remove(event.id);
+    }
+  }
+
+  /// Events as the server just sent them (a request started at [requestedAt]): each one's
+  /// `saved` flag (B-side `StudioEvent.saved`) puts it into Saved or takes it out, and a
+  /// saved one's details are refreshed. A save or unsave made on this phone since wins, as
+  /// does a toggle still waiting on the server. Signed out, every flag is false: ignored.
+  void absorbServerEvents(Iterable<StudioEvent> events, {required DateTime requestedAt}) {
+    if (!AuthSession.instance.isLoggedIn) return;
+    var changed = false;
+    for (final event in events) {
+      if (event.id.isEmpty ||
+          _eventSaveBusy.contains(event.id) ||
+          _changedLocallySince(event.id, requestedAt)) {
+        continue;
+      }
+      final current = _entries[event.id];
+      if (event.saved) {
+        _putEvent(event, savedAt: current?.savedAt);
+        changed = true;
+      } else if (current != null && current.kind == SavedContentKind.event) {
+        _entries.remove(event.id);
+        changed = true;
+      }
+    }
+    if (changed) {
+      notifyListeners();
+      unawaited(_persistEntries());
+    }
+  }
+
+  /// The account's saved items of [kinds] as the server lists them, from a request started
+  /// at [requestedAt]. New ones are added and known ones refreshed; with [prune] (the list
+  /// is the whole of it), entries of those kinds the server no longer has are dropped —
+  /// unsaved on another device. Whatever this phone saved or unsaved since the request
+  /// started (or just before it, [_localGrace]) is left as it is here, so a load that
+  /// was already on its way never undoes a tap.
+  void applyServerSaved({
+    required Set<SavedContentKind> kinds,
+    required DateTime requestedAt,
+    List<FeedPreviewItem> previews = const [],
+    List<FeedItem> feedItems = const [],
+    List<StudioEvent> events = const [],
+    bool prune = true,
+  }) {
+    final listed = <String>{};
+    var changed = false;
+    bool keepLocal(String id) =>
+        _changedLocallySince(id, requestedAt) || _eventSaveBusy.contains(id);
+    // Oldest first, so each new entry's stamp keeps the newest one's savedAt largest
+    // (lists arrive newest-first); a known entry keeps when it was saved.
+    for (final item in previews.reversed) {
+      listed.add(item.id);
+      if (keepLocal(item.id)) continue;
+      _putPreview(item, savedAt: _entries[item.id]?.savedAt);
+      changed = true;
+    }
+    for (final item in feedItems.reversed) {
+      listed.add(item.id);
+      if (keepLocal(item.id)) continue;
+      _putFeedItem(item, savedAt: _entries[item.id]?.savedAt);
+      changed = true;
+    }
+    for (final event in events.reversed) {
+      listed.add(event.id);
+      if (keepLocal(event.id)) continue;
+      _putEvent(event, savedAt: _entries[event.id]?.savedAt);
+      changed = true;
+    }
+    if (prune) {
+      final gone = [
+        for (final entry in _entries.values)
+          if (kinds.contains(entry.kind) && !listed.contains(entry.id) && !keepLocal(entry.id))
+            entry.id,
+      ];
+      for (final id in gone) {
+        _entries.remove(id);
+        EngagementStore.instance.setSaved(id, false);
+        // Out of the folders on this phone; the server already has it out of its own.
+        for (var i = 0; i < _collections.length; i++) {
+          final c = _collections[i];
+          if (c.entryIds.contains(id)) {
+            _collections[i] = c.copyWith(entryIds: c.entryIds.where((e) => e != id).toList());
+          }
+        }
+      }
+      if (gone.isNotEmpty) {
+        changed = true;
+        unawaited(_persistCollections());
+      }
+    }
+    if (changed) {
+      notifyListeners();
+      unawaited(_persistEntries());
+    }
+  }
+
   void saveFeedItem(FeedItem item) {
+    _stampLocal(item.id);
+    _putFeedItem(item);
+    notifyListeners();
+    unawaited(_persistEntries());
+  }
+
+  void _putFeedItem(FeedItem item, {int? savedAt}) {
     FeedPreviewItem? preview;
     if (item.type == FeedItemType.post) {
       preview = FeedPreviewItem.fromFeedItem(item);
@@ -579,14 +777,13 @@ class SavedContentStore extends ChangeNotifier {
       kind: SavedContentKind.scene,
       preview: preview,
       feedItem: item,
-      savedAt: DateTime.now().millisecondsSinceEpoch,
+      savedAt: savedAt ?? DateTime.now().millisecondsSinceEpoch,
     );
     EngagementStore.instance.setSaved(item.id, true);
-    notifyListeners();
-    unawaited(_persistEntries());
   }
 
   void unsave(String id) {
+    _stampLocal(id);
     final removedEntry = _entries.remove(id);
     if (removedEntry != null) {
       EngagementStore.instance.setSaved(id, false);

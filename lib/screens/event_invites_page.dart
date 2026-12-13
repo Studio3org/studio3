@@ -9,6 +9,7 @@ import '../widgets/offline_state.dart';
 import '../widgets/studio/studio.dart';
 import 'event_detail_page.dart';
 import 'event_piece_request_page.dart';
+import '../widgets/sized_network_image.dart';
 
 /// Event invites (Phase 5, decision D4), opened from the row at the top of Activity, laid out
 /// like Follow requests: invites to co-host or be a featured artist, each with Decline / Accept
@@ -154,7 +155,7 @@ class _EventInvitesPageState extends State<EventInvitesPage> {
                         height: 53,
                         child: url.isEmpty
                             ? ColoredBox(color: c.surface)
-                            : Image.network(url, fit: BoxFit.cover, errorBuilder: (_, _, _) => ColoredBox(color: c.surface)),
+                            : SizedNetworkImage(url: url, width: 40, height: 53, error: ColoredBox(color: c.surface)),
                       ),
                     ),
                     const SizedBox(width: 12),

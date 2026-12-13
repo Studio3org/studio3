@@ -131,9 +131,10 @@ mixin DetailSaveState<T extends StatefulWidget> on State<T> {
         }
       }
     } catch (_) {
-      if (mounted && generation == _saveGeneration) {
-        setState(() => saved = !nextSaved);
+      if (generation == _saveGeneration) {
+        // Back in the store even if the page has closed meanwhile.
         engagementStore.setSaved(item.id, !nextSaved);
+        if (mounted) setState(() => saved = !nextSaved);
       }
     } finally {
       if (generation == _saveGeneration) _saveBusy = false;
@@ -197,6 +198,7 @@ mixin DetailLikeState<T extends StatefulWidget> on State<T> {
     });
     _likeEngagement.setLiked(item.id, nextLiked, likeCount: optimisticCount);
     _likeBusy = true;
+    _likeEngagement.beginWrite(item.id);
     try {
       final EngagementToggleResult result;
       if (item.isScene) {
@@ -208,22 +210,27 @@ mixin DetailLikeState<T extends StatefulWidget> on State<T> {
             ? await SocialService.instance.likePiece(item.id)
             : await SocialService.instance.unlikePiece(item.id);
       }
-      if (!mounted || generation != _likeGeneration) return;
+      // A newer tap owns the store now; this answer is out of date.
+      if (generation != _likeGeneration) return;
       final serverCount = result.likeCount;
-      if (serverCount != null) {
-        setState(() => likeCount = serverCount);
-        _likeEngagement.setLiked(item.id, nextLiked, likeCount: serverCount);
-      }
+      // Stamped again on success, so only a copy fetched after the server took it replaces it.
+      _likeEngagement.setLiked(item.id, nextLiked, likeCount: serverCount);
+      if (mounted && serverCount != null) setState(() => likeCount = serverCount);
     } catch (_) {
-      if (mounted && generation == _likeGeneration) {
-        final reverted = (likeCount + (nextLiked ? -1 : 1)).clamp(0, 1 << 30);
-        setState(() {
-          liked = !nextLiked;
-          likeCount = reverted;
-        });
+      if (generation == _likeGeneration) {
+        // The store goes back even if the page has closed: the heart elsewhere (feed,
+        // reels, the page opened again) must not keep a like the server refused.
+        final reverted = (optimisticCount + (nextLiked ? -1 : 1)).clamp(0, 1 << 30);
         _likeEngagement.setLiked(item.id, !nextLiked, likeCount: reverted);
+        if (mounted) {
+          setState(() {
+            liked = !nextLiked;
+            likeCount = reverted;
+          });
+        }
       }
     } finally {
+      _likeEngagement.endWrite(item.id);
       if (generation == _likeGeneration) _likeBusy = false;
     }
   }

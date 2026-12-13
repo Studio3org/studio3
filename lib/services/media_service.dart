@@ -15,6 +15,9 @@ abstract final class MediaPurpose {
   static const piece = 'piece';
   static const post = 'post';
   static const chat = 'chat';
+
+  /// Photos with a report of an issue on an order (11 Dec): the damage and the packaging.
+  static const dispute = 'dispute';
 }
 
 class PresignResult {

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 
 import '../models/feed_item.dart';
@@ -252,9 +253,12 @@ class HomeFeedStore extends ChangeNotifier {
 /// with local state, rather than separate pages in the shell's outer
 /// Home/Discover/Reels/Saved swipe sequence (`MainShell`, `lib/main.dart`).
 class HomePage extends StatefulWidget {
-  const HomePage({super.key, required this.store, this.debugFeedEvent});
+  const HomePage({super.key, required this.store, this.debugFeedEvent, this.visible});
 
   final HomeFeedStore store;
+
+  /// Whether Home is the tab on screen (the shell keeps every tab mounted). Null: always.
+  final ValueListenable<bool>? visible;
 
   /// For tests: the event card's event, instead of picking one from the Events tab data.
   @visibleForTesting
@@ -410,6 +414,8 @@ class _HomePageState extends State<HomePage>
   /// swap the pages already scrolled through for the first one and move the list.
   @override
   void didPopNext() {
+    // The page closed was opened from another tab: Home isn't showing, so no refresh.
+    if (widget.visible?.value == false) return;
     final offset = _scrollController.hasClients ? _scrollController.offset : 0.0;
     if (offset < _loadMoreThreshold) _refreshShown();
   }

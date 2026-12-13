@@ -156,11 +156,16 @@ class OrderService {
   }
 
   /// Reports a problem instead of confirming — holds the artist's payment and
-  /// opens a dispute for the team to resolve.
-  Future<Order> reportIssue(String orderId, String reason) async {
+  /// opens a dispute for the team to resolve. [kind] (`damaged`, `not_arrived`, `other`) and
+  /// up to 10 [photoUrls] uploaded with purpose `dispute` (11 Dec); `damaged` needs photos.
+  Future<Order> reportIssue(String orderId, String reason, {String? kind, List<String> photoUrls = const []}) async {
     final json = await _api.post(
       '/api/orders/$orderId/report-issue',
-      body: {'reason': reason},
+      body: {
+        'reason': reason,
+        'kind': ?kind,
+        if (photoUrls.isNotEmpty) 'photoUrls': photoUrls,
+      },
       auth: true,
     );
     final data = _api.extractData(json) as Map<String, dynamic>;

@@ -31,12 +31,19 @@ class PieceService {
 
   /// Cache-first piece detail — short TTL since availability/price can
   /// change, but enables offline drill-in from an already-cached feed.
-  Future<PieceSummary> getByIdCached(String id, {bool forceRefresh = false}) {
+  /// Cache-first piece. A cached copy older than two minutes is returned at once and
+  /// fetched again in the background; [onBackgroundUpdate] gets that fresh copy.
+  Future<PieceSummary> getByIdCached(
+    String id, {
+    bool forceRefresh = false,
+    void Function(PieceSummary fresh)? onBackgroundUpdate,
+  }) {
     final key = 'piece.$id';
     return CacheService.instance.fetchWithCache<PieceSummary>(
       key: key,
       ttl: const Duration(minutes: 2),
       forceRefresh: forceRefresh,
+      onBackgroundUpdate: onBackgroundUpdate,
       fetchRaw: () {
         if (!ConnectivityService.instance.isOnline) {
           throw CacheMiss(key);

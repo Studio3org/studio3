@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -115,9 +117,14 @@ class _AvailablePieceDetailPageState extends State<AvailablePieceDetailPage>
   /// The bids on the artist's own auction (BACKEND_CHANGES B38).
   AuctionBidHistory? _bids;
 
-  Future<void> _loadBids() async {
+  /// Bids were asked for from the piece the page opened with (before its detail came).
+  bool _bidsAskedEarly = false;
+  bool _detailLoadedOnce = false;
+
+  Future<void> _loadBids({bool early = false}) async {
     final view = _artistView;
     if (view != ArtistAuctionView.live && view != ArtistAuctionView.paymentFailed) return;
+    if (early) _bidsAskedEarly = true;
     try {
       final bids = await AuctionService.instance.bidHistory(item.id);
       if (mounted) setState(() => _bids = bids);
@@ -343,7 +350,7 @@ class _AvailablePieceDetailPageState extends State<AvailablePieceDetailPage>
     if (order == null) return;
     await Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
-        builder: (_) => OrderDetailPage(orderId: order.id, isSeller: _isOwner),
+        builder: (_) => OrderDetailPage(orderId: order.id, isSeller: _isOwner, arrivalWindow: order.arrivalWindow),
       ),
     );
     if (mounted) _loadOrder(refresh: true);
@@ -412,22 +419,37 @@ class _AvailablePieceDetailPageState extends State<AvailablePieceDetailPage>
     likeCount = _item.likeCount;
     applyFollowState(_item);
     _loadDetail();
+    // Bids and the shipping estimate don't wait for the detail when the piece it opened
+    // with already says what they need (each checks the piece's state itself).
+    _loadBids(early: true);
+    _loadEstimate();
     BidStore.instance.topBid(_item.id).then((top) {
       if (mounted && top != null) setState(() => _myTopBid = top);
     });
   }
 
   Future<void> _loadDetail() async {
-    final loaded = await ContentDetailLoader.loadPiece(_item);
+    final loaded = await ContentDetailLoader.loadPiece(_item, onUpdate: _applyLoaded);
+    if (!mounted) return;
+    _applyLoaded(loaded);
+    // Independent of each other: started together, none waits for another.
+    if (_order == null) unawaited(_loadOrder());
+    // The first detail doesn't ask for the bids again when they were already asked for.
+    final bidsAsked = !_detailLoadedOnce && _bidsAskedEarly;
+    _detailLoadedOnce = true;
+    if (!bidsAsked) unawaited(_loadBids());
+    unawaited(_loadEstimate());
+    _maybeOpenInitialCheckout();
+  }
+
+  /// The detail, then anything that comes after it (related Scenes, the fresh copy of a
+  /// cached piece).
+  void _applyLoaded(FeedPreviewItem loaded) {
     if (!mounted) return;
     setState(() => _item = loaded);
     applySaveItem(loaded);
     applyLikeItem(loaded);
     applyFollowState(loaded);
-    if (_order == null) _loadOrder();
-    _loadBids();
-    _loadEstimate();
-    _maybeOpenInitialCheckout();
   }
 
   Future<void> _onCollect() async {

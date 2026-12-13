@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -7,6 +10,7 @@ import '../models/piece_summary.dart';
 import '../models/post_summary.dart';
 import '../models/user_profile.dart';
 import '../services/auth_session.dart';
+import '../services/chat_socket_service.dart';
 import '../services/main_nav_service.dart';
 import '../services/piece_service.dart';
 import '../services/post_service.dart';
@@ -44,10 +48,14 @@ import '../utils/system_share.dart';
 
 /// Artist profile — own tab or pushed public profile by [username].
 class ProfilePage extends StatefulWidget {
-  const ProfilePage({super.key, this.username, this.viewerMode = false});
+  const ProfilePage({super.key, this.username, this.viewerMode = false, this.visible});
 
   /// When null, loads the signed-in user's profile (bottom-nav tab).
   final String? username;
+
+  /// The own Profile tab: whether it is showing (the shell keeps it mounted while hidden).
+  /// Each time it comes back into view its counts are fetched again. Null: always showing.
+  final ValueListenable<bool>? visible;
 
   /// When true, loads public profile data and hides owner-only actions.
   final bool viewerMode;
@@ -99,6 +107,75 @@ class _ProfilePageState extends State<ProfilePage>
     _seedContentFromCache();
     _loadProfileShell();
     PieceService.instance.collectionRevision.addListener(_onCollectionChanged);
+    if (_isTabContext) {
+      widget.visible?.addListener(_onVisibilityChanged);
+      UserService.instance.meRevision.addListener(_onMeChanged);
+      ChatSocketService.instance.onNotificationNew(_onLiveNotification);
+    }
+  }
+
+  bool get _isVisible => widget.visible?.value ?? true;
+
+  /// A page was closed while this tab was hidden: reload everything when it shows.
+  bool _reloadOnShow = false;
+
+  /// The own counts changed while hidden: fetch the profile when it shows.
+  bool _shellDirty = false;
+  DateTime? _shellFetchedAt;
+  bool _shellRefreshing = false;
+  Timer? _shellDebounce;
+
+  void _onVisibilityChanged() {
+    if (!mounted || !_isVisible) return;
+    if (_reloadOnShow) {
+      _reloadOnShow = false;
+      _shellDirty = false;
+      _reloadAfterReturn();
+      return;
+    }
+    // Tapping Profile again and again doesn't fetch each time: a fetch within the last few
+    // seconds (and nothing new since) is enough.
+    final last = _shellFetchedAt;
+    if (!_shellDirty && last != null && DateTime.now().difference(last) < const Duration(seconds: 5)) {
+      return;
+    }
+    _refreshOwnShell();
+  }
+
+  /// This account followed or unfollowed someone (anywhere in the app).
+  void _onMeChanged() => _refreshOwnShell();
+
+  /// Someone followed this account (or asked to): the follower count moved.
+  void _onLiveNotification(Map<String, dynamic> json) {
+    final type = json['type'] as String?;
+    if (type == 'follow' || type == 'follow_request') _refreshOwnShell();
+  }
+
+  /// The own profile's header (counts), fetched from the server without a spinner. Hidden:
+  /// left for when it shows. A burst of triggers makes one request; one already running
+  /// isn't doubled.
+  void _refreshOwnShell() {
+    if (!mounted || !_isTabContext) return;
+    if (!_isVisible) {
+      _shellDirty = true;
+      return;
+    }
+    _shellDebounce?.cancel();
+    _shellDebounce = Timer(const Duration(milliseconds: 300), () async {
+      if (!mounted) return;
+      if (_shellRefreshing) {
+        _shellDirty = true;
+        return;
+      }
+      _shellRefreshing = true;
+      _shellDirty = false;
+      try {
+        await _loadProfileShell(silent: true, force: true);
+      } finally {
+        _shellRefreshing = false;
+      }
+      if (mounted && _shellDirty && _isVisible) _refreshOwnShell();
+    });
   }
 
   /// Their own Collection (not viewer mode) shows the pieces they hid, dimmed, with Unhide
@@ -150,7 +227,11 @@ class _ProfilePageState extends State<ProfilePage>
     if (_isTabContext) {
       AuthSession.instance.removeListener(_onSessionChanged);
       routeObserver.unsubscribe(this);
+      widget.visible?.removeListener(_onVisibilityChanged);
+      UserService.instance.meRevision.removeListener(_onMeChanged);
+      ChatSocketService.instance.offNotificationNew(_onLiveNotification);
     }
+    _shellDebounce?.cancel();
     _scrollController.dispose();
     super.dispose();
   }
@@ -169,8 +250,18 @@ class _ProfilePageState extends State<ProfilePage>
 
   @override
   void didPopNext() {
+    // The own tab, hidden behind another tab: nothing to refresh on screen now; it reloads
+    // when it shows (the page closed may have been opened from anywhere).
+    if (_isTabContext && !_isVisible) {
+      _reloadOnShow = true;
+      return;
+    }
+    _reloadAfterReturn();
+  }
+
+  void _reloadAfterReturn() {
     _resetTabCache();
-    _loadProfileShell(silent: true);
+    _loadProfileShell(silent: true, force: _isTabContext);
     _loadActiveTab(force: true);
   }
 
@@ -192,11 +283,14 @@ class _ProfilePageState extends State<ProfilePage>
     _seriesLoaded = false;
   }
 
-  Future<void> _loadProfileShell({bool silent = false}) async {
+  /// [force]: the own profile from the server, not the cache (its counts may have moved).
+  Future<void> _loadProfileShell({bool silent = false, bool force = false}) async {
     try {
       final UserProfile profile;
       if (_isTabContext || (_isOwnProfile && !widget.viewerMode)) {
+        if (_isTabContext) _shellFetchedAt = DateTime.now();
         profile = await UserService.instance.getMeCached(
+          forceRefresh: force,
           onBackgroundUpdate: (fresh) {
             if (!mounted) return;
             setState(() {
@@ -384,41 +478,51 @@ class _ProfilePageState extends State<ProfilePage>
     return FollowState.none;
   }
 
+  /// Optimistic: the button and the follower count move at once, the server is asked,
+  /// and its answer settles it — a private account answers "requested" (Requested, no new
+  /// follower). A failure puts both back and says so.
   Future<void> _toggleFollow() async {
-    final profile = _profile;
-    if (profile == null || _followBusy) return;
-    final wasFollowingOrPending =
-        profile.isFollowing || profile.followRequestPending;
-    setState(() => _followBusy = true);
+    final before = _profile;
+    if (before == null || _followBusy) return;
+    final wasFollowing = before.isFollowing;
+    final wasFollowingOrPending = wasFollowing || before.followRequestPending;
+    setState(() {
+      _followBusy = true;
+      _profile = wasFollowingOrPending
+          ? before.copyWith(
+              isFollowing: false,
+              followRequestPending: false,
+              followersCount: wasFollowing ? (before.followersCount - 1).clamp(0, 1 << 30) : null,
+            )
+          // A private account's answer is a request: the guess is Following until then.
+          : before.copyWith(isFollowing: true, followersCount: before.followersCount + 1);
+    });
     try {
       if (wasFollowingOrPending) {
         // Unfollow also cancels a still-pending request — same endpoint.
-        await SocialService.instance.unfollow(profile.username);
-        if (!mounted) return;
-        setState(() {
-          _profile = profile.copyWith(
-            isFollowing: false,
-            followRequestPending: false,
-            followersCount: profile.isFollowing
-                ? profile.followersCount - 1
-                : null,
-          );
-        });
+        await SocialService.instance.unfollow(before.username);
       } else {
-        final result = await SocialService.instance.follow(profile.username);
+        final result = await SocialService.instance.follow(before.username);
         if (!mounted) return;
+        final current = _profile ?? before;
         setState(() {
-          _profile = profile.copyWith(
+          _profile = current.copyWith(
             isFollowing: result.following,
             followRequestPending: result.requested,
-            followersCount: result.following
-                ? profile.followersCount + 1
-                : null,
+            followersCount: result.following ? before.followersCount + 1 : before.followersCount,
           );
         });
       }
     } catch (e) {
       if (!mounted) return;
+      final current = _profile ?? before;
+      setState(() {
+        _profile = current.copyWith(
+          isFollowing: before.isFollowing,
+          followRequestPending: before.followRequestPending,
+          followersCount: before.followersCount,
+        );
+      });
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(SnackBar(content: Text('Something went wrong: $e')));
@@ -808,8 +912,10 @@ class _ProfilePageState extends State<ProfilePage>
                       collectorMode: collectorMode || locked,
                       isOwnProfile: !showPublicActions,
                       followState: _followState,
-                      followBusy: _followBusy,
-                      onFollow: showPublicActions && !_followBusy
+                      // Optimistic follow: the new label shows at once, not a spinner;
+                      // _toggleFollow ignores taps while the request is out.
+                      followBusy: false,
+                      onFollow: showPublicActions
                           ? _onFollowTap
                           : null,
                       onMessage: showPublicActions ? _onMessageTap : null,

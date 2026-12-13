@@ -397,7 +397,8 @@ class _SwitchRow extends StatelessWidget {
 }
 
 /// `NotifSettings` "How often", under Saves and follows: Daily summary ("One notification a day
-/// with everything grouped") and As they happen ("A notification for each save or follow").
+/// with everything grouped") and As they happen ("A notification for each save or follow", the
+/// default).
 /// The chosen one has a 2 px Ink bar on its left and 14/500 Ink text; the other is 14 Tertiary
 /// with a Placeholder line. 12 in from the switch row, the Line under the pair.
 class _SummaryChoice extends StatelessWidget {

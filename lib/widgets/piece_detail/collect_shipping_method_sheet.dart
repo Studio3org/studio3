@@ -277,6 +277,15 @@ class _CollectShippingMethodSheetState extends State<CollectShippingMethodSheet>
 
   static String _money(int cents) => '\$${(cents / 100).toStringAsFixed(2)}';
 
+  /// How long [speed] takes (the quote's own transit for its speed, else the options', else
+  /// Convelio's figures); Express adds that it costs more.
+  String? _speedSubtitle(String speed) {
+    final quote = _quote;
+    final transit = (quote != null && quote.speed == speed ? quote.transit : null) ?? _options.transitFor(speed);
+    final parts = [?transit?.label, if (speed == 'express') 'Faster, for a higher price'];
+    return parts.isEmpty ? null : parts.join(' · ');
+  }
+
   /// Speed, Delivery and Insurance, then the quote, its wait, or why there isn't one.
   List<Widget> _liveOptions(StudioColors c) {
     Widget heading(String text) => Padding(
@@ -320,10 +329,7 @@ class _CollectShippingMethodSheetState extends State<CollectShippingMethodSheet>
         _options.speeds,
         _speed,
         ShippingOptions.speedLabel,
-        (v) => switch (v) {
-          'express' => 'Faster, for a higher price',
-          _ => null,
-        },
+        _speedSubtitle,
         (v) => _speed = v,
       ),
       const SizedBox(height: 18),

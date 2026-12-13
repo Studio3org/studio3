@@ -167,7 +167,13 @@ class _PieceDetailPageState extends State<PieceDetailPage>
   }
 
   Future<void> _loadDetail() async {
-    final loaded = await ContentDetailLoader.load(_item);
+    final loaded = await ContentDetailLoader.load(_item, onUpdate: _applyLoaded);
+    _applyLoaded(loaded);
+  }
+
+  /// The detail, then anything that comes after it (related Scenes, the fresh copy of a
+  /// cached piece).
+  void _applyLoaded(FeedPreviewItem loaded) {
     if (!mounted) return;
     // Engagement overrides already merged in the loader — keep local
     // optimistic like/save if a toggle is still in flight via apply*.

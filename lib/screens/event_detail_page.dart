@@ -156,7 +156,10 @@ class _EventDetailPageState extends State<EventDetailPage> with DetailFollowStat
 
   Future<void> _loadDetail() async {
     try {
+      final requestedAt = DateTime.now();
       final full = await EventService.instance.getById(widget.event.id);
+      // The server's saved flag: saved on another device shows saved here.
+      _store.absorbServerEvents([full], requestedAt: requestedAt);
       if (!mounted) return;
       setState(() => _detail = full);
       if (!_followKnown && !_applyHostFollow(full)) _loadFollow();
@@ -220,7 +223,7 @@ class _EventDetailPageState extends State<EventDetailPage> with DetailFollowStat
     }
   }
 
-  /// Save on the server, then mirror locally so the Saved tab updates without a round trip.
+  /// Save locally at once (optimistic) and on the server; a refusal puts it back.
   Future<void> _toggleSaved() async {
     if (!await requireLogin(
       context,
@@ -229,12 +232,17 @@ class _EventDetailPageState extends State<EventDetailPage> with DetailFollowStat
     )) {
       return;
     }
-    final wasSaved = _store.isSaved(_event.id);
+    final event = _event;
+    final wasSaved = _store.isSaved(event.id);
     try {
-      await EventService.instance.setSaved(_event.id, saved: !wasSaved);
-      if (!mounted) return;
-      _store.toggleEvent(_event);
-      announceEventSave(context, _event, saved: !wasSaved);
+      // The bookmark flips at once; a refusal puts it back (SavedContentStore). A second tap
+      // while the first is on its way does nothing.
+      final ran = await _store.toggleEventOptimistic(
+        event,
+        send: (saved) => EventService.instance.setSaved(event.id, saved: saved),
+      );
+      if (!ran || !mounted) return;
+      announceEventSave(context, event, saved: !wasSaved);
     } on ApiException catch (e) {
       if (mounted) showStudioToast(context, e.message, icon: null);
     } catch (_) {

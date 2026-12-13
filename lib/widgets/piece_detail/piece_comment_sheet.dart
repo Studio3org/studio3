@@ -5,6 +5,7 @@ import '../../models/feed_item.dart';
 import '../../services/auth_session.dart';
 import '../../services/blocked_authors_store.dart';
 import '../../services/chat_socket_service.dart';
+import '../../services/engagement_store.dart';
 import '../../services/report_service.dart';
 import '../../services/social_service.dart';
 import '../../theme/studio_colors.dart';
@@ -140,7 +141,7 @@ class _PieceCommentSheetState extends State<PieceCommentSheet> {
   void dispose() {
     widget.scrollController.removeListener(_onScroll);
     ChatSocketService.instance.leaveTarget(targetType: _targetType, targetId: widget.contentId);
-    ChatSocketService.instance.offCommentNew();
+    ChatSocketService.instance.offCommentNew(_onLiveComment);
     BlockedAuthorsStore.instance.removeListener(_onAuthorBlocked);
     _textController.dispose();
     _focusNode.dispose();
@@ -155,8 +156,34 @@ class _PieceCommentSheetState extends State<PieceCommentSheet> {
     if (comment.id.isEmpty) return;
     if (!mounted) return;
     if (_comments.any((c) => c.id == comment.id)) return;
-    // Skip if we already have an optimistic local copy that will be replaced.
+    // The server sends my own comment to this room before my post returns: it takes the
+    // place of its optimistic copy (already counted) instead of showing twice.
+    if (_isMine(comment)) {
+      final pending = _comments.indexWhere(
+        (c) => c.id.startsWith('local-') && c.body == comment.body && _isMine(c),
+      );
+      if (pending != -1) {
+        setState(() => _comments[pending] = comment);
+        return;
+      }
+    }
     setState(() => _comments.insert(0, comment));
+    _addToCount(1);
+  }
+
+  /// The count shown here, on the page under the sheet ([PieceCommentSheet.onCountChanged])
+  /// and everywhere else the piece or Scene shows (EngagementStore).
+  void _setCount(int next) {
+    _count = next;
+    EngagementStore.instance.setCommentCount(widget.contentId, next);
+    widget.onCountChanged?.call(next);
+  }
+
+  void _addToCount(int delta) {
+    final count = _count;
+    if (count == null) return;
+    _setCount((count + delta).clamp(0, 1 << 30));
+    if (mounted) setState(() {});
   }
 
   void _onScroll() {
@@ -233,27 +260,26 @@ class _PieceCommentSheetState extends State<PieceCommentSheet> {
       _comments.insert(0, optimistic);
       _sending = true;
     });
+    _addToCount(1); // counted at once, as the comment shows at once
     _textController.clear();
     try {
       final saved = widget.isScene
           ? await SocialService.instance.commentOnPost(widget.contentId, body)
           : await SocialService.instance.commentOnPiece(widget.contentId, body);
       if (!mounted) return;
-      if (_count != null) {
-        _count = _count! + 1;
-        widget.onCountChanged?.call(_count!);
-      }
       setState(() {
         final index = _comments.indexWhere((c) => c.id == tempId);
-        if (index != -1) {
+        if (_comments.any((c) => c.id == saved.id)) {
+          // The socket already brought the real comment: just drop the optimistic copy.
+          if (index != -1) _comments.removeAt(index);
+        } else if (index != -1) {
           _comments[index] = saved;
-        } else if (!_comments.any((c) => c.id == saved.id)) {
-          // Socket may have already inserted the real comment.
+        } else {
           _comments.insert(0, saved);
         }
-        _comments.removeWhere((c) => c.id != saved.id && c.id == tempId);
       });
     } catch (e) {
+      _addToCount(-1);
       if (!mounted) return;
       setState(() {
         _comments.removeWhere((c) => c.id == tempId);
@@ -318,10 +344,7 @@ class _PieceCommentSheetState extends State<PieceCommentSheet> {
     try {
       final count = await SocialService.instance.deleteComment(comment.id);
       final next = count ?? (_count == null ? null : (_count! - 1).clamp(0, 1 << 30));
-      if (next != null) {
-        _count = next;
-        widget.onCountChanged?.call(next);
-      }
+      if (next != null) _setCount(next);
       if (mounted) setState(() {});
     } catch (_) {
       if (!mounted) return;

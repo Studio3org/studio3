@@ -26,7 +26,7 @@ import 'golden_harness.dart';
 /// jordanlee. (Scenes have Save, Comments and Follow but no like: `flow_reels_test.dart`.
 /// Nearby artists' Follow: `flow_discover_test.dart`.)
 
-Map<String, dynamic> _pieceJson(String id, {required bool forSale, required String author}) => {
+Map<String, dynamic> _pieceJson(String id, {required bool forSale, required String author, bool liked = false, int likes = 12}) => {
   'id': id,
   'title': 'Bodies in Color',
   'status': 'live',
@@ -34,8 +34,8 @@ Map<String, dynamic> _pieceJson(String id, {required bool forSale, required Stri
   'priceCents': forSale ? 350000 : null,
   'listingState': forSale ? 'available' : null,
   'mediaUrl': '',
-  'likeCount': 12,
-  'isLiked': false,
+  'likeCount': likes,
+  'isLiked': liked,
   'isSaved': false,
   'author': {'username': author, 'name': author == 'amara' ? 'Amara Osei' : 'Esi Owusu', 'isFollowing': false},
 };
@@ -46,6 +46,9 @@ class _Fake implements HttpClientAdapter {
   var failSave = 0;
   var failComment = 0;
   var likes = 12;
+
+  /// What the server has recorded: a piece fetched again carries the viewer's like.
+  final liked = <String>{};
 
   Iterable<({String method, String path, Object? body, String? auth})> to(String method, String path) =>
       requests.where((r) => r.method == method && r.path == path);
@@ -63,17 +66,19 @@ class _Fake implements HttpClientAdapter {
 
     switch ('${options.method} $path') {
       case 'GET /api/pieces/p1':
-        json = {'success': true, 'data': _pieceJson('p1', forSale: true, author: 'amara')};
+        json = {'success': true, 'data': _pieceJson('p1', forSale: true, author: 'amara', liked: liked.contains('p1'), likes: likes)};
       case 'GET /api/pieces/p2':
-        json = {'success': true, 'data': _pieceJson('p2', forSale: false, author: 'esi')};
+        json = {'success': true, 'data': _pieceJson('p2', forSale: false, author: 'esi', liked: liked.contains('p2'), likes: likes)};
       case 'POST /api/pieces/p1/like' || 'POST /api/pieces/p2/like':
         if (failLike > 0) {
           failLike--;
           json = fail();
         } else {
+          liked.add(path.split('/')[3]);
           json = {'success': true, 'data': {'liked': true, 'likeCount': ++likes}};
         }
       case 'DELETE /api/pieces/p1/like' || 'DELETE /api/pieces/p2/like':
+        liked.remove(path.split('/')[3]);
         json = {'success': true, 'data': {'liked': false, 'likeCount': --likes}};
       case 'POST /api/pieces/p1/save' || 'POST /api/pieces/p2/save':
         if (failSave > 0) {

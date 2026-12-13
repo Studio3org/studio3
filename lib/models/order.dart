@@ -151,6 +151,45 @@ class OrderShipment {
       };
 }
 
+/// When a booked shipment should arrive (`arrivalWindow` on `viewerOrder`, FRONTEND_HANDOFF
+/// 11 Dec): booking date plus the speed's business days while [estimate]; once delivered, the
+/// delivery date ([from] = [to], [estimate] false). Dates only (`YYYY-MM-DD`).
+class ArrivalWindow {
+  const ArrivalWindow({required this.from, required this.to, this.estimate = true, this.speed, this.transit});
+
+  final DateTime from;
+  final DateTime to;
+  final bool estimate;
+  final String? speed;
+
+  /// The speed's transit text ("15–25 business days").
+  final String? transit;
+
+  static ArrivalWindow? maybeFrom(Object? raw) {
+    if (raw is! Map) return null;
+    final from = DateTime.tryParse(raw['from'] as String? ?? '');
+    if (from == null) return null;
+    return ArrivalWindow(
+      from: from,
+      to: DateTime.tryParse(raw['to'] as String? ?? '') ?? from,
+      estimate: raw['estimate'] as bool? ?? true,
+      speed: raw['speed'] as String?,
+      transit: raw['transit'] as String?,
+    );
+  }
+
+  static String _day(DateTime d) => '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}'
+      '-${d.day.toString().padLeft(2, '0')}';
+
+  Map<String, dynamic> toJson() => {
+        'from': _day(from),
+        'to': _day(to),
+        'estimate': estimate,
+        if (speed != null) 'speed': speed,
+        if (transit != null) 'transit': transit,
+      };
+}
+
 /// The viewer's own order on a piece (`viewerOrder` on `GET /api/pieces/:id`, FRONTEND_HANDOFF
 /// 8.4): the collector's purchase or the artist's sale; null for everyone else.
 class PieceViewerOrder {
@@ -160,6 +199,7 @@ class PieceViewerOrder {
     required this.status,
     this.deliveryType,
     this.shipment,
+    this.arrivalWindow,
   });
 
   final String id;
@@ -169,6 +209,9 @@ class PieceViewerOrder {
   final String status;
   final String? deliveryType;
   final OrderShipment? shipment;
+
+  /// Null until the courier is booked with Convelio (and from an older server).
+  final ArrivalWindow? arrivalWindow;
 
   bool get isSeller => side == 'seller';
 
@@ -183,6 +226,7 @@ class PieceViewerOrder {
       status: raw['status'] as String? ?? 'paid',
       deliveryType: raw['deliveryType'] as String?,
       shipment: shipment is Map<String, dynamic> ? OrderShipment.fromJson(shipment) : null,
+      arrivalWindow: ArrivalWindow.maybeFrom(raw['arrivalWindow']),
     );
   }
 
@@ -196,6 +240,7 @@ class PieceViewerOrder {
         totalCents: 0,
         shipment: shipment,
         deliveryType: deliveryType,
+        arrivalWindow: arrivalWindow,
       );
 
   Map<String, dynamic> toJson() => {
@@ -204,16 +249,46 @@ class PieceViewerOrder {
         'status': status,
         if (deliveryType != null) 'deliveryType': deliveryType,
         if (shipment != null) 'shipment': shipment!.toJson(),
+        if (arrivalWindow != null) 'arrivalWindow': arrivalWindow!.toJson(),
+      };
+}
+
+/// What a report of an issue is about (`kind` on report-issue, 11 Dec).
+abstract final class DisputeKind {
+  static const damaged = 'damaged';
+  static const notArrived = 'not_arrived';
+  static const other = 'other';
+
+  static const all = [damaged, notArrived, other];
+
+  static String label(String kind) => switch (kind) {
+        damaged => 'Damaged in shipping',
+        notArrived => "Didn't arrive",
+        _ => 'Something else',
       };
 }
 
 /// An open or resolved issue the collector raised on an order.
 class OrderDispute {
-  const OrderDispute({required this.status, required this.reason, this.openedAt});
+  const OrderDispute({
+    required this.status,
+    required this.reason,
+    this.openedAt,
+    this.kind,
+    this.photoUrls = const [],
+    this.late,
+  });
 
   final String status;
   final String reason;
   final DateTime? openedAt;
+
+  /// `damaged`, `not_arrived` or `other`; null from an older server.
+  final String? kind;
+  final List<String> photoUrls;
+
+  /// Reported more than 48 hours after delivery; null without a delivery on record.
+  final bool? late;
 
   bool get isOpen => status == 'open';
 
@@ -222,6 +297,9 @@ class OrderDispute {
       status: json['status'] as String? ?? 'open',
       reason: json['reason'] as String? ?? '',
       openedAt: DateTime.tryParse(json['openedAt'] as String? ?? ''),
+      kind: json['kind'] as String?,
+      photoUrls: (json['photoUrls'] as List?)?.whereType<String>().toList() ?? const [],
+      late: json['late'] as bool?,
     );
   }
 }
@@ -251,7 +329,11 @@ class Order {
     this.fromAuction = false,
     this.insuranceCents = 0,
     this.deliveryType,
+    this.arrivalWindow,
   });
+
+  /// Convelio covers damage reported within this long of delivery (2 Dec).
+  static const damageReportWindow = Duration(hours: 48);
 
   final String id;
   final String? buyerId;
@@ -282,6 +364,18 @@ class Order {
 
   /// `curbside` or `white_glove` (Phase 8); null for flat-rate or pickup orders.
   final String? deliveryType;
+
+  /// From the piece's `viewerOrder` (the order endpoints don't carry it); null otherwise.
+  final ArrivalWindow? arrivalWindow;
+
+  /// When the courier delivered it, to the minute; null without a delivery on record.
+  DateTime? get deliveredAt => shipment?.deliveredAt;
+
+  /// How long is left to report damage at [now]: null without a delivery time, zero or less
+  /// once the 48 hours have passed.
+  Duration? damageReportTimeLeft(DateTime now) {
+    return deliveredAt?.add(damageReportWindow).difference(now);
+  }
 
   /// The artwork has been delivered and is waiting on the collector to confirm
   /// receipt — the step that releases the artist's payment.
@@ -346,8 +440,39 @@ class Order {
       fromAuction: json['fromAuction'] as bool? ?? false,
       insuranceCents: (json['insuranceCents'] as num?)?.toInt() ?? 0,
       deliveryType: json['deliveryType'] as String?,
+      arrivalWindow: ArrivalWindow.maybeFrom(json['arrivalWindow']),
     );
   }
+
+  /// A copy carrying [window] (the piece's `viewerOrder`), keeping its own if it has one.
+  Order withArrivalWindow(ArrivalWindow? window) => window == null || arrivalWindow != null
+      ? this
+      : Order(
+          id: id,
+          buyerId: buyerId,
+          sellerId: sellerId,
+          status: status,
+          shippingMethod: shippingMethod,
+          shippingAddress: shippingAddress,
+          artworkCents: artworkCents,
+          shippingCents: shippingCents,
+          taxCents: taxCents,
+          totalCents: totalCents,
+          paymentProvider: paymentProvider,
+          items: items,
+          createdAt: createdAt,
+          updatedAt: updatedAt,
+          devMode: devMode,
+          received: received,
+          receivedAt: receivedAt,
+          shipment: shipment,
+          payoutStatus: payoutStatus,
+          dispute: dispute,
+          fromAuction: fromAuction,
+          insuranceCents: insuranceCents,
+          deliveryType: deliveryType,
+          arrivalWindow: window,
+        );
 
   String get artworkDisplay => '\$${(artworkCents / 100).toStringAsFixed(2)}';
   String get shippingDisplay => '\$${(shippingCents / 100).toStringAsFixed(2)}';

@@ -137,15 +137,21 @@ class ConversationSummary {
           ? otherPartyName!
           : 'Someone';
 
-  ConversationSummary copyWith({bool? unread, String? status, bool? muted}) {
+  ConversationSummary copyWith({
+    bool? unread,
+    String? status,
+    bool? muted,
+    String? preview,
+    DateTime? updatedAt,
+  }) {
     return ConversationSummary(
       id: id,
       otherPartyId: otherPartyId,
       otherPartyUsername: otherPartyUsername,
       otherPartyName: otherPartyName,
       otherPartyAvatarUrl: otherPartyAvatarUrl,
-      preview: preview,
-      updatedAt: updatedAt,
+      preview: preview ?? this.preview,
+      updatedAt: updatedAt ?? this.updatedAt,
       unread: unread ?? this.unread,
       status: status ?? this.status,
       muted: muted ?? this.muted,
@@ -186,6 +192,16 @@ class ChatMessage {
   /// (`fromJson` never sets it, so it defaults false for every real
   /// message).
   final bool isPending;
+
+  /// The Messages row's second line for this message, as the server writes it: the text,
+  /// else "Photo" or "Video".
+  String? get previewText {
+    final text = body;
+    if (text != null && text.isNotEmpty) return text.length > 140 ? text.substring(0, 140) : text;
+    if (imageUrl != null && imageUrl!.isNotEmpty) return 'Photo';
+    if (videoUrl != null && videoUrl!.isNotEmpty) return 'Video';
+    return null;
+  }
 
   factory ChatMessage.fromJson(Map<String, dynamic> json) {
     final sender = json['sender'] as Map<String, dynamic>?;

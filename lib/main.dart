@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter_native_splash/flutter_native_splash.dart';
@@ -267,6 +269,8 @@ class _AuthGateState extends State<AuthGate> {
 
   void _onSessionChanged() => _checkAuth();
 
+  static Future<void> _ensureSocket() => ChatSocketService.instance.ensureConnected();
+
   Future<void> _startPush() async {
     await PermissionService.instance.requestNotifications().catchError((_) => false);
     if (!mounted) return;
@@ -285,9 +289,10 @@ class _AuthGateState extends State<AuthGate> {
       // is the one that registers with APNs, so registration waits for it too.
       _startPush();
       ChatSocketService.instance.connect();
-      ConnectivityService.instance.addReconnectHook(() async {
-        ChatSocketService.instance.connect();
-      });
+      // One hook for the app's life (it used to be added again on every sign-in). Network
+      // back: make sure the socket is up with a current token.
+      ConnectivityService.instance.removeReconnectHook(_ensureSocket);
+      ConnectivityService.instance.addReconnectHook(_ensureSocket);
     }
     if (!session.isLoggedIn) {
       _deviceRegistered = false;
@@ -378,6 +383,9 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       ValueNotifier(BottomNavIndex.home);
   late final ValueNotifier<bool> _reelsActive = ValueNotifier(false);
   final ValueNotifier<bool> _showProfile = ValueNotifier(false);
+
+  /// Home is the tab on screen, so only it refreshes when a page over the shell closes.
+  final ValueNotifier<bool> _homeVisible = ValueNotifier(true);
   final ValueNotifier<ReelsJumpRequest?> _reelsJumpRequest = ValueNotifier(
     null,
   );
@@ -421,7 +429,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   // it at once instead of rebuilding it and loading it again, which flashed the old content
   // away. Reels isn't kept: its video player is let go when you leave it.
   late final List<Widget> _pages = [
-    KeepAliveTab(child: HomePage(key: _homeKey, store: _homeFeedStore)),
+    KeepAliveTab(child: HomePage(key: _homeKey, store: _homeFeedStore, visible: _homeVisible)),
     KeepAliveTab(child: ExplorePage(key: _exploreKey)),
     ReelsPage(
       key: _reelsKey,
@@ -493,6 +501,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     _selectedNavIndex.dispose();
     _reelsActive.dispose();
     _showProfile.dispose();
+    _homeVisible.dispose();
     _reelsJumpRequest.dispose();
     _pageController.dispose();
     _homeFeedStore.dispose();
@@ -557,9 +566,15 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
         state == AppLifecycleState.detached) {
       AppStateStore.instance.saveNavIndex(_selectedNavIndex.value);
     }
+    if (state == AppLifecycleState.resumed && AuthSession.instance.isLoggedIn) {
+      // Back from the background: the socket's token has likely expired (15 minutes) and
+      // the connection may have dropped. Refresh and reconnect as needed.
+      unawaited(ChatSocketService.instance.ensureConnected());
+    }
   }
 
   void _onNavIndexChanged() {
+    _homeVisible.value = _selectedNavIndex.value == BottomNavIndex.home;
     _reelsActive.value = _currentPage == _kReelsPage &&
         !_showProfile.value &&
         _selectedNavIndex.value == BottomNavIndex.none;
@@ -573,10 +588,12 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     if (mounted) setState(() {});
   }
 
+  /// The avatar in the bottom bar comes from the session; the cached profile (fetched again
+  /// in the background when old) keeps the session's photo current. No uncached request.
   Future<void> _loadProfilePhoto() async {
     if (!AuthSession.instance.isLoggedIn) return;
     try {
-      await UserService.instance.getMe();
+      await UserService.instance.getMeCached();
     } catch (_) {
       // Keep placeholder avatar when profile cannot be loaded.
     } finally {
@@ -679,7 +696,8 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       _showProfile.value = true;
       _selectedNavIndex.value = BottomNavIndex.profile;
       AppStateStore.instance.saveNavIndex(navIndex);
-      _loadProfilePhoto();
+      // The Profile tab fetches its own profile as it comes into view (which also updates
+      // the session's photo for the avatar), so no extra request here.
       return;
     }
     _showProfile.value = false;
@@ -765,7 +783,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                 builder: (context, show, child) => !_profileOpened
                     ? const SizedBox.shrink()
                     : Offstage(offstage: !show, child: child),
-                child: ProfilePage(key: _profileKey),
+                child: ProfilePage(key: _profileKey, visible: _showProfile),
               ),
             ),
           ValueListenableBuilder<int>(

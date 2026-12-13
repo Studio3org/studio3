@@ -1,10 +1,10 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
 import '../models/post_summary.dart';
 import '../services/auth_session.dart';
 import '../services/post_service.dart';
 import '../widgets/studio/studio.dart';
+import '../widgets/sized_network_image.dart';
 
 /// Related Scenes (`PostRelatedScenes`): full screen from the Related Scenes row when posting
 /// a piece. Back, "Related Scenes" and Done; a 14 Graphite line; the Mono count; the artist's
@@ -227,7 +227,7 @@ class _SceneTile extends StatelessWidget {
               fit: StackFit.expand,
               children: [
                 if (url.isNotEmpty)
-                  CachedNetworkImage(imageUrl: url, fit: BoxFit.cover)
+                  SizedNetworkImage(url: url)
                 else
                   ColoredBox(color: c.surface),
                 if (video)

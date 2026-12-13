@@ -1,4 +1,3 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
 import '../models/piece_summary.dart';
@@ -16,6 +15,7 @@ import '../widgets/studio/studio_sheet.dart';
 import '../widgets/studio/studio_toast.dart';
 import '../widgets/studio_loading.dart';
 import '../widgets/studio/studio_tap_area.dart';
+import '../widgets/sized_network_image.dart';
 
 /// How Edit series closed, for the page that opened it: saved, or the series is gone.
 /// Cancel closes with null.
@@ -421,7 +421,7 @@ class _PieceRow extends StatelessWidget {
               width: 36,
               height: 48,
               child: url != null && url.isNotEmpty
-                  ? CachedNetworkImage(imageUrl: url, fit: BoxFit.cover)
+                  ? SizedNetworkImage(url: url, width: 36, height: 48)
                   : ColoredBox(color: c.surface),
             ),
           ),

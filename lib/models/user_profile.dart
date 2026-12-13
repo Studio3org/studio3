@@ -269,15 +269,17 @@ class NotificationPreferences {
     },
     this.dailyDigestEnabled = false,
     this.dailyDigestTime = '09:00',
-    this.savesAndFollowsMode = savesAndFollowsDaily,
+    this.savesAndFollowsMode = savesAndFollowsInstant,
   });
 
   final Map<String, bool> push;
   final bool dailyDigestEnabled;
   final String dailyDigestTime;
 
-  /// Saves and follows: one push a day ([savesAndFollowsDaily], the default) or one for each
-  /// ([savesAndFollowsInstant]) (`NotifSettings`; BACKEND_CHANGES B7).
+  /// Saves and follows: one push for each ([savesAndFollowsInstant], the default, as the
+  /// server's) or one a day ([savesAndFollowsDaily]) (`NotifSettings`; BACKEND_CHANGES B7).
+  /// Only an explicit `daily` from the server is daily; anything else (missing, unknown) is
+  /// instant.
   final String savesAndFollowsMode;
 
   static const savesAndFollowsDaily = 'daily';
@@ -305,9 +307,9 @@ class NotificationPreferences {
       },
       dailyDigestEnabled: digestJson?['enabled'] as bool? ?? false,
       dailyDigestTime: digestJson?['time'] as String? ?? '09:00',
-      savesAndFollowsMode: json['savesAndFollowsMode'] == savesAndFollowsInstant
-          ? savesAndFollowsInstant
-          : savesAndFollowsDaily,
+      savesAndFollowsMode: json['savesAndFollowsMode'] == savesAndFollowsDaily
+          ? savesAndFollowsDaily
+          : savesAndFollowsInstant,
     );
   }
 

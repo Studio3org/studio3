@@ -1,3 +1,37 @@
+/// How long a shipping speed takes (Convelio, 2 Dec): the server's text, shown as is, and the
+/// business-day range in it. `transit` on the shipping options and on each quote (11 Dec).
+class ShippingTransit {
+  const ShippingTransit({required this.label, this.minBusinessDays, this.maxBusinessDays});
+
+  final String label;
+  final int? minBusinessDays;
+  final int? maxBusinessDays;
+
+  /// Convelio's figures, for a server that doesn't send `transit` yet.
+  static const regular = ShippingTransit(label: '15–25 business days', minBusinessDays: 15, maxBusinessDays: 25);
+  static const express = ShippingTransit(label: '10–12 business days', minBusinessDays: 10, maxBusinessDays: 12);
+
+  /// The built-in transit for [speed] (`regular_speed` / `express`, or the flat tiers'
+  /// `standard`); null for one we don't know.
+  static ShippingTransit? fallbackFor(String speed) => switch (speed) {
+        'regular_speed' || 'standard' || 'free' => regular,
+        'express' => express,
+        _ => null,
+      };
+
+  /// Null without a usable label.
+  static ShippingTransit? maybeFrom(Object? raw) {
+    if (raw is! Map) return null;
+    final label = (raw['label'] as String? ?? '').trim();
+    if (label.isEmpty) return null;
+    return ShippingTransit(
+      label: label,
+      minBusinessDays: (raw['minBusinessDays'] as num?)?.toInt(),
+      maxBusinessDays: (raw['maxBusinessDays'] as num?)?.toInt(),
+    );
+  }
+}
+
 /// A shipping method option returned by GET /api/pieces/:id/shipping-quote.
 class ShippingMethodQuote {
   const ShippingMethodQuote({required this.id, required this.cents});
@@ -29,19 +63,11 @@ class ShippingMethodQuote {
     }
   }
 
+  /// The flat tiers carry no transit time: Convelio's own (standard and free go at the
+  /// regular speed).
   String get duration {
-    switch (id) {
-      case 'standard':
-        return '4 - 6 Business Days';
-      case 'express':
-        return '2 - 3 Business Days';
-      case 'overnight':
-        return 'Next Business Day';
-      case 'free':
-        return '7 - 10 Business Days';
-      default:
-        return '';
-    }
+    if (id == 'overnight') return 'Next Business Day';
+    return ShippingTransit.fallbackFor(id)?.label ?? '';
   }
 }
 
@@ -55,6 +81,8 @@ class ShippingOptions {
     this.speeds = const ['regular_speed', 'express'],
     this.deliveryTypes = const ['curbside', 'white_glove'],
     this.insuranceDefault = true,
+    this.transit = const {},
+    this.quoteValidHours,
   });
 
   final bool live;
@@ -62,6 +90,15 @@ class ShippingOptions {
   final List<String> speeds;
   final List<String> deliveryTypes;
   final bool insuranceDefault;
+
+  /// Per speed (11 Dec); empty from an older server.
+  final Map<String, ShippingTransit> transit;
+
+  /// How long a quote can be bought on (168); null from an older server.
+  final num? quoteValidHours;
+
+  /// The server's transit for [speed], or the built-in one.
+  ShippingTransit? transitFor(String speed) => transit[speed] ?? ShippingTransit.fallbackFor(speed);
 
   factory ShippingOptions.fromJson(Map<String, dynamic> json) {
     List<String>? strings(Object? raw) {
@@ -79,6 +116,12 @@ class ShippingOptions {
       speeds: strings(json['speeds']) ?? const ['regular_speed', 'express'],
       deliveryTypes: strings(json['deliveryTypes']) ?? const ['curbside', 'white_glove'],
       insuranceDefault: json['insuranceDefault'] as bool? ?? true,
+      transit: {
+        if (json['transit'] case final Map raw)
+          for (final MapEntry(:key, :value) in raw.entries)
+            if ((key, ShippingTransit.maybeFrom(value)) case (final String speed, final ShippingTransit t)) speed: t,
+      },
+      quoteValidHours: json['quoteValidHours'] as num?,
     );
   }
 
@@ -111,6 +154,7 @@ class ShippingQuote {
     this.currency = 'USD',
     this.reference,
     this.expiresAt,
+    this.transit,
   });
 
   final String id;
@@ -127,6 +171,12 @@ class ShippingQuote {
   final String currency;
   final String? reference;
   final DateTime? expiresAt;
+
+  /// How long its speed takes (11 Dec); null from an older server.
+  final ShippingTransit? transit;
+
+  /// The server's transit for this quote's speed, or the built-in one.
+  ShippingTransit? get transitOrFallback => transit ?? ShippingTransit.fallbackFor(speed);
 
   /// Priced and usable for an order.
   bool get isPriced => !pending && totalShippingCents != null && (status == 'created' || status == 'ready');
@@ -150,6 +200,7 @@ class ShippingQuote {
       currency: json['currency'] as String? ?? 'USD',
       reference: json['reference'] as String?,
       expiresAt: DateTime.tryParse(json['expiresAt'] as String? ?? ''),
+      transit: ShippingTransit.maybeFrom(json['transit']),
     );
   }
 }

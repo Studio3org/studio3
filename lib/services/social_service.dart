@@ -10,6 +10,7 @@ import 'api_client.dart';
 import 'auth_session.dart';
 import 'blocked_authors_store.dart';
 import 'cache_service.dart';
+import 'user_service.dart';
 
 /// Result of like/unlike or save/unsave toggles (counts when the API returns them).
 class EngagementToggleResult {
@@ -48,13 +49,17 @@ class SocialService {
 
   final _api = ApiClient.instance;
 
+  /// Follow (or ask to, for a private account). Either way the own profile's counts are
+  /// no longer what's cached.
   Future<FollowResult> follow(String username) async {
     final json = await _api.post('/api/users/$username/follow', auth: true);
+    unawaited(UserService.instance.markMeStale());
     return _parseFollowResult(json);
   }
 
   Future<FollowResult> unfollow(String username) async {
     final json = await _api.delete('/api/users/$username/follow');
+    unawaited(UserService.instance.markMeStale());
     return _parseFollowResult(json);
   }
 
