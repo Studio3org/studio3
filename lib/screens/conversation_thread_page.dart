@@ -155,9 +155,14 @@ class _ConversationThreadPageState extends State<ConversationThreadPage> {
     }
   }
 
+  /// The room this page joined. Rooms are counted, so it is joined once and left once: a
+  /// first message can start the chat while the lookup for an existing one is still out.
+  String? _joinedId;
+
   void _joinLiveUpdates() {
     final id = _conversationId;
-    if (id == null) return;
+    if (id == null || _joinedId != null) return;
+    _joinedId = id;
     ChatSocketService.instance.joinConversation(id);
     ChatSocketService.instance.onNewMessage(_onSocketMessage);
     ChatSocketService.instance.onMessageError(_onSocketMessageError);
@@ -168,7 +173,7 @@ class _ConversationThreadPageState extends State<ConversationThreadPage> {
 
   @override
   void dispose() {
-    final id = _conversationId;
+    final id = _joinedId;
     if (id != null) {
       // Only this page's own listeners: the inbox list and the home dot listen too.
       ChatSocketService.instance.leaveConversation(id);
@@ -314,11 +319,11 @@ class _ConversationThreadPageState extends State<ConversationThreadPage> {
       thumbnailUrl: thumbnailUrl,
       pieceId: widget.aboutPiece?.id,
     );
+    // Kept even if the page has closed: a message queued after this one goes to this chat
+    // instead of starting a second.
+    _conversationId = result.id;
     if (!mounted) return null;
-    setState(() {
-      _conversationId = result.id;
-      _status = result.status;
-    });
+    setState(() => _status = result.status);
     _joinLiveUpdates();
     // startConversation doesn't return the created message payload — fetch
     // the thread once so the message list (with real id/timestamp) is correct.
@@ -435,6 +440,9 @@ class _ConversationThreadPageState extends State<ConversationThreadPage> {
       final poster = isVideo ? await _uploadPoster(picked.path) : null;
       final imageUrl = isVideo ? null : url;
       final videoUrl = isVideo ? url : null;
+      // A text sent just before may be starting the chat: wait for it rather than start a
+      // second one.
+      if (_conversationId == null) await _textSendQueue;
       final id = _conversationId;
       if (id == null) {
         await _startWithFirstMessage(

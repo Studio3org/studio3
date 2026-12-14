@@ -478,6 +478,13 @@ void main() {
       final presign = _server.to('POST', '/api/media/presign').single;
       expect((presign.body as Map)['purpose'], 'dispute');
       expect(find.text('1 of 10 photos'), findsOneWidget);
+      // The 72 tile decodes the photo near its size, not whole (ten full camera photos are
+      // hundreds of MB).
+      final thumb = tester.widget<Image>(
+        find.descendant(of: find.byType(ReportIssueSheet), matching: find.byType(Image)).first,
+      );
+      final dpr = tester.view.devicePixelRatio;
+      expect((thumb.image as ResizeImage).width, (72 * 2 * dpr).round());
       expect(_buttonWidget(tester, 'Send').onPressed, isNotNull);
 
       await _tap(tester, _button('Send'));

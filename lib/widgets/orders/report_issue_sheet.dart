@@ -25,6 +25,10 @@ class ReportIssueResult {
 @visibleForTesting
 Future<List<XFile>> Function(int max)? debugPickDisputePhotos;
 
+/// The longest side a report photo is sent at: damage still shows plainly, and up to ten
+/// photos upload at once as a few MB rather than a phone camera's 40 or more.
+const _reportPhotoMaxSide = 2400.0;
+
 /// Photos from the system picker (no photo access needed), up to [max].
 Future<List<XFile>> _pickPhotos(int max) async {
   final debug = debugPickDisputePhotos;
@@ -32,10 +36,20 @@ Future<List<XFile>> _pickPhotos(int max) async {
   final picker = ImagePicker();
   // The multi picker's limit must be at least 2.
   if (max < 2) {
-    final one = await picker.pickImage(source: ImageSource.gallery, imageQuality: 85);
+    final one = await picker.pickImage(
+      source: ImageSource.gallery,
+      imageQuality: 85,
+      maxWidth: _reportPhotoMaxSide,
+      maxHeight: _reportPhotoMaxSide,
+    );
     return one == null ? const [] : [one];
   }
-  return picker.pickMultiImage(imageQuality: 85, limit: max);
+  return picker.pickMultiImage(
+    imageQuality: 85,
+    maxWidth: _reportPhotoMaxSide,
+    maxHeight: _reportPhotoMaxSide,
+    limit: max,
+  );
 }
 
 /// A photo picked for the report: uploading, uploaded ([url]) or failed.
@@ -276,6 +290,9 @@ class _PhotoTile extends StatelessWidget {
             child: Image.file(
               File(photo.path),
               fit: BoxFit.cover,
+              // Decoded near the tile's size (twice its width, so a landscape photo still
+              // covers it): ten full-size camera photos held whole are hundreds of MB.
+              cacheWidth: (72 * 2 * MediaQuery.devicePixelRatioOf(context)).round(),
               errorBuilder: (_, _, _) => ColoredBox(color: c.surface),
             ),
           ),

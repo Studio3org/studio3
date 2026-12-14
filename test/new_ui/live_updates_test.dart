@@ -92,6 +92,12 @@ class _Server implements HttpClientAdapter {
   final requests = <({String method, String path, Object? body})>[];
   final gates = <Completer<void>>[];
   var failMessages = <String>{};
+
+  /// New chats: the lookup for an existing one and the start wait on these when set; the
+  /// lookup finds [existing] (null: none).
+  Completer<void>? lookupGate;
+  Completer<void>? startGate;
+  String? existing;
   var nextId = 100;
 
   Iterable<({String method, String path, Object? body})> to(String method, String path) =>
@@ -120,6 +126,17 @@ class _Server implements HttpClientAdapter {
             'author': {'username': 'jordanlee', 'name': 'Jordan Lee'},
           },
         };
+      case 'GET /api/conversations/with/esi':
+        await lookupGate?.future;
+        json = {
+          'success': true,
+          'data': {
+            'conversation': existing == null ? null : {'id': existing, 'status': 'open', 'otherParty': {'id': 'u-esi', 'username': 'esi'}},
+          },
+        };
+      case 'POST /api/conversations':
+        await startGate?.future;
+        json = {'success': true, 'data': {'id': 'c1', 'status': 'open'}};
       case 'GET /api/conversations/c1':
         json = {
           'success': true,
@@ -632,6 +649,59 @@ void main() {
       await tester.pumpWidget(const SizedBox());
       expect(ChatSocketService.instance.debugListenerCount('message:new'), 0);
       expect(ChatSocketService.instance.debugJoinedConversations, isEmpty);
+    });
+
+    Widget newChat() => MaterialApp(
+          theme: AppTheme.light,
+          home: const ConversationThreadPage(
+            conversationId: null,
+            otherPartyUsername: 'esi',
+            otherPartyName: 'Esi Owusu',
+            otherPartyAvatarUrl: null,
+          ),
+        );
+
+    // Merge review, 14 Dec: rooms are counted, and the page joined twice but left once, so
+    // the room was rejoined on every reconnect after the chat closed.
+    testWidgets('a new chat started while the lookup is still out joins its room once and leaves it', (tester) async {
+      setBoardViewport(tester, height: 900);
+      server.lookupGate = Completer<void>();
+      server.existing = 'c1';
+      await tester.pumpWidget(newChat());
+      await tester.pump();
+      await tester.enterText(find.byType(TextField), 'Hello');
+      await tester.pump();
+      await tester.tap(find.bySemanticsLabel('Send'));
+      await settle(tester);
+      expect(server.to('POST', '/api/conversations'), hasLength(1));
+      expect(ChatSocketService.instance.debugJoinedConversations, {'c1'});
+      // The lookup comes back with the same chat.
+      server.lookupGate!.complete();
+      await settle(tester);
+      await tester.pumpWidget(const SizedBox());
+      expect(ChatSocketService.instance.debugJoinedConversations, isEmpty);
+      expect(ChatSocketService.instance.debugListenerCount('message:new'), 0);
+    });
+
+    // Merge review, 14 Dec: a message written while the first was starting the chat, with the
+    // page then closed, started a second chat.
+    testWidgets('a message queued behind the one starting the chat goes to that chat, page open or not', (tester) async {
+      setBoardViewport(tester, height: 900);
+      server.startGate = Completer<void>();
+      await tester.pumpWidget(newChat());
+      await settle(tester);
+      final field = find.byType(TextField);
+      for (final text in ['First', 'Second']) {
+        await tester.enterText(field, text);
+        await tester.pump();
+        await tester.tap(find.bySemanticsLabel('Send'));
+        await tester.pump();
+      }
+      await tester.pumpWidget(const SizedBox());
+      server.startGate!.complete();
+      await settle(tester);
+      expect(server.to('POST', '/api/conversations'), hasLength(1));
+      expect(server.to('POST', '/api/conversations/c1/messages').map((r) => (r.body as Map)['body']), ['Second']);
     });
   });
 }

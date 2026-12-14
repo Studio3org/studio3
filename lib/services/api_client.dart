@@ -332,7 +332,12 @@ class ApiClient {
   }
 
   Future<void> _performRefresh() async {
+    final startedWith = AuthSession.instance.accessToken;
     final json = await post('/api/auth/refresh');
+    // Signed out (or into another account) while it was out: its token is not for this
+    // session. Putting it back would leave someone signed in with no user. The live
+    // connection refreshes on every return to the app, so this is no longer rare.
+    if (AuthSession.instance.accessToken != startedWith) return;
     final data = json['data'] as Map<String, dynamic>? ?? {};
     final token = data['accessToken'] as String?;
     final userJson = data['user'] as Map<String, dynamic>?;
