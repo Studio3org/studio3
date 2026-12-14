@@ -89,6 +89,14 @@ class ChatsBodyState extends State<ChatsBody> {
       _loading = false;
       return;
     }
+    // Opens on the last lists the phone kept, then refreshes over them (no spinner).
+    final inbox = ChatService.instance.peekInbox();
+    if (inbox != null) {
+      _conversations.addAll(inbox.items);
+      _nextCursor = inbox.nextCursor;
+      _loading = false;
+    }
+    _requests.addAll(ChatService.instance.peekRequests()?.items ?? const []);
     _load();
     _loadRequests();
     ChatSocketService.instance.onNewMessage(_onLiveMessage);
@@ -107,7 +115,7 @@ class ChatsBodyState extends State<ChatsBody> {
 
   Future<void> _load({bool append = false}) async {
     if (append && (_nextCursor == null || _nextCursor!.isEmpty)) return;
-    setState(() => append ? _loadingMore = true : _loading = true);
+    setState(() => append ? _loadingMore = true : _loading = _conversations.isEmpty);
     try {
       final page = await ChatService.instance.getInbox(cursor: append ? _nextCursor : null);
       if (!mounted) return;
@@ -117,7 +125,7 @@ class ChatsBodyState extends State<ChatsBody> {
         _nextCursor = page.nextCursor;
       });
     } catch (_) {
-      if (mounted && !append) setState(_conversations.clear);
+      // Offline or failing: what's up (the kept list, or the last one loaded) stays.
     } finally {
       if (mounted) {
         setState(() {

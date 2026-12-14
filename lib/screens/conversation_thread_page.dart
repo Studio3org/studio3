@@ -116,7 +116,9 @@ class _ConversationThreadPageState extends State<ConversationThreadPage> {
       _loading = false;
       return;
     }
-    if (_conversationId != null) {
+    final id = _conversationId;
+    if (id != null) {
+      _showCached(id);
       _load();
       _joinLiveUpdates();
     } else {
@@ -143,6 +145,7 @@ class _ConversationThreadPageState extends State<ConversationThreadPage> {
           _conversationId = existing.id;
           _status = existing.status;
           _otherPartyId = existing.otherPartyId ?? _otherPartyId;
+          _showCached(existing.id);
         });
         _joinLiveUpdates();
         await _load();
@@ -279,21 +282,59 @@ class _ConversationThreadPageState extends State<ConversationThreadPage> {
     setState(() => _otherTyping = false);
   }
 
+  /// Paints the last copy of this chat kept on the phone, if any, so it opens at once
+  /// instead of on a spinner; [_load] refreshes over it. Call inside initState or setState.
+  void _showCached(String id) {
+    final cached = ChatService.instance.peekThread(id);
+    if (cached == null) return;
+    _applyThread(cached);
+    _loading = false;
+    _scrollToBottom();
+  }
+
+  void _applyThread(ChatThread thread) {
+    _replaceMessagesFromThread(thread);
+    _muted = thread.muted;
+    // The thread's own piece wins: a chat already under way keeps what it began with.
+    _piece = thread.piece;
+  }
+
+  /// What the page shows that [thread] can't have yet: bubbles still sending, and messages
+  /// that came over the socket after the server read the thread. They stay, after it.
+  List<ChatMessage> _notYetIn(ChatThread thread) {
+    final ids = {for (final m in thread.messages) m.id};
+    // Newest first from the API.
+    final newest = thread.messages.isEmpty ? null : thread.messages.first.createdAt;
+    return _messages
+        .where((m) =>
+            m.isPending ||
+            (!ids.contains(m.id) && newest != null && m.createdAt.isAfter(newest)))
+        .toList();
+  }
+
+  bool get _nearBottom {
+    if (!_scrollController.hasClients) return true;
+    final position = _scrollController.position;
+    return position.maxScrollExtent - position.pixels < 120;
+  }
+
   Future<void> _load() async {
     final id = _conversationId;
     if (id == null) return;
-    setState(() => _loading = true);
+    // A kept copy is already up: refresh under it, no spinner.
+    if (_messages.isEmpty) setState(() => _loading = true);
     try {
       final thread = await ChatService.instance.getThread(id);
       if (!mounted) return;
+      // Someone reading back up the kept copy stays where they are.
+      final follow = _messages.isEmpty || _nearBottom;
       setState(() {
-        _replaceMessagesFromThread(thread);
-        _muted = thread.muted;
-        // The thread's own piece wins: a chat already under way keeps what it began with.
-        _piece = thread.piece;
+        final keep = _notYetIn(thread);
+        _applyThread(thread);
+        _messages.addAll(keep);
         _loading = false;
       });
-      _scrollToBottom();
+      if (follow) _scrollToBottom();
     } catch (_) {
       if (!mounted) return;
       setState(() => _loading = false);

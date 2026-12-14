@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import '../models/chat_message.dart';
 import 'api_client.dart';
+import 'cache_service.dart';
 
 class ConversationInboxPage {
   const ConversationInboxPage({required this.items, this.nextCursor});
@@ -14,9 +17,23 @@ class ChatService {
 
   final _api = ApiClient.instance;
 
+  static const inboxCacheKey = 'chat.inbox';
+  static const requestsCacheKey = 'chat.requests';
+  static String threadCacheKey(String id) => 'chat.thread.$id';
+
+  /// The first page is kept on the phone ([peekInbox]): Messages opens on the last list it
+  /// showed and refreshes over it, instead of a spinner every time.
   Future<ConversationInboxPage> getInbox({String? cursor, int? limit}) {
-    return _getConversationPage('/api/conversations', cursor: cursor, limit: limit);
+    return _getConversationPage(
+      '/api/conversations',
+      cursor: cursor,
+      limit: limit,
+      cacheAs: cursor == null || cursor.isEmpty ? inboxCacheKey : null,
+    );
   }
+
+  /// The last first page of [getInbox], if any.
+  ConversationInboxPage? peekInbox() => _peekPage(inboxCacheKey);
 
   /// Pending message requests (recipient-side) — same shape/pagination as
   /// [getInbox], routed to a different endpoint.
@@ -25,7 +42,30 @@ class ChatService {
       '/api/conversations/requests',
       cursor: cursor,
       limit: limit,
+      cacheAs: cursor == null || cursor.isEmpty ? requestsCacheKey : null,
     );
+  }
+
+  /// The last first page of [listRequests], if any.
+  ConversationInboxPage? peekRequests() => _peekPage(requestsCacheKey);
+
+  ConversationInboxPage? _peekPage(String key) {
+    try {
+      return CacheService.instance.peekCache(key: key, parse: _pageOf);
+    } catch (_) {
+      return null; // a copy that no longer reads is only a missed head start
+    }
+  }
+
+  ConversationInboxPage _pageOf(Map<String, dynamic> json) {
+    final data = _api.extractData(json);
+    final items = _api
+        .extractList(json)
+        .map(ConversationSummary.fromJson)
+        .toList(growable: false);
+    final nextCursor =
+        data is Map<String, dynamic> ? data['nextCursor'] as String? : null;
+    return ConversationInboxPage(items: items, nextCursor: nextCursor);
   }
 
   /// "Search messages": your conversations whose other person's name or handle, or any
@@ -43,6 +83,7 @@ class ChatService {
     String? cursor,
     int? limit,
     Map<String, String>? extra,
+    String? cacheAs,
   }) async {
     final query = <String, String>{...?extra};
     if (cursor != null && cursor.isNotEmpty) query['cursor'] = cursor;
@@ -53,14 +94,10 @@ class ChatService {
       query: query.isEmpty ? null : query,
       auth: true,
     );
-    final data = _api.extractData(json);
-    final items = _api
-        .extractList(json)
-        .map(ConversationSummary.fromJson)
-        .toList(growable: false);
-    final nextCursor =
-        data is Map<String, dynamic> ? data['nextCursor'] as String? : null;
-    return ConversationInboxPage(items: items, nextCursor: nextCursor);
+    final page = _pageOf(json);
+    // Kept for next time; the list doesn't wait for the disk.
+    if (cacheAs != null) unawaited(CacheService.instance.write(cacheAs, json));
+    return page;
   }
 
   Future<void> acceptRequest(String id) async {
@@ -105,11 +142,26 @@ class ChatService {
     return data is Map<String, dynamic> ? data['muted'] as bool? ?? muted : muted;
   }
 
+  /// Opening a chat. Its latest copy is kept on the phone ([peekThread]) so it opens on that
+  /// at once and refreshes over it. The cache is cleared at sign-out with the rest.
   Future<ChatThread> getThread(String id) async {
     final json = await _api.get('/api/conversations/$id', auth: true);
-    final data = _api.extractData(json) as Map<String, dynamic>;
-    return ChatThread.fromJson(data);
+    final thread = _threadOf(json);
+    unawaited(CacheService.instance.write(threadCacheKey(id), json));
+    return thread;
   }
+
+  /// The last copy of [getThread] for [id], if any. Read synchronously, for a first frame.
+  ChatThread? peekThread(String id) {
+    try {
+      return CacheService.instance.peekCache(key: threadCacheKey(id), parse: _threadOf);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  ChatThread _threadOf(Map<String, dynamic> json) =>
+      ChatThread.fromJson(_api.extractData(json) as Map<String, dynamic>);
 
   /// Existing open/pending thread with [username], or null if compose is needed.
   Future<ConversationSummary?> findConversationWith(String username) async {
