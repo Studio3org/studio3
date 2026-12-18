@@ -79,6 +79,8 @@ app can ship before the backend.
 | [x] | B50 | Times on the event's own clock: `timezoneAbbr` and the UTC offsets at the start and end (testing fix #30; built 2026-12-05, committed `efa0931`) | `EvTicket` STARTS; every event time | none (`tzdata` package) |
 | [x] | B51 | Year, medium and size on the QR codes list and the lineup, for the printed label (testing fix #31; built 2026-12-05, committed `efa0931`) | `HostQRLabel` | none |
 | [x] | B52 | An event's town for Near me comes from the app's place search, not the address text (event audit; built 2026-12-05, not committed) | `EvTab` Near me | none |
+| [x] | B53 | Chats load in a few queries: Messages list, unread badge, opening a chat (built 2026-12-14, not committed) | `NotifMessages`, `Conversation` | `066_chat_messages_by_time` (index only) |
+| [x] | B54 | Speed: one slow query no longer holds up every request; event cards in 7 queries a list; JSON gzipped; warm connections; Events opens on one request; 160 px avatars (speed test 2026-12-18, not committed) | all screens, `EvTab` | none |
 | [ ] | — | [Server bugs found while building auctions](#server-bugs-found-while-building-auctions) (6 besides B16) | Bidding | — |
 
 The server has to be redeployed for B3–B5 to be live.
@@ -1099,6 +1101,84 @@ stored on the server.
       Scene. A server without the drafts list still gives piece drafts
 
 **Deploy.** Migration `050_scene_extras`.
+
+---
+
+## B54. One slow query no longer holds up every request — Done 2026-12-18 (not committed)
+
+**Why.** Speed test with a test account on the dev server (full write-up:
+[PERFORMANCE_REPORT.md](PERFORMANCE_REPORT.md)). The API runs as one gevent worker, but
+psycopg2 blocks from C, so each query froze the whole process: Home's 8 parallel requests ran
+one after another (badges and inbox 10.6–13.8 s on the dev setup), and on production every
+user's requests queue behind whoever's feed is loading.
+
+- [x] `src/shared/config/gevent_db.py`: psycopg2's wait callback for gevent (what `psycogreen`
+      ships), installed first thing in `wsgi.py` and `run.py`, only in a gevent-patched
+      process (Celery and scripts unchanged). Measured: six one-query requests together went
+      from a 2.8 → 7.1 s staircase to ~3 s each; a badge beside a feed load from 9.9 s to 2.7 s.
+- [x] `deploy/nginx/studio3.conf`: gzip for JSON (a signed-in feed page 34 KB → 3.8 KB), and
+      `Connection: upgrade` only for WebSocket handshakes so `keepalive 32` to gunicorn works.
+      `deploy.sh` doesn't install this file: copy it and `nginx -t && systemctl reload nginx`.
+- [x] App: `ApiClient` keeps idle connections 60 s instead of Dart's 15 s (under nginx's 75 s),
+      so a tap after reading a while doesn't pay a new TCP + TLS handshake (~0.7 s from India).
+- [x] Tests: `tests/unit/test_gevent_db.py` (4); `test/api_client_keepalive_test.dart`.
+      `test_config_contract.py` now reads files as UTF-8 (it failed on Windows only).
+- [x] Event cards: `event_cards(db, events, viewer_id)` builds a list's cards in 7 queries
+      (3 signed out) instead of 7–9 per card; `event_card` is it for one event. Used by browse,
+      event lists, hosting, invites, piece requests, Explore's Upcoming shows and collections.
+      `tests/unit/test_event_cards_batched.py` (6, SQLite): identical cards to the old ones.
+- [x] App: the Events tab opens on one `/api/events/browse` (Home / Near me, narrowed), kept as
+      the whole tab too; the plain one only if that fails. `event_flow_e2e_test.dart` expects 1.
+- [x] Profile photos also get a 160 px copy (`image_sizes.PROFILE_WIDTHS`); older avatars are
+      made again when next shown (their 480/1080 served meanwhile), and the backfill script
+      counts a missing width as not done. 3 unit tests, 1 API test (not run here: no test DB).
+- [ ] Left out on purpose (reasons in the report): HTTP/2 in the app (its adapter drops gzip;
+      little time to gain), `Cache-Control` on originals (old apps can reuse a key), folding the
+      feed's fixed ~26 queries. API distance (CloudFront or region) is an infrastructure call.
+
+Watch after deploy: more requests hold a database connection at once (pool 10 + 20 overflow);
+the Aiven plan's connection limit must cover that plus Celery.
+
+---
+
+## B53. Chats load in a few queries — Done 2026-12-14 (not committed)
+
+**Why.** "The conversation takes so much time to load" (14 Dec). Every database read is a
+round trip, and these were one after another:
+
+- the Messages list asked three times per row (the person, the last message, the piece):
+  ~60 round trips for a page of 20, ~120 with requests;
+- the unread badge asked once per open chat, every chat the person ever had;
+- opening a chat asked ~11 times, and wrote the read mark in the middle: the commit expired
+  every row already loaded, so the rest went back to the database for them.
+
+And the app waited on all of it with a spinner every time, even for a chat it had just shown.
+
+- [x] Messages, requests and search build their rows from three batched reads for the whole
+      page (`chat_dao.users_by_ids`, `last_messages` with `DISTINCT ON`, `piece_summaries`):
+      ~5 round trips for any page instead of ~3 per row. Same rows as before.
+- [x] The unread badge is one query (`count_unread_inbox`), the same rule in SQL: open, not
+      muted by me, last message not mine, newer than my read mark.
+- [x] Opening a chat (`GET /api/conversations/:id`): the senders and the other person in one
+      query, their followers / pieces / "I follow them" in one (`followers_count_query`,
+      `user_pieces_count_query`, `follows_query`, shared with the counts they replace), and
+      the read mark written last. ~6 round trips instead of ~12. Same response.
+- [x] Index `ix_chat_messages_conversation_created` (`conversation_id, created_at, id`),
+      migration `066_chat_messages_by_time`: a chat's newest messages and each chat's last
+      one come off the index instead of a sort of the whole chat. Not run anywhere yet.
+- [x] App: the chat and the first page of Messages and of requests are kept on the phone
+      (`CacheService`, cleared at sign-out) and open on that copy at once, refreshing over it
+      without a spinner. A refresh keeps bubbles still sending and socket messages newer than
+      what the server read; a failed one keeps the list up; someone reading back up isn't
+      pulled to the bottom.
+- [x] Tests: `tests/unit/test_chat_load_queries.py` (9, no database: the badge query on SQLite
+      against the old per-chat rule over random chats, one query per badge; the `DISTINCT ON`
+      SQL; pieces in three reads; a page asks each batch once and builds the same rows; the
+      chat reads everything before marking it read). `test_conversation_mute.py` and
+      `test_conversation_search_unit.py` follow the new shape. App: `chat_open_fast_test.dart`.
+
+Not tried against Postgres here (no local database; the hosted ones are not for tests). Deploy
+runs the migration; on Aiven it needs a go-ahead.
 
 ---
 
