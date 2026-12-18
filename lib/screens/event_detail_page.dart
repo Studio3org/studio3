@@ -27,6 +27,7 @@ import 'event_checkout_page.dart';
 import 'event_confirmed_page.dart';
 import 'event_piece_request_page.dart';
 import 'host/host_manage_page.dart';
+import 'reels_page.dart' show routeObserver;
 
 /// Returns the pushed route's future, so a caller that wants to know when the viewer is
 /// back — to refresh a list something on this page could have changed, an RSVP or a
@@ -111,7 +112,8 @@ class EventDetailPage extends StatefulWidget {
   State<EventDetailPage> createState() => _EventDetailPageState();
 }
 
-class _EventDetailPageState extends State<EventDetailPage> with DetailFollowState<EventDetailPage> {
+class _EventDetailPageState extends State<EventDetailPage>
+    with DetailFollowState<EventDetailPage>, RouteAware {
   final _store = SavedContentStore.instance;
 
   /// The full event, once fetched.
@@ -147,6 +149,16 @@ class _EventDetailPageState extends State<EventDetailPage> with DetailFollowStat
   Timer? _poll;
   static const _pollInterval = Duration(seconds: 12);
 
+  /// The bids only matter while someone can see them: a tick is skipped while another page
+  /// covers this one or the app is in the background, and the page asks once when it is seen
+  /// again.
+  bool _covered = false;
+  bool _appHidden = false;
+  bool _missedPoll = false;
+  bool _pollInFlight = false;
+  AppLifecycleListener? _lifecycle;
+  bool _routeSubscribed = false;
+
   bool get _debug => widget.debugDetail != null;
 
   /// Follow has its answer (from the detail, the host's profile, or a tap), so a later
@@ -167,6 +179,13 @@ class _EventDetailPageState extends State<EventDetailPage> with DetailFollowStat
     }
     _seed = EventService.instance.peekDetail(widget.eventId) ?? widget.event;
     _firstLoad = _loadDetail();
+    _lifecycle = AppLifecycleListener(
+      onHide: () => _appHidden = true,
+      onShow: () {
+        _appHidden = false;
+        _pollIfMissed();
+      },
+    );
   }
 
   /// Try again, after the first load failed with nothing on screen.
@@ -178,6 +197,11 @@ class _EventDetailPageState extends State<EventDetailPage> with DetailFollowStat
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final route = ModalRoute.of(context);
+    if (!_routeSubscribed && route is PageRoute) {
+      routeObserver.subscribe(this, route);
+      _routeSubscribed = true;
+    }
     if (widget.openTickets && !_ticketsOpened) {
       _ticketsOpened = true;
       WidgetsBinding.instance.addPostFrameCallback((_) async {
@@ -200,6 +224,8 @@ class _EventDetailPageState extends State<EventDetailPage> with DetailFollowStat
   @override
   void dispose() {
     _poll?.cancel();
+    _lifecycle?.dispose();
+    if (_routeSubscribed) routeObserver.unsubscribe(this);
     _store.removeListener(_onStore);
     super.dispose();
   }
@@ -274,10 +300,46 @@ class _EventDetailPageState extends State<EventDetailPage> with DetailFollowStat
   void _syncPolling() {
     final live = _event.liveLineup.any((item) => item.isBiddingOpen);
     if (live && _poll == null) {
-      _poll = Timer.periodic(_pollInterval, (_) => _loadDetail());
+      _poll = Timer.periodic(_pollInterval, (_) => _pollTick());
     } else if (!live) {
       _poll?.cancel();
       _poll = null;
+      _missedPoll = false;
+    }
+  }
+
+  @override
+  void didPushNext() => _covered = true;
+
+  @override
+  void didPopNext() {
+    _covered = false;
+    _pollIfMissed();
+  }
+
+  void _pollTick() {
+    if (_covered || _appHidden) {
+      _missedPoll = true;
+      return;
+    }
+    _pollOnce();
+  }
+
+  /// Back in view after a tick was skipped: the bids now, not up to 12 s later.
+  void _pollIfMissed() {
+    if (!_missedPoll || _covered || _appHidden || _poll == null) return;
+    _missedPoll = false;
+    _pollOnce();
+  }
+
+  /// One poll at a time: on a slow connection a tick doesn't stack a second request.
+  Future<void> _pollOnce() async {
+    if (_pollInFlight) return;
+    _pollInFlight = true;
+    try {
+      await _loadDetail();
+    } finally {
+      _pollInFlight = false;
     }
   }
 
