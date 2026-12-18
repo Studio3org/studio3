@@ -379,7 +379,13 @@ class ApiClient {
       final json = response!.data as Map<String, dynamic>;
       final serverMessage = json['message'] as String? ?? json['error'] as String?;
       if (serverMessage != null && serverMessage.trim().isNotEmpty) {
-        return ApiException(serverMessage, statusCode: statusCode, ambiguous: ambiguous);
+        final data = json['data'];
+        return ApiException(
+          serverMessage,
+          statusCode: statusCode,
+          ambiguous: ambiguous,
+          data: data is Map<String, dynamic> ? data : null,
+        );
       }
     }
 

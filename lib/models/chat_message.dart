@@ -264,6 +264,7 @@ class ChatThread {
     this.piece,
     this.otherPartyOnline = false,
     this.otherPartyLastActiveAt,
+    this.canMessage = true,
   });
 
   final String id;
@@ -287,6 +288,10 @@ class ChatThread {
   /// Accepted chats only: `Active now` / `Active 5m ago` under the name (18 Dec 2026).
   final bool otherPartyOnline;
   final DateTime? otherPartyLastActiveAt;
+
+  /// False while the other person's account is deactivated, waiting to be deleted or
+  /// deleted: the composer gives way to "This account isn't available." (18 Dec 2026).
+  final bool canMessage;
 
   factory ChatThread.fromJson(Map<String, dynamic> json) {
     final otherParty = json['otherParty'] as Map<String, dynamic>?;
@@ -314,6 +319,7 @@ class ChatThread {
       piece: ChatPiece.fromJson(json['piece']),
       otherPartyOnline: otherParty?['online'] as bool? ?? false,
       otherPartyLastActiveAt: DateTime.tryParse(otherParty?['lastActiveAt'] as String? ?? ''),
+      canMessage: otherParty?['canMessage'] as bool? ?? true,
     );
   }
 }

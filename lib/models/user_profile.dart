@@ -404,10 +404,20 @@ class DeletionBlocker {
 
 /// Whether the account can be deleted now, and what is in the way.
 class DeletionCheck {
-  const DeletionCheck({required this.canDelete, this.blockers = const []});
+  const DeletionCheck({
+    required this.canDelete,
+    this.blockers = const [],
+    bool? canDeactivate,
+    this.canDeactivateAt,
+  }) : canDeactivate = canDeactivate ?? canDelete;
 
   final bool canDelete;
   final List<DeletionBlocker> blockers;
+
+  /// Deactivating asks the same list and is allowed once a week; [canDeactivateAt] is when
+  /// it is allowed again.
+  final bool canDeactivate;
+  final DateTime? canDeactivateAt;
 
   factory DeletionCheck.fromJson(Map<String, dynamic> json) {
     final blockers = (json['blockers'] as List?)
@@ -415,9 +425,12 @@ class DeletionCheck {
             .map(DeletionBlocker.fromJson)
             .toList() ??
         const <DeletionBlocker>[];
+    final canDelete = json['canDelete'] as bool? ?? blockers.isEmpty;
     return DeletionCheck(
-      canDelete: json['canDelete'] as bool? ?? blockers.isEmpty,
+      canDelete: canDelete,
       blockers: blockers,
+      canDeactivate: json['canDeactivate'] as bool? ?? canDelete,
+      canDeactivateAt: DateTime.tryParse(json['canDeactivateAt'] as String? ?? '')?.toLocal(),
     );
   }
 }

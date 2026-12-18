@@ -8,6 +8,7 @@ import '../widgets/auth_ui.dart';
 import '../widgets/studio/studio.dart';
 import 'email_code_page.dart';
 import 'forgot_password_page.dart';
+import 'keep_account_page.dart';
 import 'signup_page.dart';
 
 /// Welcome back (`LoginPassword`): "Welcome back" 28/500, the email 15 Graphite, Password (dots,
@@ -75,7 +76,7 @@ class _LoginPasswordPageState extends State<LoginPasswordPage> {
         showAuthError(context, e);
       }
     } catch (e) {
-      if (mounted) showAuthError(context, e);
+      if (mounted && !openKeepAccountIfPending(context, e)) showAuthError(context, e);
     } finally {
       if (mounted) setState(() => _loading = false);
     }

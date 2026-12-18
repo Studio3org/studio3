@@ -113,7 +113,7 @@ class _Fake implements HttpClientAdapter {
           'success': true,
           'data': {'id': 'p1', 'title': 'Bodies in Color', 'status': 'sold', 'mediaUrl': ''},
         };
-      case 'DELETE /api/user/me':
+      case 'POST /api/user/me/delete':
         if (wrongPassword > 0) {
           wrongPassword--;
           status = 401;
@@ -272,7 +272,7 @@ void main() {
     await tester.pumpWidget(_app());
     await _settle(tester);
 
-    await _tap(tester, _row('Delete account'));
+    await _tap(tester, _row('Deactivate or delete account'));
     expect(find.byType(DeleteAccountPage), findsOneWidget);
     // The server's check (B34), not the app's own reading of orders.
     expect(_server.to('GET', '/api/user/me/deletion-check'), hasLength(1));
@@ -287,22 +287,23 @@ void main() {
     _server.purchaseStatus = 'completed';
     Navigator.of(tester.element(find.byType(DeleteAccountPage))).pop();
     await _settle(tester);
-    await _tap(tester, _row('Delete account'));
+    await _tap(tester, _row('Deactivate or delete account'));
     expect(_server.to('GET', '/api/user/me/deletion-check'), hasLength(2));
     expect(find.text('Finish these first'), findsNothing);
-    expect(find.text('Delete your account?'), findsOneWidget);
+    expect(tester.widget<StudioButton>(_button('Deactivate account')).onPressed, isNotNull);
     expect(tester.widget<StudioButton>(_button('Delete account')).onPressed, isNotNull);
 
     // DELETE and a wrong password: the server says so and nothing is deleted.
     _server.wrongPassword = 1;
     await _tap(tester, _button('Delete account'));
+    expect(find.text('Delete your account?'), findsOneWidget);
     expect(find.text('Type DELETE to confirm.'), findsOneWidget);
     final fields = find.descendant(of: find.byType(BottomSheet), matching: find.byType(TextField));
     await tester.enterText(fields.first, 'DELETE');
     await tester.enterText(fields.last, 'wrong');
     await tester.pump();
     await _tap(tester, _button('Delete account').last);
-    expect(_server.to('DELETE', '/api/user/me').single.body, {'password': 'wrong'});
+    expect(_server.to('POST', '/api/user/me/delete').single.body, {'password': 'wrong'});
     expect(find.text('Password is incorrect.'), findsOneWidget);
     expect(find.byType(DeleteAccountPage), findsOneWidget);
     await tester.pump(const Duration(seconds: 4));
@@ -313,7 +314,7 @@ void main() {
     await tester.enterText(fields.last, 'secret');
     await tester.pump();
     await _tap(tester, _button('Delete account').last);
-    expect(_server.to('DELETE', '/api/user/me').last.body, {'password': 'secret'});
+    expect(_server.to('POST', '/api/user/me/delete').last.body, {'password': 'secret'});
     expect(find.text('Sign-in page'), findsOneWidget);
     expect(find.byType(DeleteAccountPage), findsNothing);
     expect(AuthSession.instance.isLoggedIn, isFalse);

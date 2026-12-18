@@ -34,6 +34,7 @@ import 'utils/app_routes.dart';
 import 'utils/app_state_store.dart';
 import 'utils/profile_navigation.dart';
 import 'theme/app_theme.dart';
+import 'widgets/welcome_back.dart';
 import 'widgets/dismiss_keyboard_on_tap.dart';
 import 'widgets/bottom_nav.dart' show BottomNav, BottomNavIndex;
 import 'screens/login_page.dart';
@@ -476,7 +477,10 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       goProfile: _goProfile,
     );
     _loadProfilePhoto();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _resumePosting());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _resumePosting();
+      if (mounted && AuthSession.instance.isLoggedIn) showWelcomeBack(context);
+    });
   }
 
   /// Testing fix #2 (2 Dec 2026): iPhone ends the app when photo access is changed in

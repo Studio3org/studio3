@@ -90,11 +90,11 @@ void main() {
     expect(find.text('Log out?'), findsNothing);
   });
 
-  testWidgets('Delete account opens its page (SettingsDelete)', (tester) async {
+  testWidgets('Deactivate or delete account opens its page (SettingsDelete)', (tester) async {
     setBoardViewport(tester, height: 2400);
     await tester.pumpWidget(_app(const ProfileSettingsPage()));
     await _loaded(tester);
-    await tester.tap(find.text('Delete account'));
+    await tester.tap(find.text('Deactivate or delete account'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
     expect(find.byType(DeleteAccountPage), findsOneWidget);

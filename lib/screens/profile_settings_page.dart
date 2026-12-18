@@ -25,7 +25,7 @@ import 'selling_settings_page.dart';
 /// Back and "Settings"; Mono sections Account, Selling, Buying, App, Help; rows 16 with the value
 /// in Graphite and a chevron. Sellers see Seller profile (On), Sales, Insights and Payouts
 /// ("Finish setup" in red until Stripe can pay them); everyone else one Start selling row (seller
-/// setup, Flow 11). Then Log out, Delete account in red, and the app version in Mono.
+/// setup, Flow 11). Then Log out, Deactivate or delete account in red, and the app version in Mono.
 ///
 /// Rows the board doesn't draw (plan section 0.3): Appearance under App. (Series moved to the
 /// profile, testing fix #19.) Edit profile is the button on the profile; the visibility, follow
@@ -309,7 +309,7 @@ class _ProfileSettingsPageState extends State<ProfileSettingsPage> {
                 const SizedBox(height: 28),
                 SettingsRow(label: 'Log out', chevron: false, onTap: _confirmLogout),
                 SettingsRow(
-                  label: 'Delete account',
+                  label: 'Deactivate or delete account',
                   labelColor: c.alert,
                   chevron: false,
                   onTap: () => openDeleteAccount(context),

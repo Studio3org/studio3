@@ -1,4 +1,5 @@
 import '../models/auth_user.dart';
+import 'account_return.dart';
 import 'api_client.dart';
 import 'api_exception.dart';
 import 'auth_session.dart';
@@ -36,11 +37,29 @@ class AuthService {
   }
 
   /// Signs in with an emailed login code (B30), as [login] does with a password.
+  ///
+  /// Throws [AccountPendingDeletion] when the account is waiting to be deleted.
   Future<AuthUser> loginWithCode(String email, String code) async {
-    final json = await _api.post(
-      '/api/auth/otp/verify',
-      body: {'email': email.trim(), 'otp': code, 'purpose': 'login'},
+    final json = await _signIn(
+      () => _api.post('/api/auth/otp/verify', body: {'email': email.trim(), 'otp': code, 'purpose': 'login'}),
     );
+    return _persistAuthResponse(json);
+  }
+
+  /// A sign-in call, with an account waiting to be deleted turned into [AccountPendingDeletion].
+  Future<Map<String, dynamic>> _signIn(Future<Map<String, dynamic>> Function() call) async {
+    try {
+      return await call();
+    } on ApiException catch (e) {
+      final pending = AccountPendingDeletion.from(e);
+      if (pending != null) throw pending;
+      rethrow;
+    }
+  }
+
+  /// Keep account: cancels the deletion and signs in (`POST /api/auth/restore-account`).
+  Future<AuthUser> restoreAccount(String restoreToken) async {
+    final json = await _api.post('/api/auth/restore-account', body: {'restoreToken': restoreToken});
     return _persistAuthResponse(json);
   }
 
@@ -110,10 +129,10 @@ class AuthService {
     required String identifier,
     required String password,
   }) async {
-    final json = await _api.post('/api/auth/login', body: {
-      'username': identifier.trim(),
-      'password': password,
-    });
+    final json = await _signIn(() => _api.post('/api/auth/login', body: {
+          'username': identifier.trim(),
+          'password': password,
+        }));
     return _persistAuthResponse(json);
   }
 
@@ -150,13 +169,14 @@ class AuthService {
         : 'Logged out of all other devices.';
   }
 
-  /// Permanently deletes the account and its data (Google Play / App Store account-deletion
-  /// requirement; the public instructions live at https://studio-3.co/delete-account). The
-  /// server rejects this with a 400 (surfaced via [ApiException]) if active listings or
-  /// in-progress orders make deletion unsafe right now — the caller should show that
-  /// message rather than clearing the session.
-  Future<void> deleteAccount(String password) async {
-    await _api.delete('/api/user/me', body: {'password': password});
+  /// Deletes the account (Google Play / App Store account-deletion requirement; the public
+  /// instructions live at https://studio-3.co/delete-account): hidden now, deleted for good
+  /// after 30 days unless they log back in and keep it. With [deactivate], hidden until the
+  /// next login instead. The server refuses (surfaced via [ApiException]) a wrong password,
+  /// anything still in progress, or a second deactivation within a week; the session is only
+  /// cleared once it succeeds.
+  Future<void> deleteAccount(String password, {bool deactivate = false, String? reason}) async {
+    await AccountReturn.instance.leave(delete: !deactivate, password: password, reason: reason);
     await _session.clear();
   }
 
@@ -168,6 +188,7 @@ class AuthService {
       throw ApiException('Invalid auth response from server');
     }
     final user = AuthUser.fromJson(userJson);
+    AccountReturn.instance.noteSignIn(data);
     // Anything cached while browsing as a guest (feeds without this
     // account's likes/saves/follows) must not be served to the new session.
     await CacheService.instance.clearAll();

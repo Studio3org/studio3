@@ -9,6 +9,7 @@ import '../utils/app_routes.dart';
 import '../widgets/auth_ui.dart';
 import '../widgets/studio_loading.dart';
 import 'forgot_password_page.dart';
+import 'keep_account_page.dart';
 
 /// What an emailed code is for on [EmailCodePage].
 enum EmailCodePurpose {
@@ -134,6 +135,7 @@ class _EmailCodePageState extends State<EmailCodePage> {
       }
     } catch (e) {
       if (!mounted) return;
+      if (openKeepAccountIfPending(context, e)) return;
       setState(() {
         if (isWrongCodeError(e)) _wrongCount++;
         _error = _codeExpired

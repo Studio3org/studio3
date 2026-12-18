@@ -193,7 +193,7 @@ void main() {
           'Purchases', 'Payment and shipping',
           'Notifications', 'Privacy', 'Appearance',
           'Help', 'Terms and policies',
-          'Log out', 'Delete account',
+          'Log out', 'Deactivate or delete account',
         ]);
         final account = tester.widget<Text>(find.text('Account').first);
         expect((account.style!.fontSize, account.style!.color), (16, c.textPrimary));
@@ -201,7 +201,7 @@ void main() {
         expect(find.text('On'), findsOneWidget);
         expect(find.text('Orders, auction wins and tickets'), findsOneWidget);
         expect(tester.widget<Text>(find.text('Finish setup')).style!.color, c.alert);
-        expect(tester.widget<Text>(find.text('Delete account')).style!.color, c.alert);
+        expect(tester.widget<Text>(find.text('Deactivate or delete account')).style!.color, c.alert);
         expect(tester.widget<Text>(find.text('Log out')).style!.color, c.textPrimary);
         final version = tester.widget<Text>(find.text('Studio 3 · $kAppVersion'));
         expect(version.style!.fontFamily, contains('Mono'));
@@ -757,7 +757,7 @@ void main() {
         await tester.pump();
         final title = tester.widget<Text>(find.text('Finish these first')).style!;
         expect((title.fontSize, title.fontWeight, title.color), (24, FontWeight.w500, c.textPrimary));
-        expect(find.text('Your account can be deleted once nothing is in progress.'), findsOneWidget);
+        expect(find.text('Your account can be deactivated or deleted once nothing is in progress.'), findsOneWidget);
         final rows = tester.widgetList<SettingsRow>(find.byType(SettingsRow)).toList();
         expect(rows.map((r) => r.label), [
           'An auction of yours has bids. Wait for it to close.',
@@ -771,6 +771,7 @@ void main() {
           findsOneWidget,
         );
         expect(tester.widget<StudioButton>(find.widgetWithText(StudioButton, 'Delete account')).onPressed, isNull);
+        expect(tester.widget<StudioButton>(find.widgetWithText(StudioButton, 'Deactivate account')).onPressed, isNull);
       });
     }
 
@@ -779,9 +780,9 @@ void main() {
       await tester.pumpWidget(_app(const DeleteAccountPage(debugCheck: DeletionCheck(canDelete: true))));
       await tester.pump();
       expect(find.text('Finish these first'), findsNothing);
-      expect(find.text('Delete your account?'), findsOneWidget);
       await tester.tap(find.widgetWithText(StudioButton, 'Delete account'));
       await tester.pumpAndSettle();
+      expect(find.text('Delete your account?'), findsOneWidget);
       expect(find.text('Type DELETE to confirm.'), findsOneWidget);
       StudioButton confirm() => tester.widget<StudioButton>(find.widgetWithText(StudioButton, 'Delete account').last);
       expect(confirm().onPressed, isNull);

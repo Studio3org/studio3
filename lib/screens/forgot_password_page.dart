@@ -6,6 +6,7 @@ import '../utils/app_routes.dart';
 import '../utils/auth_validators.dart';
 import '../widgets/auth_ui.dart';
 import '../widgets/studio/studio.dart';
+import 'keep_account_page.dart';
 
 enum _ResetStep { email, sent, reset }
 
@@ -102,7 +103,7 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
       if (!mounted) return;
       Navigator.pushNamedAndRemoveUntil(context, resolvePostAuthRoute(), (_) => false);
     } catch (e) {
-      if (mounted) showAuthError(context, e);
+      if (mounted && !openKeepAccountIfPending(context, e)) showAuthError(context, e);
     } finally {
       if (mounted) setState(() => _loading = false);
     }

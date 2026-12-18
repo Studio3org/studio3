@@ -88,6 +88,9 @@ class _ConversationThreadPageState extends State<ConversationThreadPage> with Wi
 
   /// `Active now` / `Active 5m ago` under the name (accepted chats only, 18 Dec 2026).
   bool _otherOnline = false;
+
+  /// False while their account is hidden or deleted (18 Dec 2026).
+  bool _canMessage = true;
   DateTime? _otherLastActive;
 
   /// Moves "Active 5m ago" along while the chat stays open.
@@ -353,6 +356,7 @@ class _ConversationThreadPageState extends State<ConversationThreadPage> with Wi
     _replaceMessagesFromThread(thread);
     _muted = thread.muted;
     _otherOnline = thread.otherPartyOnline;
+    _canMessage = thread.canMessage;
     _otherLastActive = thread.otherPartyLastActiveAt ?? _otherLastActive;
     // The thread's own piece wins: a chat already under way keeps what it began with.
     _piece = thread.piece;
@@ -881,6 +885,8 @@ class _ConversationThreadPageState extends State<ConversationThreadPage> with Wi
                   child: AcceptDeclineButtons(busy: _busy, onAccept: _accept, onDecline: _decline),
                 ),
               )
+            else if (!_canMessage)
+              const _UnavailableNote()
             else
               _Composer(
                 controller: _textController,
@@ -1286,6 +1292,27 @@ class _TypingBubble extends StatelessWidget {
 /// Composer (`Conversation`): 1 px Line above, 10 12 padding; + (40) attaches a photo or video; a
 /// 42 Surface pill field ("Message", 15); a 40 round send, Line until there is text, then
 /// Ink.
+/// In place of the composer when the other person's account is deactivated, waiting to be
+/// deleted or deleted: the chat stays readable, nothing can be sent.
+class _UnavailableNote extends StatelessWidget {
+  const _UnavailableNote();
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.studio;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(20, 14, 20, MediaQuery.viewPaddingOf(context).bottom + 18),
+      child: Center(
+        child: Text(
+          "This account isn't available.",
+          textAlign: TextAlign.center,
+          style: StudioType.body14(color: c.textSecondary),
+        ),
+      ),
+    );
+  }
+}
+
 /// Above the composer while a request the user sent waits on the other person.
 class _RequestSentNote extends StatelessWidget {
   const _RequestSentNote({required this.name});
