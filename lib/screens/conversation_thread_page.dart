@@ -61,6 +61,11 @@ class ConversationThreadPage extends StatefulWidget {
   final String? otherPartyId;
   final String? otherPartyUsername;
   final String otherPartyName;
+
+  /// The least time between two catch-up fetches of an open chat (resume, reconnect and the
+  /// network coming back often arrive together). Tests set it to zero.
+  @visibleForTesting
+  static Duration catchUpGap = const Duration(seconds: 3);
   final String? otherPartyAvatarUrl;
   final String initialStatus;
 
@@ -78,8 +83,18 @@ class ConversationThreadPage extends StatefulWidget {
   State<ConversationThreadPage> createState() => _ConversationThreadPageState();
 }
 
-class _ConversationThreadPageState extends State<ConversationThreadPage> {
+class _ConversationThreadPageState extends State<ConversationThreadPage> with WidgetsBindingObserver {
   final List<ChatMessage> _messages = [];
+
+  /// `Active now` / `Active 5m ago` under the name (accepted chats only, 18 Dec 2026).
+  bool _otherOnline = false;
+  DateTime? _otherLastActive;
+
+  /// Moves "Active 5m ago" along while the chat stays open.
+  Timer? _activeTick;
+
+  /// When the chat last fetched itself to catch up (see [_catchUp]).
+  DateTime? _lastCatchUp;
   bool _loading = true;
   /// A photo or video is uploading. Text never waits on this or on another text (see
   /// [_sendText]).
@@ -119,6 +134,7 @@ class _ConversationThreadPageState extends State<ConversationThreadPage> {
     final id = _conversationId;
     if (id != null) {
       _showCached(id);
+      _lastCatchUp = DateTime.now();
       _load();
       _joinLiveUpdates();
     } else {
@@ -172,10 +188,45 @@ class _ConversationThreadPageState extends State<ConversationThreadPage> {
     ChatSocketService.instance.onTypingStart(_onTypingStart);
     ChatSocketService.instance.onTypingStop(_onTypingStop);
     ChatSocketService.instance.onConversationRead(_onConversationRead);
+    ChatSocketService.instance.onPresenceUpdate(_onPresence);
+    // Back from a network switch, a lock screen or the background: fetch what was sent while
+    // the connection was down (live messages only cover what comes after).
+    ChatSocketService.instance.addConnectedHook(_catchUp);
+    WidgetsBinding.instance.addObserver(this);
+    _activeTick = Timer.periodic(const Duration(minutes: 1), (_) {
+      if (mounted && !_otherOnline && _otherLastActive != null) setState(() {});
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _catchUp();
+  }
+
+  /// Refreshes the open chat over what is on screen (no spinner; bubbles still sending stay).
+  /// Only while the chat is the screen in front: fetching it marks it read. At most once in
+  /// 3 s, as a resume, a reconnect and the network coming back often arrive together.
+  void _catchUp() {
+    if (!mounted || _conversationId == null || _loading) return;
+    if (!(ModalRoute.of(context)?.isCurrent ?? true)) return;
+    final now = DateTime.now();
+    final last = _lastCatchUp;
+    if (last != null && now.difference(last) < ConversationThreadPage.catchUpGap) return;
+    _lastCatchUp = now;
+    unawaited(_load());
+  }
+
+  void _onPresence(String userId, bool online, DateTime? lastActiveAt) {
+    if (!mounted || userId.isEmpty || userId != _otherPartyId) return;
+    setState(() {
+      _otherOnline = online;
+      _otherLastActive = lastActiveAt ?? _otherLastActive;
+    });
   }
 
   @override
   void dispose() {
+    _activeTick?.cancel();
     final id = _joinedId;
     if (id != null) {
       // Only this page's own listeners: the inbox list and the home dot listen too.
@@ -185,6 +236,9 @@ class _ConversationThreadPageState extends State<ConversationThreadPage> {
       ChatSocketService.instance.offTypingStart(_onTypingStart);
       ChatSocketService.instance.offTypingStop(_onTypingStop);
       ChatSocketService.instance.offConversationRead(_onConversationRead);
+      ChatSocketService.instance.offPresenceUpdate(_onPresence);
+      ChatSocketService.instance.removeConnectedHook(_catchUp);
+      WidgetsBinding.instance.removeObserver(this);
     }
     _typingStopTimer?.cancel();
     _textController.removeListener(_onTextChanged);
@@ -292,9 +346,14 @@ class _ConversationThreadPageState extends State<ConversationThreadPage> {
     _scrollToBottom();
   }
 
+  String? get _activeLabel =>
+      activeStatusLabel(online: _otherOnline, lastActiveAt: _otherLastActive);
+
   void _applyThread(ChatThread thread) {
     _replaceMessagesFromThread(thread);
     _muted = thread.muted;
+    _otherOnline = thread.otherPartyOnline;
+    _otherLastActive = thread.otherPartyLastActiveAt ?? _otherLastActive;
     // The thread's own piece wins: a chat already under way keeps what it began with.
     _piece = thread.piece;
   }
@@ -733,10 +792,12 @@ class _ConversationThreadPageState extends State<ConversationThreadPage> {
                                       color: c.textPrimary,
                                     ),
                                   ),
-                                  if (_displayUsername.isNotEmpty) ...[
+                                  // Instagram-style: "Active now" / "Active 5m ago" when
+                                  // known, otherwise the handle.
+                                  if (_activeLabel != null || _displayUsername.isNotEmpty) ...[
                                     const SizedBox(height: 1),
                                     Text(
-                                      _displayUsername,
+                                      _activeLabel ?? _displayUsername,
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: StudioType.caption12(color: c.textSecondary),

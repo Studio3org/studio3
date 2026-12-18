@@ -20,6 +20,7 @@ import 'services/stripe_setup.dart';
 import 'services/auth_session.dart';
 import 'services/cache_service.dart';
 import 'services/connectivity_service.dart';
+import 'services/chat_service.dart';
 import 'services/chat_socket_service.dart';
 import 'services/deep_link_service.dart';
 import 'services/device_service.dart';
@@ -246,6 +247,16 @@ class AuthGate extends StatefulWidget {
 
 class _AuthGateState extends State<AuthGate> {
   bool _deviceRegistered = false;
+  Timer? _chatWarmDebounce;
+
+  /// A message arrived live: refresh the kept chat list so Messages opens on it (debounced, so
+  /// a burst of messages is one refresh).
+  void _onMessageForWarmUp(String conversationId, Object message) {
+    _chatWarmDebounce?.cancel();
+    _chatWarmDebounce = Timer(const Duration(seconds: 2), () {
+      unawaited(ChatService.instance.warmUp(force: true));
+    });
+  }
   late bool _wasLoggedIn = AuthSession.instance.isLoggedIn;
   bool _termsPromptOpen = false;
 
@@ -261,6 +272,7 @@ class _AuthGateState extends State<AuthGate> {
 
   @override
   void dispose() {
+    _chatWarmDebounce?.cancel();
     AuthSession.instance.removeListener(_onSessionChanged);
     DeepLinkService.instance.dispose();
     PushRouterService.instance.dispose();
@@ -289,6 +301,10 @@ class _AuthGateState extends State<AuthGate> {
       // is the one that registers with APNs, so registration waits for it too.
       _startPush();
       ChatSocketService.instance.connect();
+      // Messages ready before it is opened (Instagram-style): the list, requests and recent
+      // chats are fetched now, and the list again whenever a message arrives.
+      ChatSocketService.instance.onNewMessage(_onMessageForWarmUp);
+      unawaited(ChatService.instance.warmUp());
       // One hook for the app's life (it used to be added again on every sign-in). Network
       // back: make sure the socket is up with a current token.
       ConnectivityService.instance.removeReconnectHook(_ensureSocket);
@@ -296,6 +312,8 @@ class _AuthGateState extends State<AuthGate> {
     }
     if (!session.isLoggedIn) {
       _deviceRegistered = false;
+      _chatWarmDebounce?.cancel();
+      ChatService.instance.resetWarmUp();
       ChatSocketService.instance.disconnect();
       // An account is required, so signed out always means sign-in. Without that rule,
       // starting signed out is a guest browsing, and only a session that ends while the app
@@ -570,6 +588,8 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       // Back from the background: the socket's token has likely expired (15 minutes) and
       // the connection may have dropped. Refresh and reconnect as needed.
       unawaited(ChatSocketService.instance.ensureConnected());
+      // Messages may have arrived while away: have the list ready before Messages opens.
+      unawaited(ChatService.instance.warmUp());
     }
   }
 

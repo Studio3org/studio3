@@ -100,11 +100,26 @@ class ChatsBodyState extends State<ChatsBody> {
     _load();
     _loadRequests();
     ChatSocketService.instance.onNewMessage(_onLiveMessage);
+    ChatSocketService.instance.onPresenceUpdate(_onPresence);
+  }
+
+  /// Someone opened or left the app: their row's green dot follows at once.
+  void _onPresence(String userId, bool online, DateTime? lastActiveAt) {
+    if (!mounted || userId.isEmpty) return;
+    var changed = false;
+    for (var i = 0; i < _conversations.length; i++) {
+      final row = _conversations[i];
+      if (row.otherPartyId != userId || row.otherPartyOnline == online) continue;
+      _conversations[i] = row.copyWith(otherPartyOnline: online, otherPartyLastActiveAt: lastActiveAt);
+      changed = true;
+    }
+    if (changed) setState(() {});
   }
 
   @override
   void dispose() {
     ChatSocketService.instance.offNewMessage(_onLiveMessage);
+    ChatSocketService.instance.offPresenceUpdate(_onPresence);
     _reloadDebounce?.cancel();
     _scrollController.removeListener(_onScroll);
     _scrollController.dispose();
@@ -466,7 +481,31 @@ class ConversationRow extends StatelessWidget {
           padding: const EdgeInsets.symmetric(vertical: 12),
           child: Row(
             children: [
-              StudioAvatar(url: conversation.otherPartyAvatarUrl, size: 56),
+              // Green dot when they have the app open now (accepted chats only), as on
+              // Instagram.
+              Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  StudioAvatar(url: conversation.otherPartyAvatarUrl, size: 56),
+                  if (conversation.otherPartyOnline)
+                    Positioned(
+                      right: 0,
+                      bottom: 0,
+                      child: Semantics(
+                        label: 'Active now',
+                        child: Container(
+                          width: 16,
+                          height: 16,
+                          decoration: BoxDecoration(
+                            color: c.available,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: c.background, width: 2.5),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(

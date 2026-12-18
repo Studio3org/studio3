@@ -127,7 +127,9 @@ void main() {
       const MethodChannel('plugins.flutter.io/path_provider'),
       (call) async => _files.path,
     );
-    await CacheService.instance.init();
+    // In memory: a disk write the chat starts under the test's fake clock never finishes, and
+    // the next cache call (tearDown's clearAll) then waits on it forever.
+    await CacheService.instance.initInMemory();
   });
 
   setUp(() {
@@ -207,6 +209,11 @@ void main() {
 
       expect(find.byType(StudioLoadingBody), findsNothing, reason: 'no spinner over a kept copy');
       expect(find.text('Is it still available?'), findsOneWidget);
+      // The refresh leaves after a few async steps of the client: let them run (the gate still
+      // holds the answer, so the kept copy is what's on screen).
+      await settle(tester);
+      expect(find.text('Is it still available?'), findsOneWidget);
+      expect(find.text('Yes, it is'), findsNothing);
       expect(server.requests, contains('GET /api/conversations/c1'), reason: 'still refreshed (and marked read)');
 
       gate.complete();

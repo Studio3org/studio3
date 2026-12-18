@@ -1,5 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import 'package:hive_flutter/hive_flutter.dart';
 
@@ -43,6 +46,15 @@ class CacheService {
       await Hive.deleteBoxFromDisk(_boxName);
       _box = await Hive.openBox<String>(_boxName);
     }
+  }
+
+  /// Tests: the same cache, held in memory instead of on disk. A widget test runs on a fake
+  /// clock, and a real disk write started from a screen (the chat keeps every thread it opens)
+  /// never finishes there, so the next cache call waits on it forever.
+  @visibleForTesting
+  Future<void> initInMemory() async {
+    await _box?.close();
+    _box = await Hive.openBox<String>('${_boxName}_test', bytes: Uint8List(0));
   }
 
   /// Cache-first-then-refresh helper.

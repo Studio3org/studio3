@@ -1,7 +1,10 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
+
 import '../models/chat_message.dart';
 import 'api_client.dart';
+import 'auth_session.dart';
 import 'cache_service.dart';
 
 class ConversationInboxPage {
@@ -55,6 +58,64 @@ class ChatService {
     } catch (_) {
       return null; // a copy that no longer reads is only a missed head start
     }
+  }
+
+  // ---------------------------------------------------------------- preloading
+
+  /// How often [warmUp] may run on its own (app start, back from the background).
+  static const warmUpEvery = Duration(minutes: 1);
+
+  /// How many recent chats [warmUp] keeps ready to open.
+  static const warmThreads = 5;
+
+  DateTime? _lastWarm;
+  Future<void>? _warming;
+
+  @visibleForTesting
+  DateTime Function() clock = DateTime.now;
+
+  /// Gets Messages ready before it is opened, like Instagram: the chat list, message
+  /// requests and the most recent chats are fetched in the background into the copies
+  /// Messages and a chat open on ([peekInbox], [peekRequests], [peekThread]). Then even
+  /// the first open, on a new account too, shows at once instead of waiting on the server.
+  ///
+  /// A chat with unread messages is never fetched here: opening a chat marks it read and
+  /// tells the other person it was seen, which must wait for the user to actually open it.
+  /// A chat whose kept copy is already as new as its last message is skipped.
+  ///
+  /// Runs at most every [warmUpEvery] unless [force] (a new message arrived); never throws.
+  Future<void> warmUp({bool force = false}) {
+    if (!AuthSession.instance.isLoggedIn) return Future.value();
+    final running = _warming;
+    if (running != null) return running;
+    final last = _lastWarm;
+    if (!force && last != null && clock().difference(last) < warmUpEvery) return Future.value();
+    _lastWarm = clock();
+    return _warming = _warm().whenComplete(() => _warming = null);
+  }
+
+  Future<void> _warm() async {
+    ConversationInboxPage? inbox;
+    await Future.wait<void>([
+      getInbox().then((page) => inbox = page, onError: (Object _) {}),
+      listRequests().then((_) {}, onError: (Object _) {}),
+    ]);
+    final items = inbox?.items ?? const <ConversationSummary>[];
+    final cache = CacheService.instance;
+    for (final chat in items.where((c) => !c.unread).take(warmThreads)) {
+      final saved = cache.savedAt(threadCacheKey(chat.id));
+      if (saved != null && !saved.isBefore(chat.updatedAt)) continue;
+      try {
+        await getThread(chat.id);
+      } catch (_) {
+        // Offline or refused: that chat just loads when opened.
+      }
+    }
+  }
+
+  /// Signed out: the next account warms up from scratch.
+  void resetWarmUp() {
+    _lastWarm = null;
   }
 
   ConversationInboxPage _pageOf(Map<String, dynamic> json) {

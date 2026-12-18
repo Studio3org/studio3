@@ -86,6 +86,21 @@ class ChatSocketService {
 
   bool get isConnected => _conn?.connected ?? false;
 
+  /// While connected the app tells the server it is still here, so the people it chats with
+  /// see "Active now"; a connection that stops pinging lapses there after 75 s.
+  static const presencePingEvery = Duration(seconds: 30);
+  Timer? _presencePing;
+
+  /// Called on every (re)connect, after the rooms are joined again: an open chat fetches
+  /// what was sent while the connection was down (a network switch, the phone locked).
+  final List<void Function()> _connectedHooks = [];
+
+  void addConnectedHook(void Function() hook) {
+    if (!_connectedHooks.contains(hook)) _connectedHooks.add(hook);
+  }
+
+  void removeConnectedHook(void Function() hook) => _connectedHooks.remove(hook);
+
   /// Opens the connection with the session's token. A no-op when a connection with that
   /// same token already exists (it reconnects by itself) unless [force] is set.
   void connect({bool force = false}) {
@@ -104,7 +119,15 @@ class ChatSocketService {
     );
     _conn = conn;
     conn.on('connect', (_) {
-      if (identical(_conn, conn)) _rejoinRooms();
+      if (!identical(_conn, conn)) return;
+      _rejoinRooms();
+      _presencePing?.cancel();
+      _presencePing = Timer.periodic(presencePingEvery, (_) {
+        if (identical(_conn, conn)) _emitIfConnected('presence:ping', const {});
+      });
+      for (final hook in List.of(_connectedHooks)) {
+        hook();
+      }
     });
     conn.on('connect_error', (_) {
       if (identical(_conn, conn)) unawaited(_recoverFromConnectError());
@@ -144,6 +167,9 @@ class ChatSocketService {
   }
 
   void disconnect() {
+    _presencePing?.cancel();
+    _presencePing = null;
+    _connectedHooks.clear();
     _conn?.dispose();
     _conn = null;
     _connToken = null;
@@ -376,10 +402,16 @@ class ChatSocketService {
 
   void offTypingStop([Object? callback]) => _removeListener('typing:stop', callback);
 
-  void onPresenceUpdate(void Function(String userId, bool online) callback) {
+  /// Someone you have an accepted chat with opened or left the app (the server sends it to
+  /// no one else). [lastActiveAt] is when they were last active, for "Active 5m ago".
+  void onPresenceUpdate(void Function(String userId, bool online, DateTime? lastActiveAt) callback) {
     _addListener('presence:update', callback, (data) {
       final json = Map<String, dynamic>.from(data as Map);
-      callback(json['userId'] as String? ?? '', json['online'] as bool? ?? false);
+      callback(
+        json['userId'] as String? ?? '',
+        json['online'] as bool? ?? false,
+        DateTime.tryParse(json['lastActiveAt'] as String? ?? ''),
+      );
     });
   }
 

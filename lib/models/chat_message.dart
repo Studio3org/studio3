@@ -91,6 +91,8 @@ class ConversationSummary {
     this.muted = false,
     this.piece,
     this.matchPreview,
+    this.otherPartyOnline = false,
+    this.otherPartyLastActiveAt,
   });
 
   final String id;
@@ -113,6 +115,11 @@ class ConversationSummary {
   /// shows (BACKEND_CHANGES B10). Null when only the name matched.
   final String? matchPreview;
 
+  /// Accepted chats only: the other person has the app open now / when they last did
+  /// (`Active now` / `Active 5m ago`, 18 Dec 2026).
+  final bool otherPartyOnline;
+  final DateTime? otherPartyLastActiveAt;
+
   factory ConversationSummary.fromJson(Map<String, dynamic> json) {
     final otherParty = json['otherParty'] as Map<String, dynamic>?;
     return ConversationSummary(
@@ -129,6 +136,8 @@ class ConversationSummary {
       muted: json['muted'] as bool? ?? false,
       piece: ChatPiece.fromJson(json['piece']),
       matchPreview: json['matchPreview'] as String?,
+      otherPartyOnline: otherParty?['online'] as bool? ?? false,
+      otherPartyLastActiveAt: DateTime.tryParse(otherParty?['lastActiveAt'] as String? ?? ''),
     );
   }
 
@@ -143,6 +152,8 @@ class ConversationSummary {
     bool? muted,
     String? preview,
     DateTime? updatedAt,
+    bool? otherPartyOnline,
+    DateTime? otherPartyLastActiveAt,
   }) {
     return ConversationSummary(
       id: id,
@@ -157,8 +168,23 @@ class ConversationSummary {
       muted: muted ?? this.muted,
       piece: piece,
       matchPreview: matchPreview,
+      otherPartyOnline: otherPartyOnline ?? this.otherPartyOnline,
+      otherPartyLastActiveAt: otherPartyLastActiveAt ?? this.otherPartyLastActiveAt,
     );
   }
+}
+
+/// "Active now" / "Active 5m ago" / "Active 3h ago" under a chat's name, as on Instagram.
+/// Null when nothing should show: never active, or more than a day ago.
+String? activeStatusLabel({required bool online, DateTime? lastActiveAt, DateTime? now}) {
+  if (online) return 'Active now';
+  final last = lastActiveAt;
+  if (last == null) return null;
+  final ago = (now ?? DateTime.now()).difference(last);
+  if (ago.isNegative || ago.inMinutes < 1) return 'Active just now';
+  if (ago.inMinutes < 60) return 'Active ${ago.inMinutes}m ago';
+  if (ago.inHours < 24) return 'Active ${ago.inHours}h ago';
+  return null;
 }
 
 /// A single message in a chat thread. `body` and/or `imageUrl` may be set.
@@ -236,6 +262,8 @@ class ChatThread {
     required this.messages,
     this.muted = false,
     this.piece,
+    this.otherPartyOnline = false,
+    this.otherPartyLastActiveAt,
   });
 
   final String id;
@@ -255,6 +283,10 @@ class ChatThread {
 
   /// The piece the chat started from (B9): the "About this piece" card at the top.
   final ChatPiece? piece;
+
+  /// Accepted chats only: `Active now` / `Active 5m ago` under the name (18 Dec 2026).
+  final bool otherPartyOnline;
+  final DateTime? otherPartyLastActiveAt;
 
   factory ChatThread.fromJson(Map<String, dynamic> json) {
     final otherParty = json['otherParty'] as Map<String, dynamic>?;
@@ -280,6 +312,8 @@ class ChatThread {
           : const [],
       muted: json['muted'] as bool? ?? false,
       piece: ChatPiece.fromJson(json['piece']),
+      otherPartyOnline: otherParty?['online'] as bool? ?? false,
+      otherPartyLastActiveAt: DateTime.tryParse(otherParty?['lastActiveAt'] as String? ?? ''),
     );
   }
 }
