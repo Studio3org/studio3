@@ -117,12 +117,26 @@ class _EventPageState extends State<EventPage> with ScrollsToTopOnDoubleTap<Even
       return;
     }
     _browse = EventService.instance.peekBrowseCached();
+    if (_browse != null) _loading = false;
     // Today's narrowed view as it was last seen, so the first paint already matches what
     // the server will send (the Featured pick, the categories) instead of changing under the
     // user a moment later.
     _adoptKeptView(rebuild: false);
-    _load();
-    _refine();
+    _open();
+  }
+
+  /// One request on open (B54). The tab opens on Home / Near me with no search, whose
+  /// narrowed answer is everything coming up: it also stands in for the whole tab, which used
+  /// to be asked for separately at the same moment (7 queries a time on the server, twice).
+  /// Only if it fails does the whole tab ask on its own, for its error and Try again.
+  Future<void> _open() async {
+    if (widget.debugRefine != null) {
+      // Tests that answer the narrowed view themselves keep the whole tab's own request.
+      _load();
+      _refine();
+      return;
+    }
+    if (!await _refine() && mounted) _load();
   }
 
   /// The view on screen: range, place and search.
@@ -139,9 +153,11 @@ class _EventPageState extends State<EventPage> with ScrollsToTopOnDoubleTap<Even
   /// Ask the server for the range, place and search shown (B23). A later call wins; a
   /// failure keeps what is on screen, which the same rules already narrow here. Today's kept
   /// copy of the view, if any, paints first.
-  Future<void> _refine() async {
+  ///
+  /// True when the answer also filled in the whole tab (Home / Near me, no search: [_open]).
+  Future<bool> _refine() async {
     final debug = widget.debugRefine;
-    if (debug == null && widget.debugBrowse != null) return;
+    if (debug == null && widget.debugBrowse != null) return false;
     _adoptKeptView();
     final call = ++_refineCalls;
     final q = _search.text.trim();
@@ -150,6 +166,8 @@ class _EventPageState extends State<EventPage> with ScrollsToTopOnDoubleTap<Even
     final to = _range.endFrom(_now);
     final city = _place == 'Near me' ? null : _place;
     final cacheAs = _cacheKey;
+    // Home / Near me without a search is the whole tab (see [_open]).
+    final wholeTab = debug == null && _range == EventRange.home && city == null && q.isEmpty;
     final requestedAt = DateTime.now();
     try {
       final next = debug != null
@@ -161,17 +179,27 @@ class _EventPageState extends State<EventPage> with ScrollsToTopOnDoubleTap<Even
               q: q.isEmpty ? null : q,
               limit: 50,
               cacheAs: cacheAs,
+              keepAsWholeTab: wholeTab,
               near: await KnownPosition.get(),
             );
       if (debug == null) _absorbSaved(next, requestedAt);
-      if (mounted && call == _refineCalls) {
-        setState(() {
+      if (!mounted) return wholeTab;
+      setState(() {
+        if (wholeTab) {
+          // Everything coming up, whichever view is on screen by now.
+          _browse = next;
+          _loading = false;
+          _error = null;
+        }
+        if (call == _refineCalls) {
           _refined = next;
           _refinedFor = view;
-        });
-      }
+        }
+      });
+      return wholeTab;
     } catch (_) {
       // Keep the cached tab.
+      return false;
     }
   }
 

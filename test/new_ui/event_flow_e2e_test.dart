@@ -350,9 +350,9 @@ void main() {
       MaterialApp(theme: AppTheme.light, home: EventPage(debugNow: _now)),
     );
     await _settle(tester);
-    // The tab as a whole, then narrowed on the server to All, where it opens (BACKEND_CHANGES
-    // B23; All since 1 Dec 2026).
-    expect(_server.count0('GET', '/api/events/browse'), 2);
+    // One request: the tab opens on All, narrowed on the server (BACKEND_CHANGES B23; All since
+    // 1 Dec 2026), and that answer is the whole tab too (B54; it used to be asked for twice).
+    expect(_server.count0('GET', '/api/events/browse'), 1);
     await _tap(tester, find.text('This week').first);
 
     // The event on the tab opens its page, which loads the full event.

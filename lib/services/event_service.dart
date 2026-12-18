@@ -39,7 +39,9 @@ class EventService {
   /// server (BACKEND_CHANGES B23). With none of them, everything coming up.
   ///
   /// With [cacheAs], the answer is also kept under that key (see [browseViewKey]), so the tab
-  /// can paint the same narrowed view next time before the network answers.
+  /// can paint the same narrowed view next time before the network answers. With
+  /// [keepAsWholeTab], it is also kept as the whole tab ([browseCached]'s copy): Home / Near me
+  /// without a search is everything coming up, so the tab opens on one request, not two (B54).
   ///
   /// [near] is where the viewer is, for Home's order (B47); without it the server uses the
   /// location on their account, if any.
@@ -50,6 +52,7 @@ class EventService {
     String? q,
     int? limit,
     String? cacheAs,
+    bool keepAsWholeTab = false,
     ({double lat, double lng})? near,
   }) async {
     final json = await _api.get(
@@ -60,6 +63,7 @@ class EventService {
     final browse = EventBrowse.fromJson(_api.extractData(json) as Map<String, dynamic>);
     // Kept for next time; the tab doesn't wait for the disk.
     if (cacheAs != null) unawaited(CacheService.instance.write(cacheAs, json));
+    if (keepAsWholeTab) unawaited(CacheService.instance.write(_browseKey, json));
     return browse;
   }
 
