@@ -62,6 +62,10 @@ class EventPage extends StatefulWidget {
   @visibleForTesting
   final Future<List<String>> Function()? debugCities;
 
+  /// How old the tab's answer may be before coming back to the tab loads it again.
+  @visibleForTesting
+  static Duration staleAfter = const Duration(minutes: 5);
+
   /// For tests: My events (the viewer's hosted events), as if signed in.
   @visibleForTesting
   final Future<List<StudioEvent>> Function()? debugLoadHosting;
@@ -86,6 +90,10 @@ class _EventPageState extends State<EventPage> with ScrollsToTopOnDoubleTap<Even
   Timer? _searchDebounce;
   int _refineCalls = 0;
   bool _loading = true;
+
+  /// When the server last answered for this tab ([onTabShown] reloads it when that is old).
+  DateTime? _loadedAt;
+
   String? _error;
 
   /// Home: everything coming up, however far ahead, in the order that fits the viewer.
@@ -184,6 +192,7 @@ class _EventPageState extends State<EventPage> with ScrollsToTopOnDoubleTap<Even
             );
       if (debug == null) _absorbSaved(next, requestedAt);
       if (!mounted) return wholeTab;
+      _loadedAt = DateTime.now();
       setState(() {
         if (wholeTab) {
           // Everything coming up, whichever view is on screen by now.
@@ -360,10 +369,14 @@ class _EventPageState extends State<EventPage> with ScrollsToTopOnDoubleTap<Even
               onBackgroundUpdate: (next) {
                 // Fresh from the server: its saved flags put events in or out of Saved.
                 _absorbSaved(next, requestedAt);
+                _loadedAt = DateTime.now();
                 if (mounted) setState(() => _browse = next);
               },
             );
-      if (fromServer) _absorbSaved(browse, requestedAt);
+      if (fromServer) {
+        _absorbSaved(browse, requestedAt);
+        _loadedAt = DateTime.now();
+      }
       if (!mounted) return;
       setState(() {
         _browse = browse;
@@ -403,6 +416,16 @@ class _EventPageState extends State<EventPage> with ScrollsToTopOnDoubleTap<Even
       return;
     }
     await Future.wait([_load(fresh: true), _refine()]);
+  }
+
+  /// Back on the tab after a while: the tab stays built once opened, so without this it
+  /// showed what it loaded when first opened (an event since cancelled, a full one that has
+  /// places again) until pulled. Quietly, with what is on screen kept meanwhile.
+  @override
+  void onTabShown() {
+    final at = _loadedAt;
+    if (at == null || DateTime.now().difference(at) < EventPage.staleAfter) return;
+    _refresh();
   }
 
   @override

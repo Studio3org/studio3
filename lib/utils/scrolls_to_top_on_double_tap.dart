@@ -9,4 +9,9 @@ mixin ScrollsToTopOnDoubleTap<T extends StatefulWidget> on State<T> {
   /// Whether the page is scrolled to the very top (the phone's back on Home closes the app
   /// only from there; `ShellBack`).
   bool get isScrolledToTop => true;
+
+  /// The page came into view again (a tab tap or a swipe). Tabs stay built once opened, so a
+  /// page that would otherwise show what it loaded an hour ago can check here whether that is
+  /// old enough to load again, quietly.
+  void onTabShown() {}
 }

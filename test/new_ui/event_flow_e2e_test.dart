@@ -29,6 +29,7 @@ import 'package:studio3/services/event_service.dart';
 import 'package:studio3/services/location_search_service.dart';
 import 'package:studio3/theme/app_theme.dart';
 import 'package:studio3/utils/crop_cover_math.dart';
+import 'package:studio3/utils/scrolls_to_top_on_double_tap.dart';
 import 'package:studio3/widgets/studio/studio.dart';
 
 import 'golden_harness.dart';
@@ -383,6 +384,16 @@ void main() {
     unawaited(tester.widget<RefreshIndicator>(find.byType(RefreshIndicator).first).onRefresh());
     await _settle(tester);
     expect(_server.count0('GET', '/api/events/browse'), 2);
+    // Back on the tab soon after: nothing to load. After a while: it loads again, quietly.
+    final tab = tester.state(find.byType(EventPage)) as ScrollsToTopOnDoubleTap;
+    tab.onTabShown();
+    await _settle(tester);
+    expect(_server.count0('GET', '/api/events/browse'), 2);
+    EventPage.staleAfter = Duration.zero;
+    addTearDown(() => EventPage.staleAfter = const Duration(minutes: 5));
+    tab.onTabShown();
+    await _settle(tester);
+    expect(_server.count0('GET', '/api/events/browse'), 3);
     await _tap(tester, find.text('This week').first);
 
     // The event on the tab opens its page, which loads the full event.

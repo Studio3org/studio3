@@ -99,3 +99,15 @@ commit per fix. Nothing is merged or pushed.
 - **Tests:** `ev_open_by_id_test.dart`: reopened while offline shows the whole page and no
   error; double tap opens once; the copy is not shown to another account. Event tests reset
   the copies and the double-tap timer between tests.
+
+### 6. Back on the Events tab after a while: it loads again (app)
+
+- **Cause:** the tab stays built once opened, and it only asked the server when it opened or
+  when pulled. Coming back to it an hour later showed the same list: an event since
+  cancelled, a full one with places again, a new one missing.
+- **Fix:** the shell tells a tab when it comes into view (`ScrollsToTopOnDoubleTap.onTabShown`,
+  from `MainShell._onPageChanged`). The Events tab loads again, quietly, when its last answer
+  is over 5 minutes old (the browse cache keeps 3). What's on screen stays until the new
+  answer comes. Other tabs can use the same hook; none do yet.
+- **Tests:** `event_flow_e2e_test.dart`: shown again soon, no request; shown again after the
+  window, one request.

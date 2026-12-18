@@ -684,7 +684,17 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     FocusManager.instance.primaryFocus?.unfocus();
     if (page != _kHomePage) _back.reset();
     if (page == _kReelsPage && _currentPage != _kReelsPage) _pageBeforeReels = _currentPage;
+    final shown = page != _currentPage;
     _currentPage = page;
+    if (shown) {
+      final key = switch (page) {
+        _kHomePage => _homeKey,
+        _kDiscoverPage => _exploreKey,
+        _kEventPage => _eventKey,
+        _ => null,
+      };
+      (key?.currentState as ScrollsToTopOnDoubleTap?)?.onTabShown();
+    }
     _reelsActive.value = page == _kReelsPage;
     final navIndex = _navIndexForPage(page);
     _selectedNavIndex.value = navIndex;
