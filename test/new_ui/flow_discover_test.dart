@@ -353,7 +353,7 @@ void main() {
       // See all opens the show.
       await _tap(tester, find.descendant(of: shelf, matching: find.text('See all')));
       expect(find.byType(EventDetailPage), findsOneWidget);
-      expect(tester.widget<EventDetailPage>(find.byType(EventDetailPage)).event.id, 'sh1');
+      expect(tester.widget<EventDetailPage>(find.byType(EventDetailPage)).eventId, 'sh1');
       await _back(tester);
 
       // A piece opens that piece.
