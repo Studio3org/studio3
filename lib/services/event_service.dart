@@ -150,6 +150,29 @@ class EventService {
     return _eventsOf(json);
   }
 
+  /// Every saved event (`scope=saved`), paging with `offset` past the server's 50-per-request
+  /// cap. `complete` is true only when the last page came back short with nothing repeated,
+  /// so a caller may treat the list as the whole set. An older server that ignores `offset`
+  /// repeats its first page, which ends the paging with `complete` false. Stops after
+  /// [maxPages] pages (1,000 events at the default size).
+  Future<({List<StudioEvent> events, bool complete})> listAllSaved({
+    int pageSize = 50,
+    int maxPages = 20,
+  }) async {
+    final events = <StudioEvent>[];
+    final seen = <String>{};
+    for (var page = 0; page < maxPages; page++) {
+      final batch = await list(scope: 'saved', limit: pageSize, offset: page * pageSize);
+      final fresh = batch.where((e) => seen.add(e.id)).toList();
+      events.addAll(fresh);
+      if (batch.length < pageSize) {
+        return (events: events, complete: fresh.length == batch.length);
+      }
+      if (fresh.isEmpty) break;
+    }
+    return (events: events, complete: false);
+  }
+
   List<StudioEvent> _eventsOf(Map<String, dynamic> json) {
     final data = _api.extractData(json) as Map<String, dynamic>;
     return (data['events'] as List? ?? const [])

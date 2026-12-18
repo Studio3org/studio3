@@ -169,21 +169,36 @@ void main() {
       await tester.pumpWidget(_app(ReelOverlay(item: _scene())));
       await _settle(tester);
 
-      final ys = ['Like, 40', 'Comments, 18', 'Save, 214', 'Share']
+      // Someone else's Scene: the heart, no like count (decided 18 Dec 2026).
+      final ys = ['Like', 'Comments, 18', 'Save, 214', 'Share']
           .map((l) => tester.getTopLeft(find.bySemanticsLabel(l)).dy)
           .toList();
       expect(ys, [...ys]..sort());
+      expect(find.text('40'), findsNothing);
 
-      await _tap(tester, find.bySemanticsLabel('Like, 40'));
+      await _tap(tester, find.bySemanticsLabel('Like'));
       expect(_server.bodies('POST', '/api/posts/s1/like'), hasLength(1));
-      expect(find.bySemanticsLabel('Liked, 41'), findsOneWidget);
-      await _tap(tester, find.bySemanticsLabel('Liked, 41'));
+      expect(find.bySemanticsLabel('Liked'), findsOneWidget);
+      expect(find.text('41'), findsNothing);
+      await _tap(tester, find.bySemanticsLabel('Liked'));
       expect(_server.bodies('DELETE', '/api/posts/s1/like'), hasLength(1));
-      expect(find.bySemanticsLabel('Like, 40'), findsOneWidget);
+      expect(find.bySemanticsLabel('Like'), findsOneWidget);
 
       _server.failLike = true;
+      await _tap(tester, find.bySemanticsLabel('Like'));
+      expect(find.bySemanticsLabel('Like'), findsOneWidget, reason: 'a refused like goes back');
+    });
+
+    testWidgets('the Scene viewer ($theme): the artist sees their own like count', (tester) async {
+      _dark = dark;
+      AuthSession.instance.user = AuthUser.fromJson(const {'id': 'u2', 'username': 'amara', 'name': 'Amara Osei'});
+      setBoardViewport(tester);
+      await tester.pumpWidget(_app(ReelOverlay(item: _scene())));
+      await _settle(tester);
+
+      expect(find.bySemanticsLabel('Like, 40'), findsOneWidget);
       await _tap(tester, find.bySemanticsLabel('Like, 40'));
-      expect(find.bySemanticsLabel('Like, 40'), findsOneWidget, reason: 'a refused like goes back');
+      expect(find.bySemanticsLabel('Liked, 41'), findsOneWidget);
     });
 
     testWidgets('Save in the viewer ($theme) saves at once; the bar opens the folders and New collection',

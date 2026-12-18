@@ -20,6 +20,7 @@ import '../services/post_publish_service.dart';
 import '../services/user_service.dart';
 import '../theme/studio_colors.dart';
 import '../utils/explore_detail_route.dart';
+import '../utils/payout_setup.dart';
 import '../widgets/choose_location_sheet.dart';
 import '../widgets/create_flow/link_piece_sheet.dart';
 import '../widgets/create_flow/listing_details_form.dart';
@@ -112,6 +113,7 @@ class PostCreatePage extends StatefulWidget {
     this.initialLinkedPiece,
     this.commissionQuote,
     this.pickupReady,
+    this.payoutReady,
     this.publisher,
     this.active = true,
     this.debugLocation,
@@ -155,6 +157,11 @@ class PostCreatePage extends StatefulWidget {
   @visibleForTesting
   final Future<bool> Function(BuildContext context)? pickupReady;
 
+  /// Whether Stripe can pay the artist (offering to finish payouts, or to post it as not for
+  /// sale, if not); defaults to [ensurePayoutsReady]. Tests pass their own.
+  @visibleForTesting
+  final Future<PayoutCheck> Function(BuildContext context)? payoutReady;
+
   /// Saving and publishing; defaults to [PostPublishService]. Tests pass their own.
   @visibleForTesting
   final PostPublisher? publisher;
@@ -181,6 +188,10 @@ class _PostCreatePageState extends State<PostCreatePage> {
 
   late _CreateStep _step;
   SaleMode _mode = SaleMode.notForSale;
+
+  /// The artist picked a sale option themselves: nothing switches it for them after that.
+  bool _modeChosen = false;
+  late bool _wasSeller = AuthSession.instance.sellerEnabled;
   bool _publishing = false;
   late PostLocationOption? _location = widget.debugLocation;
   late final List<String> _mediumIds = List.of(widget.debugMediumIds);
@@ -230,7 +241,10 @@ class _PostCreatePageState extends State<PostCreatePage> {
   void initState() {
     super.initState();
     _step = _isPiece ? _CreateStep.availability : _CreateStep.details;
-    if (_isPiece && AuthSession.instance.sellerEnabled) _mode = SaleMode.fixed;
+    // Sellers start on Fixed price, unless we already know Stripe can't pay them yet (then the
+    // piece would only be refused at Publish).
+    final session = AuthSession.instance;
+    if (_isPiece && session.sellerEnabled && session.canListForSale != false) _mode = SaleMode.fixed;
     final piece = widget.editPiece;
     if (piece != null) _fillFrom(piece);
     final linked = widget.initialLinkedPiece;
@@ -291,15 +305,20 @@ class _PostCreatePageState extends State<PostCreatePage> {
     }
   }
 
+  /// Seller mode just turned on (elsewhere) and the artist hasn't picked yet: start on Fixed
+  /// price, as a new piece would. Any other session update (a profile refresh) leaves their
+  /// choice alone; before 18 Dec 2026 it flipped Not for sale back to Fixed price.
   void _onSessionChanged() {
-    if (!mounted || _editing) return;
-    if (_isPiece && AuthSession.instance.sellerEnabled && !_listForSale) {
-      setState(() => _mode = SaleMode.fixed);
-    }
+    final seller = AuthSession.instance.sellerEnabled;
+    final turnedOn = seller && !_wasSeller;
+    _wasSeller = seller;
+    if (!mounted || _editing || _modeChosen || !turnedOn) return;
+    if (_isPiece && !_listForSale) setState(() => _mode = SaleMode.fixed);
   }
 
   /// Selling (fixed price or auction) needs seller mode; Not for sale never does.
   Future<void> _onModeChanged(SaleMode mode) async {
+    _modeChosen = true;
     if (mode == SaleMode.notForSale || AuthSession.instance.sellerEnabled) {
       // What was typed stays in case they switch back; it is only sent for that mode.
       setState(() => _mode = mode);
@@ -524,15 +543,25 @@ class _PostCreatePageState extends State<PostCreatePage> {
 
   bool _checkingPickup = false;
 
-  /// Details → review. A piece going up for sale needs the artist's pickup address first
-  /// (FRONTEND_HANDOFF 8.1), asked for here rather than refused at Publish.
+  /// Details → review. A piece going up for sale needs payouts set up and the artist's pickup
+  /// address first (FRONTEND_HANDOFF 8.1), asked for here rather than refused at Publish.
   Future<void> _toReview() async {
     if (_checkingPickup) return;
     if (_isPiece && _listForSale) {
       _checkingPickup = true;
-      final ready = await (widget.pickupReady ?? ensurePickupAddress)(context);
-      _checkingPickup = false;
-      if (!ready || !mounted) return;
+      try {
+        final payouts = await (widget.payoutReady ?? ensurePayoutsReady)(context);
+        if (!mounted || payouts == PayoutCheck.stay) return;
+        if (payouts == PayoutCheck.notForSale) {
+          _modeChosen = true;
+          setState(() => _mode = SaleMode.notForSale);
+        } else {
+          final ready = await (widget.pickupReady ?? ensurePickupAddress)(context);
+          if (!ready || !mounted) return;
+        }
+      } finally {
+        _checkingPickup = false;
+      }
     }
     setState(() => _step = _CreateStep.review);
     final price = _price;
@@ -544,6 +573,13 @@ class _PostCreatePageState extends State<PostCreatePage> {
   }
 
   // ---------------------------------------------------------------- publishing
+
+  /// The server answered and said no (4xx with a reason): show that reason, not a network
+  /// error.
+  static bool _refused(ApiException e) {
+    final code = e.statusCode;
+    return code != null && code >= 400 && code < 500 && e.message.trim().isNotEmpty;
+  }
 
   /// Edit → Save changes: saves every step on the piece; a draft then goes live.
   Future<void> _saveEdits() async {
@@ -573,7 +609,7 @@ class _PostCreatePageState extends State<PostCreatePage> {
         DraftsService.instance.publishFailed(piece.id);
         setState(() => _step = _CreateStep.failed);
       }
-      if (e.statusCode == 400) {
+      if (_refused(e)) {
         showListingError(context, e.message);
       } else if (_draftPiece == null) {
         showStudioToast(context, "Couldn't save your changes. Try again.", icon: null);
@@ -613,14 +649,16 @@ class _PostCreatePageState extends State<PostCreatePage> {
       // A listing the server refuses (FRONTEND_HANDOFF 8.1: packed size, weight, pickup
       // address, medium…) stays on this step with its message; the pickup address can be set
       // from the toast. A draft that saved but couldn't go live waits in Drafts as before.
+      // Any refusal (400, 403 for payouts, …) shows its own words: before 18 Dec 2026 only a
+      // 400 did, and a 403 fell through to "the connection dropped".
       final saved = _draftPiece;
-      if (saved == null && e.statusCode == 400) {
+      if (saved == null && _refused(e)) {
         if (mounted) showListingError(context, e.message);
       } else {
         if (saved != null) DraftsService.instance.publishFailed(saved.id);
         if (mounted) {
           setState(() => _step = _CreateStep.failed);
-          if (e.statusCode == 400) showListingError(context, e.message);
+          if (_refused(e)) showListingError(context, e.message);
         }
       }
     } catch (_) {

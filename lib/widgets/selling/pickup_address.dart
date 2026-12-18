@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../models/address.dart';
 import '../../services/address_service.dart';
 import '../../services/api_exception.dart';
+import '../../utils/payout_setup.dart';
 import '../piece_detail/collect_shipping_sheet.dart';
 import '../studio/studio_sheet.dart';
 import '../studio/studio_toast.dart';
@@ -36,18 +37,27 @@ Future<Address?> choosePickupAddress(
 bool mentionsPickupAddress(String message) => message.toLowerCase().contains('pickup address');
 
 /// A refused listing: the server's message as it is; when it names the pickup address, the
-/// toast offers to set it there and then.
+/// toast offers to set it there and then, and when it is about payouts, to finish them.
 void showListingError(BuildContext context, String message) {
   final pickup = mentionsPickupAddress(message);
+  final payouts = !pickup && isPayoutSetupRequiredMessage(message);
   showStudioToast(
     context,
     message,
     icon: null,
     duration: const Duration(seconds: 6),
-    actionLabel: pickup ? 'Pickup address' : null,
+    actionLabel: pickup
+        ? 'Pickup address'
+        : payouts
+        ? 'Set up payouts'
+        : null,
     onAction: pickup
         ? () {
             if (context.mounted) choosePickupAddress(context);
+          }
+        : payouts
+        ? () {
+            if (context.mounted) openPayoutSetup(context);
           }
         : null,
   );

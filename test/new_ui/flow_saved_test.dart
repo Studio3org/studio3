@@ -49,6 +49,10 @@ class _Fake implements HttpClientAdapter {
   /// Folder id → its pieces' ids.
   final folders = <String, ({String name, List<String> items})>{};
 
+  /// Events saved on the server (`GET /api/events?scope=saved`), served a page at a time.
+  final savedEvents = <Map<String, dynamic>>[];
+  final savedEventOffsets = <int>[];
+
   Iterable<({String method, String path, Object? body})> to(String method, String path) =>
       requests.where((r) => r.method == method && r.path == path);
 
@@ -107,6 +111,14 @@ class _Fake implements HttpClientAdapter {
       json = {'success': true, 'data': {'saved': false}};
     } else if (method == 'POST' && path == '/api/pieces/p3/save') {
       json = {'success': true, 'data': {'saved': true}};
+    } else if (method == 'GET' && path == '/api/events' && options.uri.queryParameters['scope'] == 'saved') {
+      final offset = int.parse(options.uri.queryParameters['offset'] ?? '0');
+      final limit = int.parse(options.uri.queryParameters['limit'] ?? '20');
+      savedEventOffsets.add(offset);
+      json = {
+        'success': true,
+        'data': {'events': savedEvents.skip(offset).take(limit).toList()},
+      };
     } else if (method == 'GET' && path.startsWith('/api/pieces/')) {
       final id = path.split('/')[3];
       // p3 isn't saved yet; the others are.
@@ -366,5 +378,29 @@ void main() {
     expect(find.text('Saved to Living room'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pump(const Duration(seconds: 11));
+  });
+
+  testWidgets('Saved pages through more saved events than one server page (55 > 50)', (tester) async {
+    _server.savedEvents.addAll([
+      for (var i = 0; i < 55; i++)
+        {
+          'id': 'e$i',
+          'title': 'Event $i',
+          'startsAt': '2037-12-20T18:00:00Z',
+          'endsAt': '2037-12-20T21:00:00Z',
+          'saved': true,
+        },
+    ]);
+    setBoardViewport(tester, height: 1200);
+    await tester.pumpWidget(_app(const SavedPage(), dark: false));
+    await _settle(tester);
+
+    expect(_server.savedEventOffsets, [0, 50]);
+    final events = SavedContentStore.instance
+        .entries()
+        .where((e) => e.kind == SavedContentKind.event)
+        .map((e) => e.id)
+        .toSet();
+    expect(events, {for (var i = 0; i < 55; i++) 'e$i'});
   });
 }

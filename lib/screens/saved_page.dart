@@ -160,21 +160,18 @@ class _SavedPageState extends State<SavedPage>
     }
   }
 
-  /// The server caps a list at this many; a full page may not be all of them.
-  static const _savedEventsLimit = 50;
-
   /// Saved events (`GET /api/events?scope=saved`), so events saved on another device show
-  /// here too. Only published events are listed, at most [_savedEventsLimit]: a full page
-  /// might be cut short, so then nothing is removed.
+  /// here too. Only published events are listed. All pages are fetched; only a list known to
+  /// be complete removes local entries.
   Future<void> _loadSavedEvents() async {
     final requestedAt = DateTime.now();
     try {
-      final events = await EventService.instance.list(scope: 'saved', limit: _savedEventsLimit);
+      final (:events, :complete) = await EventService.instance.listAllSaved();
       _store.applyServerSaved(
         kinds: const {SavedContentKind.event},
         requestedAt: requestedAt,
         events: events,
-        prune: events.length < _savedEventsLimit,
+        prune: complete,
       );
     } catch (_) {
       // Keep local saved entries when API is unavailable.

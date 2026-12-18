@@ -74,7 +74,7 @@ class _MyEventsPageState extends State<MyEventsPage> {
     try {
       final results = await Future.wait([
         service.list(scope: 'going'),
-        orEmpty(service.list(scope: 'saved')),
+        orEmpty(service.listAllSaved().then((r) => r.events)),
         service.hosting().catchError((_) {
           hostingFailed = true;
           return <StudioEvent>[];

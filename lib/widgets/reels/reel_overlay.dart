@@ -515,7 +515,9 @@ class ReelOverlayState extends State<ReelOverlay> with DetailFollowState<ReelOve
           bottom: contentBottom + 156,
           child: _Rail(
             liked: _liked,
-            likeCount: _likeCount,
+            // Only the artist sees how many likes their Scene has; everyone else sees just the
+            // heart, filled when they liked it (decided 18 Dec 2026).
+            likeCount: _isOwn ? _likeCount : null,
             onLike: _toggleLike,
             saved: _saved,
             saveCount: _saveCount,
@@ -705,7 +707,9 @@ class _Rail extends StatelessWidget {
   });
 
   final bool liked;
-  final int likeCount;
+
+  /// Null hides the count (anyone but the artist).
+  final int? likeCount;
   final VoidCallback onLike;
   final bool saved;
   final int? saveCount;
@@ -722,7 +726,7 @@ class _Rail extends StatelessWidget {
         _RailButton(
           label: liked ? 'Liked' : 'Like',
           icon: liked ? StudioIcons.liked : StudioIcons.like,
-          count: likeCount > 0 ? likeCount : null,
+          count: (likeCount ?? 0) > 0 ? likeCount : null,
           onTap: onLike,
         ),
         const SizedBox(height: 18),

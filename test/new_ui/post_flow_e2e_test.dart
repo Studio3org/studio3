@@ -15,6 +15,7 @@ import 'package:studio3/models/post_image_transform.dart';
 import 'package:studio3/screens/post_create_page.dart';
 import 'package:studio3/services/api_client.dart';
 import 'package:studio3/services/auth_session.dart';
+import 'package:studio3/services/post_publish_service.dart';
 import 'package:studio3/theme/app_theme.dart';
 import 'package:studio3/utils/crop_cover_math.dart';
 import 'package:studio3/utils/post_image_renderer.dart';
@@ -460,6 +461,26 @@ void _postFlows() {
       {'publishFailed': true},
       {'status': 'live'},
     ]);
+  });
+
+  // Once the piece is created, a failing series step must not report it unsaved: a retry
+  // would create it twice (client report, 18 Dec 2026).
+  testWidgets('series fails after the piece is created: the piece is still returned', (tester) async {
+    _server.failing.add('POST /api/series');
+    final piece = await tester.runAsync(
+      () => PostPublishService.instance.saveDraft(
+        PostDraft(
+          postType: 'piece',
+          imagePaths: [_portrait],
+          transforms: [PostImageTransform()],
+          title: 'Night Study',
+          newSeriesName: 'Night works',
+        ),
+      ),
+    );
+    expect(piece?.id, 'p1');
+    expect(_server.bodies('POST', '/api/pieces'), hasLength(1));
+    expect(_server.bodies('POST', '/api/series'), hasLength(1));
   });
 
   testWidgets('Scene photo: the edited photo is posted with every linked piece', (tester) async {

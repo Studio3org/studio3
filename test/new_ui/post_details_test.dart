@@ -28,6 +28,9 @@ import 'package:studio3/widgets/studio/studio_field.dart';
 import 'package:studio3/widgets/studio/studio_progress_segments.dart';
 import 'package:studio3/widgets/studio/studio_switch.dart';
 
+import 'package:studio3/services/api_exception.dart';
+import 'package:studio3/utils/payout_setup.dart';
+
 import 'golden_harness.dart';
 
 /// Phase 8: `PostDetailsForSale` / `PostDetailsProgress` / `PostNFSDetails`, `PostReview` /
@@ -359,11 +362,17 @@ void main() {
       AuthSession.instance.user = wasUser;
     });
 
-    Widget page(PostPublisher publisher, {bool seller = true, List<String> mediums = const ['oil']}) {
+    Widget page(
+      PostPublisher publisher, {
+      bool seller = true,
+      List<String> mediums = const ['oil'],
+      PayoutCheck payout = PayoutCheck.ready,
+    }) {
       AuthSession.instance.sellerEnabled = seller;
       return _app(
         PostCreatePage(
           pickupReady: (_) async => true,
+          payoutReady: (_) async => payout,
           postType: 'piece',
           imagePaths: [_photo, _photo],
           transforms: [PostImageTransform(), PostImageTransform()],
@@ -611,6 +620,129 @@ void main() {
       expect(find.byType(PostErrorView), findsOneWidget);
       expect(find.textContaining('Saved as draft'), findsNothing);
       expect(find.text('Go to drafts'), findsNothing);
+    });
+
+    // Client report, 18 Dec 2026: a 403 ("Finish payout setup…") showed "the connection
+    // dropped". Every refusal now shows the server's words and stays on the step.
+    testWidgets('a refusal (403 payouts) shows its message, not the error screen', (tester) async {
+      setBoardViewport(tester, height: 900);
+      const message = 'Finish payout setup before listing work for sale, so we can pay you when it sells.';
+      await tester.pumpWidget(
+        page(
+          PostPublisher(
+            saveDraft: (_) async => throw ApiException(message, statusCode: 403),
+            goLive: (_) async => throw UnimplementedError(),
+            postScene: (_) async => throw UnimplementedError(),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 400));
+      await toReview(tester);
+      await tester.tap(find.text('Publish'));
+      await tester.pump();
+      await tester.pump();
+      expect(find.byType(PostErrorView), findsNothing);
+      expect(find.text(message), findsOneWidget);
+      expect(find.text('Set up payouts'), findsOneWidget);
+      expect(find.text('Publish'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 7));
+    });
+
+    testWidgets('payouts not ready: "post it as not for sale" goes to review not for sale', (tester) async {
+      setBoardViewport(tester, height: 900);
+      PostDraft? sent;
+      await tester.pumpWidget(
+        page(
+          PostPublisher(
+            saveDraft: (d) async {
+              sent = d;
+              return _piece('draft');
+            },
+            goLive: (_) async => _piece('live'),
+            postScene: (_) async => throw UnimplementedError(),
+          ),
+          payout: PayoutCheck.notForSale,
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 400));
+      await toReview(tester);
+      expect(find.text('You can list it for sale anytime from the piece page.'), findsOneWidget);
+      await tester.tap(find.text('Publish'));
+      await tester.pump();
+      await tester.pump();
+      expect(sent?.isForSale, isFalse);
+    });
+
+    testWidgets('payouts not ready and not fixed: stays on details', (tester) async {
+      setBoardViewport(tester, height: 900);
+      await tester.pumpWidget(
+        page(
+          PostPublisher(
+            saveDraft: (_) async => throw UnimplementedError(),
+            goLive: (_) async => throw UnimplementedError(),
+            postScene: (_) async => throw UnimplementedError(),
+          ),
+          payout: PayoutCheck.stay,
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 400));
+      await toReview(tester);
+      expect(find.text('Publish'), findsNothing);
+    });
+
+    testWidgets('a session refresh keeps Not for sale (it used to flip back to Fixed price)', (tester) async {
+      setBoardViewport(tester, height: 900);
+      await tester.pumpWidget(
+        page(
+          PostPublisher(
+            saveDraft: (_) async => _piece('draft'),
+            goLive: (_) async => _piece('live'),
+            postScene: (_) async => throw UnimplementedError(),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(find.text('Not for sale'));
+      await tester.pump();
+      AuthSession.instance.notifyListeners();
+      await tester.pump();
+      await tester.tap(find.text('Continue'));
+      await tester.pump();
+      final fields = find.byType(TextField);
+      await tester.enterText(fields.at(0), 'Bodies in Color');
+      await tester.enterText(fields.at(2), '24');
+      await tester.enterText(fields.at(3), '36');
+      await tester.pump();
+      await tester.tap(find.text('Continue'));
+      await tester.pump();
+      expect(find.text('You can list it for sale anytime from the piece page.'), findsOneWidget);
+    });
+
+    testWidgets('a seller whose payouts are known not ready starts on Not for sale', (tester) async {
+      setBoardViewport(tester, height: 900);
+      final was = AuthSession.instance.canListForSale;
+      AuthSession.instance.canListForSale = false;
+      addTearDown(() => AuthSession.instance.canListForSale = was);
+      await tester.pumpWidget(
+        page(
+          PostPublisher(
+            saveDraft: (_) async => _piece('draft'),
+            goLive: (_) async => _piece('live'),
+            postScene: (_) async => throw UnimplementedError(),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(find.text('Continue'));
+      await tester.pump();
+      final fields = find.byType(TextField);
+      await tester.enterText(fields.at(0), 'Bodies in Color');
+      await tester.enterText(fields.at(2), '24');
+      await tester.enterText(fields.at(3), '36');
+      await tester.pump();
+      await tester.tap(find.text('Continue'));
+      await tester.pump();
+      expect(find.text('You can list it for sale anytime from the piece page.'), findsOneWidget);
     });
 
     testWidgets('not for sale: review says so; published card shows Not for sale', (
@@ -862,6 +994,7 @@ void main() {
         _app(
           PostCreatePage(
             pickupReady: (_) async => true,
+            payoutReady: (_) async => PayoutCheck.ready,
             postType: 'scene',
             imagePaths: [_photo],
             transforms: [PostImageTransform()],
@@ -898,6 +1031,7 @@ void main() {
         _app(
           PostCreatePage(
             pickupReady: (_) async => true,
+            payoutReady: (_) async => PayoutCheck.ready,
             postType: 'scene',
             imagePaths: [_photo],
             transforms: [PostImageTransform()],

@@ -1,7 +1,7 @@
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
 
 import '../data/post_material_options.dart';
 import '../models/listing_details.dart';
@@ -249,8 +249,10 @@ class PostPublishService {
   ///
   /// An auction is created **live** instead: the server opens an auction only when its
   /// piece is created live, and a draft auction taken live later never opens
-  /// (BACKEND_CHANGES B16). Its series is then best-effort, so a failure there doesn't
-  /// leave a live auction behind an error screen.
+  /// (BACKEND_CHANGES B16).
+  ///
+  /// Once the piece is created, its scenes and series are best-effort for every piece: a
+  /// failure there must not report the piece as unsaved, or a retry would create it twice.
   Future<PieceSummary> saveDraft(PostDraft draft) async {
     if (draft.imagePaths.isEmpty) throw Exception('No image selected');
     final images = <Map<String, dynamic>>[];
@@ -267,14 +269,15 @@ class PostPublishService {
     final body = pieceBody(draft, images);
 
     final piece = await _pieces.create(body);
+    // From here the piece exists, so nothing may throw: an error now would tell the artist it
+    // wasn't saved, and trying again would create a second copy. Linking scenes and the series
+    // are best-effort; either can be redone from Edit.
     await _linkScenes(draft.relatedScenes, piece.id);
-    if (draft.auction != null) {
-      try {
-        await _assignPieceToSeries(draft, piece.id);
-      } catch (_) {}
-      return piece;
+    try {
+      await _assignPieceToSeries(draft, piece.id);
+    } catch (e) {
+      debugPrint('Piece ${piece.id} saved, but adding it to its series failed: $e');
     }
-    await _assignPieceToSeries(draft, piece.id);
     return piece;
   }
 
