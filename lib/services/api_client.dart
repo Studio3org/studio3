@@ -118,13 +118,105 @@ class ApiClient {
     return _dio!;
   }
 
-  Map<String, String> _authHeaders({bool auth = false}) {
+  Future<Map<String, String>> _authHeaders({bool auth = false}) async {
     final headers = <String, String>{};
     if (auth) {
+      await _freshenToken();
       final token = AuthSession.instance.accessToken;
       if (token != null) headers['Authorization'] = 'Bearer $token';
     }
     return headers;
+  }
+
+  /// How long before its expiry a token is renewed before sending, so a request after a
+  /// pause doesn't go out with a dead token, come back 401 and go again (one more round trip
+  /// on every screen opened after 15 minutes away).
+  static const _renewAhead = Duration(seconds: 30);
+
+  /// The token whose age is being timed on this phone's clock, when it arrived and how long
+  /// it lasts. The phone's own clock may be off from the server's; the elapsed time since a
+  /// token arrived is right either way.
+  String? _timedToken;
+  DateTime? _timedSince;
+  Duration? _timedLife;
+
+  /// The phone's clock is ahead of the server's: a token fresh from a refresh already looked
+  /// expired by its `exp`. Only the elapsed time is used from then on.
+  bool _clockAhead = false;
+
+  /// Renews the access token first when it is about to run out (or has). A failed renewal
+  /// leaves the request to go as it is: its 401 retries the refresh, or signs out.
+  Future<void> _freshenToken() async {
+    // A refresh on its way: wait for its token rather than send the one it replaces.
+    final pending = _refreshFuture;
+    if (pending != null) {
+      try {
+        await pending;
+      } catch (_) {}
+      return;
+    }
+    final session = AuthSession.instance;
+    final token = session.accessToken;
+    if (!session.isLoggedIn || token == null || !tokenNeedsRenewal(token)) return;
+    try {
+      await _refreshToken();
+    } catch (e) {
+      // Rejected outright: signed out, as the 401 path does. A network error leaves the
+      // session be.
+      if (e is ApiException && e.statusCode == 401) await session.clear();
+      return;
+    }
+    final fresh = session.accessToken;
+    if (fresh != null && fresh != token && _expiredByClock(fresh)) _clockAhead = true;
+  }
+
+  /// Whether [token] is within [_renewAhead] of running out: by the time since it arrived
+  /// here, or by its `exp` when the phone's clock agrees with the server's.
+  @visibleForTesting
+  bool tokenNeedsRenewal(String token, {DateTime? now}) {
+    final at = now ?? DateTime.now();
+    if (token != _timedToken) {
+      final claims = jwtTimes(token);
+      _timedToken = token;
+      _timedSince = at;
+      _timedLife = claims?.expires.difference(claims.issued);
+    }
+    final life = _timedLife;
+    if (life == null) return false; // not a JWT we can read: the 401 path covers it
+    if (at.difference(_timedSince!) >= life - _renewAhead) return true;
+    return !_clockAhead && _expiredByClock(token, now: at);
+  }
+
+  bool _expiredByClock(String token, {DateTime? now}) {
+    final claims = jwtTimes(token);
+    if (claims == null) return false;
+    return !(now ?? DateTime.now()).toUtc().isBefore(claims.expires.subtract(_renewAhead));
+  }
+
+  /// A JWT's `iat` and `exp`, or null when [token] isn't one or lacks them.
+  @visibleForTesting
+  static ({DateTime issued, DateTime expires})? jwtTimes(String token) {
+    final parts = token.split('.');
+    if (parts.length != 3) return null;
+    try {
+      final claims = jsonDecode(utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))));
+      if (claims is! Map) return null;
+      final iat = claims['iat'];
+      final exp = claims['exp'];
+      if (iat is! num || exp is! num) return null;
+      DateTime at(num s) => DateTime.fromMillisecondsSinceEpoch((s * 1000).round(), isUtc: true);
+      return (issued: at(iat), expires: at(exp));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @visibleForTesting
+  void debugResetTokenTiming() {
+    _timedToken = null;
+    _timedSince = null;
+    _timedLife = null;
+    _clockAhead = false;
   }
 
   Future<Map<String, dynamic>> get(
@@ -137,7 +229,7 @@ class ApiClient {
       final response = await dio.get<Map<String, dynamic>>(
         path,
         queryParameters: query,
-        options: Options(headers: _authHeaders(auth: auth)),
+        options: Options(headers: await _authHeaders(auth: auth)),
       );
       return _parseResponse(response);
     } on DioException catch (e) {
@@ -160,7 +252,7 @@ class ApiClient {
       final response = await dio.post<Map<String, dynamic>>(
         path,
         data: body,
-        options: Options(headers: _authHeaders(auth: auth)),
+        options: Options(headers: await _authHeaders(auth: auth)),
       );
       return _parseResponse(response);
     } on DioException catch (e) {
@@ -183,7 +275,7 @@ class ApiClient {
       final response = await dio.patch<Map<String, dynamic>>(
         path,
         data: body,
-        options: Options(headers: _authHeaders(auth: auth)),
+        options: Options(headers: await _authHeaders(auth: auth)),
       );
       return _parseResponse(response);
     } on DioException catch (e) {
@@ -211,7 +303,7 @@ class ApiClient {
       final response = await dio.put<Map<String, dynamic>>(
         path,
         data: body,
-        options: Options(headers: _authHeaders(auth: auth)),
+        options: Options(headers: await _authHeaders(auth: auth)),
       );
       return _parseResponse(response);
     } on DioException catch (e) {
@@ -234,7 +326,7 @@ class ApiClient {
       final response = await dio.delete<Map<String, dynamic>>(
         path,
         data: body,
-        options: Options(headers: _authHeaders(auth: auth)),
+        options: Options(headers: await _authHeaders(auth: auth)),
       );
       return _parseResponse(response);
     } on DioException catch (e) {
@@ -261,7 +353,7 @@ class ApiClient {
         path,
         queryParameters: query,
         options: Options(
-          headers: {..._authHeaders(auth: auth), 'Accept': '*/*'},
+          headers: {...await _authHeaders(auth: auth), 'Accept': '*/*'},
           responseType: ResponseType.bytes,
         ),
       );
