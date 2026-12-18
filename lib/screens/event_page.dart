@@ -348,8 +348,8 @@ class _EventPageState extends State<EventPage> with ScrollsToTopOnDoubleTap<Even
     );
   }
 
+  /// The whole tab: from the cache with a check behind it, or [fresh] from the server.
   Future<void> _load({bool fresh = false}) async {
-    if (fresh) _loadHosting();
     if (widget.debugBrowse != null) return;
     final requestedAt = DateTime.now();
     final fromServer = fresh || !EventService.instance.hasBrowseCache;
@@ -370,7 +370,6 @@ class _EventPageState extends State<EventPage> with ScrollsToTopOnDoubleTap<Even
         _loading = false;
         _error = null;
       });
-      if (fresh) _refine();
     } on ApiException catch (e) {
       if (!mounted) return;
       setState(() {
@@ -386,12 +385,32 @@ class _EventPageState extends State<EventPage> with ScrollsToTopOnDoubleTap<Even
     }
   }
 
+  /// Pull to refresh, Try again, a double tap on the tab, and back from hosting.
+  ///
+  /// Home / Near me with no search is one request: its narrowed answer is the whole tab too
+  /// (see [_open]). It used to ask for the whole tab, wait, then ask for the view: two round
+  /// trips one after the other. Any other view still needs both, so they go together. If the
+  /// one request fails, the whole tab asks on its own, for its error and Try again.
+  Future<void> _refresh() async {
+    _loadHosting();
+    if (widget.debugBrowse != null) return;
+    final wholeTab = widget.debugRefine == null &&
+        _range == EventRange.home &&
+        _place == 'Near me' &&
+        _search.text.trim().isEmpty;
+    if (wholeTab) {
+      if (!await _refine() && mounted) await _load(fresh: true);
+      return;
+    }
+    await Future.wait([_load(fresh: true), _refine()]);
+  }
+
   @override
   void scrollToTopAndRefresh() {
     if (_scroll.hasClients) {
       _scroll.animateTo(0, duration: StudioMotion.quick, curve: Curves.easeOut);
     }
-    _load(fresh: true);
+    _refresh();
   }
 
   Future<void> _toggleSaved(StudioEvent event) async {
@@ -429,7 +448,7 @@ class _EventPageState extends State<EventPage> with ScrollsToTopOnDoubleTap<Even
     if (!mounted) return;
     await HostEventPage.open(context);
     // A newly published event (or a saved draft) belongs on the tab straight away.
-    if (mounted) _load(fresh: true);
+    if (mounted) _refresh();
   }
 
   Future<void> _yourEvents() async {
@@ -600,7 +619,7 @@ class _EventPageState extends State<EventPage> with ScrollsToTopOnDoubleTap<Even
             title: "Events didn't load",
             message: _error,
             actionLabel: 'Try again',
-            onAction: () => _load(fresh: true),
+            onAction: _refresh,
           ),
         ),
       );
@@ -748,7 +767,7 @@ class _EventPageState extends State<EventPage> with ScrollsToTopOnDoubleTap<Even
         bottom: false,
         child: RefreshIndicator(
           color: c.textPrimary,
-          onRefresh: () => _load(fresh: true),
+          onRefresh: _refresh,
           child: ListView(
             controller: _scroll,
             physics: const AlwaysScrollableScrollPhysics(),

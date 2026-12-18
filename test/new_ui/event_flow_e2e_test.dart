@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -374,6 +375,10 @@ void main() {
     // One request: the tab opens on All, narrowed on the server (BACKEND_CHANGES B23; All since
     // 1 Dec 2026), and that answer is the whole tab too (B54; it used to be asked for twice).
     expect(_server.count0('GET', '/api/events/browse'), 1);
+    // Pull to refresh on Home is one request too, not the whole tab and then the view.
+    unawaited(tester.widget<RefreshIndicator>(find.byType(RefreshIndicator).first).onRefresh());
+    await _settle(tester);
+    expect(_server.count0('GET', '/api/events/browse'), 2);
     await _tap(tester, find.text('This week').first);
 
     // The event on the tab opens its page, which loads the full event.

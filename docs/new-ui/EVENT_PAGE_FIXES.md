@@ -51,3 +51,16 @@ commit per fix. Nothing is merged or pushed.
   agrees with the server's. A phone whose clock is ahead would otherwise renew on every
   request. A request sent while a refresh is in flight waits for the new token.
 - **Tests:** `test/api_client_token_renewal_test.dart` (4); `token_refresh_test.dart` passes.
+
+### 3. Pull to refresh on the Events tab: one request (app) — F3
+
+- **Cause:** refresh asked for the whole tab, waited for it, then asked for the narrowed view.
+  That's two round trips one after the other, the same double request opening the tab had
+  (B54).
+- **Fix:** `EventPage._refresh` covers pull to refresh, Try again, the double tap on the tab
+  and coming back from hosting. On Home / Near me with no search it sends one request, as
+  opening does; if that fails, the whole tab asks on its own for the error and Try again. Any
+  other view sends both requests together instead of one after the other.
+- **Checked:** on the emulator, refresh had been plain browse 1.3 s, then narrowed 1.3 s.
+- **Tests:** `event_flow_e2e_test.dart` expects one more browse request after a refresh. The
+  Events tab tests pass (37, 1 golden skipped).
