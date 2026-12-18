@@ -308,6 +308,27 @@ Future<void> _tap(WidgetTester tester, Finder finder, {int rounds = 6}) async {
   await _settle(tester, rounds: rounds);
 }
 
+/// Taps and lets it run until [done] shows up. Publishing frames and encodes a real image,
+/// which can take seconds when the whole suite runs at once; a fixed number of rounds made
+/// the publish tests flaky there. Gives up after [max] of real time, and the test's own
+/// expects then say what is missing.
+Future<void> _tapUntil(
+  WidgetTester tester,
+  Finder finder,
+  Finder done, {
+  Duration max = const Duration(seconds: 30),
+}) async {
+  await tester.ensureVisible(finder);
+  await tester.pump();
+  await tester.tap(finder);
+  final watch = Stopwatch()..start();
+  while (done.evaluate().isEmpty && watch.elapsed < max) {
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 120)));
+    await tester.pump();
+  }
+  await _settle(tester, rounds: 2);
+}
+
 void main() {
   setUpAll(() async {
     SharedPreferences.setMockInitialValues({});
@@ -649,7 +670,7 @@ void main() {
     // --- Review → Publish.
     expect(find.text('Open Studio Night'), findsOneWidget);
     expect(find.text('General Admission · Free · 40 available'), findsOneWidget);
-    await _tap(tester, _button('Publish event'), rounds: 14);
+    await _tapUntil(tester, _button('Publish event'), find.byType(HostLivePage));
 
     // The cover was framed and uploaded, then the event made, people set, pieces added, published.
     expect(_server.count0('POST', '/api/media/presign'), 1);
@@ -777,13 +798,13 @@ void main() {
 
     // The event is made, then publishing fails.
     _server.failing['POST /api/events/new1/publish'] = 1;
-    await _tap(tester, _button('Publish event'), rounds: 14);
+    await _tapUntil(tester, _button('Publish event'), find.text('The server is busy. Try again.'));
     expect(find.text('The server is busy. Try again.'), findsOneWidget);
     expect(find.byType(HostLivePage), findsNothing);
 
     // Again: the same event is updated and published; no second event, no second upload.
     await tester.pump(const Duration(seconds: 4));
-    await _tap(tester, _button('Publish event'), rounds: 14);
+    await _tapUntil(tester, _button('Publish event'), find.byType(HostLivePage));
     expect(_server.count0('POST', '/api/events'), 1);
     expect(_server.count0('PATCH', '/api/events/new1'), 1);
     expect(_server.count0('POST', '/api/media/presign'), 1);
