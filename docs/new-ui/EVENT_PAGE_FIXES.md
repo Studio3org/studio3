@@ -111,3 +111,15 @@ commit per fix. Nothing is merged or pushed.
   answer comes. Other tabs can use the same hook; none do yet.
 - **Tests:** `event_flow_e2e_test.dart`: shown again soon, no request; shown again after the
   window, one request.
+
+### 7. Home's event card: its event asked for once, not twice (app)
+
+- **Found on the emulator:** at launch, `/api/events/<id>` for Home's event card went out
+  twice within a few seconds.
+- **Cause:** with last time's feed on screen, Home picks the card's event from the Events tab
+  and fetches its detail for "Showing work". When the fresh feed arrives with its own pick,
+  the same event, Home took it as new and fetched the detail again.
+- **Fix:** `HomeFeedPage._adoptFeedEvent` keeps the card when the feed picks the event whose
+  detail is already in or on its way. Pull to refresh still asks again.
+- **Tests:** `home_feed_flow_test.dart`: the feed then picks the same event, one request. It
+  fails on the old code with 2.

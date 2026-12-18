@@ -341,13 +341,20 @@ class _HomePageState extends State<HomePage>
     if (given == null) return false;
     if (!again && given.id == _fromFeedId) return true;
     _fromFeedId = given.id;
+    // The feed picked the event already on the card (taken from the Events tab while the feed
+    // loaded) and its detail is in or on its way: keep that, rather than ask for it again.
+    if (!again && _feedEvent?.id == given.id && _lineupFor == given.id) return true;
     _feedEvent = given;
     _loadEventLineup(given.id);
     return true;
   }
 
+  /// The event whose detail was last asked for, for [_adoptFeedEvent].
+  String? _lineupFor;
+
   /// The card has no lineup; the detail says whether to show "Showing work".
   Future<void> _loadEventLineup(String id) async {
+    _lineupFor = id;
     try {
       final full = await EventService.instance.getById(id);
       if (mounted && _feedEvent?.id == full.id) setState(() => _feedEvent = full);

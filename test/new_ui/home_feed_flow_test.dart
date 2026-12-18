@@ -727,6 +727,43 @@ void main() {
     await tester.pump(const Duration(seconds: 11));
   });
 
+  testWidgets("the feed then picks the event Home already took from the Events tab: it isn't asked for twice",
+      (tester) async {
+    setBoardViewport(tester, height: 4000);
+    // Opened with last time's feed, which had no event card: Home picks one from the Events tab.
+    _server.pages[''] = {
+      'items': [for (var i = 1; i <= 3; i++) _piece('a$i')],
+      'nextCursor': null,
+    };
+    _server.browse = {
+      'today': [],
+      'following': [],
+      'upcoming': [_event('ev9', 'Open Studio Night')],
+      'categories': [],
+    };
+    final store = HomeFeedStore()..ensureInitialized();
+    await tester.pumpWidget(const SizedBox());
+    await _settle(tester);
+    await tester.pumpWidget(_home(store));
+    await _settle(tester);
+    expect(tester.widget<FeedEventCard>(find.byType(FeedEventCard)).event.id, 'ev9');
+
+    // The fresh feed comes with its own pick, the same event.
+    _server.pages[''] = {
+      'items': [
+        for (var i = 1; i <= 3; i++) _piece('a$i'),
+        {'type': 'event', 'event': _event('ev9', 'Open Studio Night')},
+      ],
+      'nextCursor': null,
+    };
+    store.refresh();
+    await _settle(tester);
+    expect(store.feedEvent?.id, 'ev9');
+    expect(_server.paths.where((p) => p == '/api/events/ev9').length, 1);
+    store.dispose();
+    await tester.pump(const Duration(seconds: 11));
+  });
+
   testWidgets('golden: Main', (tester) async {
     setBoardViewport(tester, height: 3000);
     Map<String, dynamic> piece(String id, String name, String? title, {String? state, int photos = 1, Map<String, dynamic>? series}) => {
