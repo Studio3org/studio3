@@ -25,6 +25,7 @@ import 'package:studio3/screens/host/host_scanner_page.dart';
 import 'package:studio3/screens/my_events_page.dart';
 import 'package:studio3/services/api_client.dart';
 import 'package:studio3/services/auth_session.dart';
+import 'package:studio3/services/event_service.dart';
 import 'package:studio3/services/location_search_service.dart';
 import 'package:studio3/theme/app_theme.dart';
 import 'package:studio3/utils/crop_cover_math.dart';
@@ -351,6 +352,9 @@ void main() {
   setUp(() {
     _server = _FakeServer();
     ApiClient.instance.debugUseAdapter(_server);
+    // Each test starts with no event opened before (the page paints the last copy).
+    EventService.instance.debugClearDetails();
+    debugResetEventOpenGuard();
     LocationSearchService.debugUseAdapter(_server);
     wasUser = AuthSession.instance.user;
     wasToken = AuthSession.instance.accessToken;

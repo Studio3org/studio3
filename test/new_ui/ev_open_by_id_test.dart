@@ -8,8 +8,11 @@ import 'package:flutter/services.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:studio3/models/auth_user.dart';
 import 'package:studio3/screens/event_detail_page.dart';
 import 'package:studio3/services/api_client.dart';
+import 'package:studio3/services/auth_session.dart';
+import 'package:studio3/services/event_service.dart';
 import 'package:studio3/theme/app_theme.dart';
 import 'package:studio3/utils/app_destination.dart';
 import 'package:studio3/widgets/events/event_detail_widgets.dart';
@@ -108,6 +111,8 @@ void main() {
     addTearDown(view.reset);
     server = _Server();
     ApiClient.instance.debugUseAdapter(server);
+    EventService.instance.debugClearDetails();
+    debugResetEventOpenGuard();
   });
 
   const destination = AppDestination(AppDestinationType.event, 'ev9');
@@ -154,5 +159,48 @@ void main() {
     await _settle(tester);
     expect(find.text('Night Market'), findsOneWidget);
     expect(server.detailCalls, 2);
+  });
+
+  testWidgets('opened again later, the whole page paints at once from the last copy', (tester) async {
+    await tester.pumpWidget(_launcher(destination));
+    await tester.tap(find.text('open'));
+    await _settle(tester);
+    await tester.tap(find.bySemanticsLabel('Back'));
+    await _settle(tester);
+
+    debugResetEventOpenGuard();
+    server.mode = 'offline'; // the fresh copy doesn't come this time
+    await tester.tap(find.text('open'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Stalls from forty artists, all night.'), findsOneWidget);
+    await _settle(tester);
+    // A failed refresh over content on screen is not an error page.
+    expect(find.text('Stalls from forty artists, all night.'), findsOneWidget);
+    expect(find.text("This event didn't load"), findsNothing);
+  });
+
+  testWidgets('a double tap opens the page once', (tester) async {
+    await tester.pumpWidget(_launcher(destination));
+    await tester.tap(find.text('open'));
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tap(find.text('open'), warnIfMissed: false);
+    await _settle(tester);
+    expect(find.byType(EventDetailPage), findsOneWidget);
+  });
+
+  test("the last copy is only ever shown to the account it was fetched for", () async {
+    final was = AuthSession.instance.user;
+    addTearDown(() => AuthSession.instance.user = was);
+    AuthSession.instance.user = const AuthUser(username: 'kai', name: 'Kai', email: 'kai@example.com');
+    await EventService.instance.getById('ev9');
+    expect(EventService.instance.peekDetail('ev9')?.title, 'Night Market');
+
+    // Someone else signs in on this phone: whether they host it, are going, hold tickets
+    // is theirs, not Kai's.
+    AuthSession.instance.user = const AuthUser(username: 'sam', name: 'Sam', email: 'sam@example.com');
+    expect(EventService.instance.peekDetail('ev9'), isNull);
+    AuthSession.instance.user = null;
+    expect(EventService.instance.peekDetail('ev9'), isNull);
   });
 }

@@ -82,3 +82,20 @@ commit per fix. Nothing is merged or pushed.
     flyer it fell off a wide screen.
 - **Tests:** `test/new_ui/ev_open_by_id_test.dart`: opens before the answer, then one request;
   404; offline then Try again.
+
+### 5. Reopening an event paints the whole page at once; a double tap opens it once (app)
+
+- **Cause:** a card carries no description, map, FAQs or ticket types. Each time an event was
+  opened, even one seen a moment ago, those popped in 1–2 s later and moved the page
+  around. A double tap on a card pushed the page twice, one over the other.
+- **Fix:**
+  - `EventService` keeps the last 30 events fetched, in memory, for the signed-in account
+    only. Signing in as someone else, or out, hides them, because "your event", going and
+    tickets are per person. A reopened event paints from that copy while the fresh one
+    loads.
+  - Get tickets still waits for the fresh copy, so ticket choices are never from an old
+    answer.
+  - A second open of the same event within 0.5 s is ignored.
+- **Tests:** `ev_open_by_id_test.dart`: reopened while offline shows the whole page and no
+  error; double tap opens once; the copy is not shown to another account. Event tests reset
+  the copies and the double-tap timer between tests.

@@ -33,6 +33,7 @@ import 'host/host_manage_page.dart';
 /// delete — can await it instead of guessing when to re-fetch.
 /// [openTickets] opens Choose tickets as soon as the page is up (the feed card's Get tickets).
 Future<void> openEventDetail(BuildContext context, StudioEvent event, {bool openTickets = false}) {
+  if (_isRepeatOpen(event.id)) return Future<void>.value();
   return Navigator.of(
     context,
   ).push<void>(MaterialPageRoute<void>(builder: (_) => EventDetailPage(event: event, openTickets: openTickets)));
@@ -43,9 +44,32 @@ Future<void> openEventDetail(BuildContext context, StudioEvent event, {bool open
 /// "no longer available" and Try again — instead of the caller fetching it first with
 /// nothing on screen and the page then fetching it again.
 Future<void> openEventById(BuildContext context, String eventId) {
+  if (_isRepeatOpen(eventId)) return Future<void>.value();
   return Navigator.of(
     context,
   ).push<void>(MaterialPageRoute<void>(builder: (_) => EventDetailPage.byId(eventId)));
+}
+
+/// A second tap on the same event while its page is sliding in (a double tap on a card)
+/// opened it twice, one page over the other.
+String? _lastOpenedId;
+DateTime? _lastOpenedAt;
+const _repeatOpenWindow = Duration(milliseconds: 500);
+
+bool _isRepeatOpen(String eventId) {
+  final now = DateTime.now();
+  final repeat = eventId == _lastOpenedId &&
+      _lastOpenedAt != null &&
+      now.difference(_lastOpenedAt!) < _repeatOpenWindow;
+  _lastOpenedId = eventId;
+  _lastOpenedAt = now;
+  return repeat;
+}
+
+@visibleForTesting
+void debugResetEventOpenGuard() {
+  _lastOpenedId = null;
+  _lastOpenedAt = null;
 }
 
 /// The event page (`EvDetail`): the flyer with back, save, share and more over it; Hosted by
@@ -97,7 +121,9 @@ class _EventDetailPageState extends State<EventDetailPage> with DetailFollowStat
   /// means the header, title and time are on screen immediately instead of behind a spinner.
   StudioEvent? _detail;
 
-  /// What the page shows until [_detail] comes: the card. Null when only the id is known.
+  /// What the page shows until [_detail] comes: the event as last fetched, when it was opened
+  /// lately ([EventService.peekDetail]: the whole page at once), else the card. Null when
+  /// only the id is known and it was never opened.
   StudioEvent? _seed;
 
   StudioEvent? get _shown => _detail ?? _seed;
@@ -139,7 +165,7 @@ class _EventDetailPageState extends State<EventDetailPage> with DetailFollowStat
       _applyHostFollow(widget.debugDetail!);
       return;
     }
-    _seed = widget.event;
+    _seed = EventService.instance.peekDetail(widget.eventId) ?? widget.event;
     _firstLoad = _loadDetail();
   }
 

@@ -9,6 +9,7 @@ import '../models/event_qr_code.dart';
 import '../models/studio_event.dart';
 import 'api_client.dart';
 import 'api_exception.dart';
+import 'auth_session.dart';
 import 'stripe_setup.dart';
 import 'cache_service.dart';
 import 'connectivity_service.dart';
@@ -203,8 +204,43 @@ class EventService {
       CacheService.instance.peekCache<List<StudioEvent>>(key: hostingCacheKey, parse: _eventsOf);
 
   Future<StudioEvent> getById(String eventId) async {
+    final viewer = AuthSession.instance.user?.email;
     final json = await _api.get('/api/events/$eventId', auth: true);
-    return StudioEvent.fromJson(_api.extractData(json) as Map<String, dynamic>);
+    final event = StudioEvent.fromJson(_api.extractData(json) as Map<String, dynamic>);
+    _keepDetail(event, viewer);
+    return event;
+  }
+
+  /// The last events opened, as the server last sent them, for this viewer only (whether
+  /// they host it, are going, hold tickets). Reopening one paints its whole page at once —
+  /// details, map, FAQs, ticket types — while [getById] brings the fresh copy, instead of
+  /// the card's few fields and the rest popping in ~1–2 s later.
+  final _details = <String, StudioEvent>{};
+  String? _detailsViewer;
+  static const _detailsKept = 30;
+
+  void _keepDetail(StudioEvent event, String? viewer) {
+    if (viewer != AuthSession.instance.user?.email) return; // signed in or out meanwhile
+    if (viewer != _detailsViewer) {
+      _details.clear();
+      _detailsViewer = viewer;
+    }
+    _details
+      ..remove(event.id)
+      ..[event.id] = event;
+    if (_details.length > _detailsKept) _details.remove(_details.keys.first);
+  }
+
+  /// The event as last fetched for the viewer now signed in, if it was opened lately.
+  StudioEvent? peekDetail(String eventId) {
+    if (_detailsViewer != AuthSession.instance.user?.email) return null;
+    return _details[eventId];
+  }
+
+  @visibleForTesting
+  void debugClearDetails() {
+    _details.clear();
+    _detailsViewer = null;
   }
 
   /// Bookmark or un-bookmark. Returns the new save count so a list can update in place.
