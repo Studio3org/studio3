@@ -1,6 +1,5 @@
 import '../services/event_service.dart';
 import 'event_detail_page.dart';
-import '../widgets/studio/studio_toast.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -366,14 +365,9 @@ class _SavedItemsViewState extends State<_SavedItemsView> {
       final cached = entry.event;
       if (cached != null) {
         openEventDetail(context, cached);
-        return;
-      }
-      try {
-        final event = await EventService.instance.getById(entry.id);
-        if (!mounted) return;
-        openEventDetail(context, event);
-      } catch (_) {
-        if (mounted) showStudioToast(context, 'That event is no longer available.', icon: null);
+      } else {
+        // The page loads it, and says so itself if it is gone.
+        openEventById(context, entry.id);
       }
       return;
     }

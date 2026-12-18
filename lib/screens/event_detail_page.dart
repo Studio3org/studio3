@@ -38,6 +38,16 @@ Future<void> openEventDetail(BuildContext context, StudioEvent event, {bool open
   ).push<void>(MaterialPageRoute<void>(builder: (_) => EventDetailPage(event: event, openTickets: openTickets)));
 }
 
+/// Opens an event from its id alone (a notification, a link, chat, an old Saved entry). The
+/// page opens at once and loads the event itself — one request, with the page's own loading,
+/// "no longer available" and Try again — instead of the caller fetching it first with
+/// nothing on screen and the page then fetching it again.
+Future<void> openEventById(BuildContext context, String eventId) {
+  return Navigator.of(
+    context,
+  ).push<void>(MaterialPageRoute<void>(builder: (_) => EventDetailPage.byId(eventId)));
+}
+
 /// The event page (`EvDetail`): the flyer with back, save, share and more over it; Hosted by
 /// with Follow; Details; Featured artists; Pieces at this event; Location with a map that
 /// opens directions; the host's FAQs; and the bar at the bottom with From, When and Get
@@ -49,9 +59,22 @@ Future<void> openEventDetail(BuildContext context, StudioEvent event, {bool open
 /// The host's FAQs and whether the viewer follows the host come with the detail
 /// (BACKEND_CHANGES B24); without the follow flags the page asks the host's profile.
 class EventDetailPage extends StatefulWidget {
-  const EventDetailPage({super.key, required this.event, this.debugDetail, this.openTickets = false});
+  const EventDetailPage({super.key, required StudioEvent this.event, this.debugDetail, this.openTickets = false})
+    : _eventId = null;
 
-  final StudioEvent event;
+  /// Only the id is known: the page loads the event, showing the flyer's space and a back
+  /// button meanwhile, or says it is gone (404) or didn't load (Try again).
+  const EventDetailPage.byId(String eventId, {super.key})
+    : event = null,
+      _eventId = eventId,
+      debugDetail = null,
+      openTickets = false;
+
+  /// The card that opened the page, when there was one.
+  final StudioEvent? event;
+  final String? _eventId;
+
+  String get eventId => event?.id ?? _eventId!;
 
   /// Open Choose tickets once the page is up.
   final bool openTickets;
@@ -74,7 +97,17 @@ class _EventDetailPageState extends State<EventDetailPage> with DetailFollowStat
   /// means the header, title and time are on screen immediately instead of behind a spinner.
   StudioEvent? _detail;
 
-  StudioEvent get _event => _detail ?? widget.event;
+  /// What the page shows until [_detail] comes: the card. Null when only the id is known.
+  StudioEvent? _seed;
+
+  StudioEvent? get _shown => _detail ?? _seed;
+
+  /// Only read once something is on screen: every action is on the page's content.
+  StudioEvent get _event => _shown!;
+
+  /// The first load failed with nothing to show: why, and whether the event is gone (404).
+  String? _loadError;
+  bool _gone = false;
 
   bool _rsvping = false;
   bool _waitlistBusy = false;
@@ -95,7 +128,7 @@ class _EventDetailPageState extends State<EventDetailPage> with DetailFollowStat
   bool _followKnown = false;
 
   @override
-  String get followUsername => _event.hostUsername ?? '';
+  String get followUsername => _shown?.hostUsername ?? '';
 
   @override
   void initState() {
@@ -106,7 +139,14 @@ class _EventDetailPageState extends State<EventDetailPage> with DetailFollowStat
       _applyHostFollow(widget.debugDetail!);
       return;
     }
+    _seed = widget.event;
     _firstLoad = _loadDetail();
+  }
+
+  /// Try again, after the first load failed with nothing on screen.
+  Future<void> _retry() async {
+    setState(() => _loadError = null);
+    await _loadDetail();
   }
 
   @override
@@ -157,20 +197,33 @@ class _EventDetailPageState extends State<EventDetailPage> with DetailFollowStat
   Future<void> _loadDetail() async {
     try {
       final requestedAt = DateTime.now();
-      final full = await EventService.instance.getById(widget.event.id);
+      final full = await EventService.instance.getById(widget.eventId);
       // The server's saved flag: saved on another device shows saved here.
       _store.absorbServerEvents([full], requestedAt: requestedAt);
       if (!mounted) return;
-      setState(() => _detail = full);
+      setState(() {
+        _detail = full;
+        _loadError = null;
+        _gone = false;
+      });
       if (!_followKnown && !_applyHostFollow(full)) _loadFollow();
       _syncPolling();
       if (!_heldShown && full.waitlist?.isHeld(DateTime.now()) == true) {
         _heldShown = true;
         _openHeld();
       }
-    } catch (_) {
-      // The card's own fields still render. A failed refresh is not worth an error screen
-      // over content that is already on the page.
+    } catch (e) {
+      if (!mounted) return;
+      // With the card (or the last copy) on the page, its fields still render: a failed
+      // refresh is not worth an error screen over content that is already there. With
+      // nothing to show, say what happened.
+      if (_shown == null) {
+        setState(() {
+          _gone = e is ApiException && e.statusCode == 404;
+          _loadError = e is ApiException ? e.message : "Can't reach the server. Check your connection.";
+        });
+        return;
+      }
       if (!_followKnown) _loadFollow();
     }
   }
@@ -205,8 +258,9 @@ class _EventDetailPageState extends State<EventDetailPage> with DetailFollowStat
   /// When the detail doesn't say whether the viewer follows the host (a server without B24, or
   /// the detail failed), it comes from the host's profile.
   Future<void> _loadFollow() async {
-    final host = widget.event.hostUsername;
-    if (host == null || host.isEmpty || widget.event.isHost || !AuthSession.instance.isLoggedIn) {
+    final shown = _shown;
+    final host = shown?.hostUsername;
+    if (host == null || host.isEmpty || shown!.isHost || !AuthSession.instance.isLoggedIn) {
       return;
     }
     try {
@@ -682,10 +736,46 @@ class _EventDetailPageState extends State<EventDetailPage> with DetailFollowStat
     );
   }
 
+  /// Opened from its id alone: the flyer's space and back while it loads, so nothing jumps
+  /// when it comes. If it failed: a plain page with back, saying it is gone (no way back to
+  /// it) or didn't load (Try again), in the middle where it is seen on any screen size.
+  Widget _placeholder(BuildContext context) {
+    final c = context.studio;
+    final error = _loadError;
+    if (error == null) {
+      return AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SystemUiOverlayStyle.light.copyWith(statusBarColor: Colors.transparent),
+        child: Scaffold(
+          backgroundColor: c.background,
+          body: ListView(
+            padding: EdgeInsets.zero,
+            children: [EventHeroPlaceholder(onBack: () => Navigator.of(context).maybePop())],
+          ),
+        ),
+      );
+    }
+    return Scaffold(
+      backgroundColor: c.background,
+      appBar: StudioTopBar(context: context, title: ''),
+      body: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(24, 0, 24, 48),
+          child: StudioEmptyState(
+            title: _gone ? 'This event is no longer available' : "This event didn't load",
+            message: _gone ? 'Its host may have removed it, or it is no longer shared.' : error,
+            actionLabel: _gone ? null : 'Try again',
+            onAction: _gone ? null : _retry,
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = context.studio;
-    final e = _event;
+    final e = _shown;
+    if (e == null) return _placeholder(context);
     final bar = _bottomBar(e);
     // Approved pieces only: waiting and declined entries reach the host, co-hosts and the
     // artist, but aren't on the event yet (Phase 5.2).

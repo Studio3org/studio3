@@ -9,12 +9,9 @@ import '../models/feed_item.dart';
 import '../screens/series_view_page.dart';
 import '../screens/auction_flow.dart' show openAuctionOutcome;
 import '../screens/conversation_thread_page.dart';
-import '../services/api_exception.dart';
 import '../services/auth_session.dart';
 import '../services/chat_service.dart';
 import '../widgets/inbox/notifications_body.dart' show kAuctionOutcomeTypes;
-import '../widgets/studio/studio.dart' show showStudioToast;
-import '../services/event_service.dart';
 import '../services/piece_service.dart';
 import '../services/post_service.dart';
 import '../widgets/piece_detail/shipping_quote_ready.dart';
@@ -241,19 +238,8 @@ Future<void> _openConversation(BuildContext context, String id) async {
   }
 }
 
-Future<void> _openEvent(BuildContext context, String id) async {
-  try {
-    final event = await EventService.instance.getById(id);
-    if (!context.mounted) return;
-    openEventDetail(context, event);
-  } on ApiException catch (e) {
-    // A removed event (`event_cancelled` "removed by its host") or one no longer shared:
-    // say so rather than doing nothing.
-    if (e.statusCode == 404 && context.mounted) {
-      showStudioToast(context, 'This event is no longer available.', icon: null);
-    }
-  } catch (_) {
-    // Cancelled, still a draft, or gone. Better to stay put than to open an error screen
-    // from a link somebody shared weeks ago.
-  }
-}
+/// The page opens at once and loads the event itself (one request). It used to be fetched
+/// here first, with nothing on screen, then again by the page; and a network error did
+/// nothing at all. A removed event (`event_cancelled` "removed by its host") or one no longer
+/// shared says so on the page.
+Future<void> _openEvent(BuildContext context, String id) => openEventById(context, id);

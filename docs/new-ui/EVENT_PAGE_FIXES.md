@@ -64,3 +64,21 @@ commit per fix. Nothing is merged or pushed.
 - **Checked:** on the emulator, refresh had been plain browse 1.3 s, then narrowed 1.3 s.
 - **Tests:** `event_flow_e2e_test.dart` expects one more browse request after a refresh. The
   Events tab tests pass (37, 1 golden skipped).
+
+### 4. Opening an event from its id: at once, one request (app) — F5
+
+- **Cause:** a notification, a link, a chat card or an old Saved entry has only the event's id.
+  `openDestination` fetched the event first, with nothing on screen for 1–2 s, then opened
+  the page, which fetched it again. A network error did nothing at all, so the tap seemed
+  lost. Saved did the same.
+- **Fix:** `openEventById` / `EventDetailPage.byId` opens the page at once and the page asks
+  for the event, once.
+  - While it loads: the flyer's space with back (`EventHeroPlaceholder`), so nothing jumps
+    when the event arrives.
+  - If the event is gone (404): "This event is no longer available" with back. Before, the
+    notification path showed a toast and Saved showed nothing.
+  - Any other failure: "This event didn't load", the reason, and Try again.
+  - The message is centred on a plain page, so it shows on any screen size; under the tall
+    flyer it fell off a wide screen.
+- **Tests:** `test/new_ui/ev_open_by_id_test.dart`: opens before the answer, then one request;
+  404; offline then Try again.

@@ -94,6 +94,43 @@ class EventCover extends StatelessWidget {
   }
 }
 
+/// [EventHero]'s space while an event opened from its id alone loads (or failed): the flyer's
+/// plain Surface fill under the same top shade, with back. Nothing jumps when it arrives.
+class EventHeroPlaceholder extends StatelessWidget {
+  const EventHeroPlaceholder({super.key, required this.onBack});
+
+  final VoidCallback onBack;
+
+  @override
+  Widget build(BuildContext context) {
+    final top = MediaQuery.paddingOf(context).top;
+    return AspectRatio(
+      aspectRatio: 390 / 470,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          const EventCover(url: ''),
+          const DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                stops: [0, 0.25],
+                colors: [Color(0x59111111), Color(0x00111111)],
+              ),
+            ),
+          ),
+          Positioned(
+            top: top + 6,
+            left: 6,
+            child: StudioTopIcon(icon: StudioIcons.back, size: 24, onTap: onBack, semanticLabel: 'Back'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// The flyer at the top (`EvDetail`): full width at 390 × 470 with Ink 35 % → 0 over the
 /// top quarter and 0 → 70 % over the bottom half; back, save, share and more as white 22 px
 /// icons in 44 targets 6 from the edges; category Mono 11, name 28/500, venue 14 and the
