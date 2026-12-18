@@ -1,8 +1,10 @@
 import 'dart:convert';
+import 'dart:io' show HttpClient;
 import 'dart:typed_data';
 
 import 'package:cookie_jar/cookie_jar.dart';
 import 'package:dio/dio.dart';
+import 'package:dio/io.dart';
 import 'package:dio_cookie_manager/dio_cookie_manager.dart';
 import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
 import 'package:path_provider/path_provider.dart';
@@ -53,6 +55,7 @@ class ApiClient {
         'Accept': 'application/json',
       },
     ));
+    _dio!.httpClientAdapter = IOHttpClientAdapter(createHttpClient: createHttpClient);
     _dio!.interceptors.add(CookieManager(_cookieJar!));
     _dio!.interceptors.add(InterceptorsWrapper(
       onError: (error, handler) async {
@@ -92,6 +95,16 @@ class ApiClient {
       },
     ));
   }
+
+  /// How long an unused connection stays open. A new HTTPS connection to the API costs
+  /// two round trips (TCP, then TLS) before the request even starts, about 0.7 s from
+  /// India on 18 Dec. Dart closes idle ones after 15 s, so a tap after reading a post
+  /// for a while paid that again. 60 s keeps them warm and still closes before nginx's
+  /// 75 s keepalive_timeout, so the app never sends on a socket the server already shut.
+  static const idleTimeout = Duration(seconds: 60);
+
+  @visibleForTesting
+  static HttpClient createHttpClient() => HttpClient()..idleTimeout = idleTimeout;
 
   /// Sends every request through [adapter] instead of the network, for tests that run
   /// real service code against a fake server.
