@@ -24,14 +24,14 @@ devices.
 | A4 | Build 14 archived and uploaded from the Mac | **Yes** | Us (Mac) | Code ready on `main`; not uploaded yet |
 | A5 | App Store listing, screenshots, App Privacy answers | **Yes** | Client + us | Not filled in |
 | A6 | TestFlight pass on an iPhone and an iPad | **Yes** (risk) | Us + client | ✅ Done 19 Dec. Left: notifications after B1, quick look at build 14 |
-| A7 | Filter for objectionable text in posts, comments, chat (Guideline 1.2) | **Yes** (named requirement) | Us | Missing: nothing is filtered |
-| A8 | Minimum age decided, asked at sign-up, and matching the age rating (1.2.1(a), 2.3.6) | **Yes** (risk) | Client decides, us builds | Terms say 13+, policy says adults; no age question |
+| A7 | Filter for objectionable text in posts, comments, chat (Guideline 1.2) | **Yes** (named requirement) | Us | ✅ Built (backend `7f0de0c`, `321d3c3`; app `e8d8792`, `3b22270`); deploy the server |
+| A8 | Minimum age decided, asked at sign-up, and matching the age rating (1.2.1(a), 2.3.6) | **Yes** (risk) | Us | ✅ 18+ built (Terms 2026-12-19); deploy; answer the rating as 18+ |
 | B1 | APNs key in Firebase (notifications) | No | Client | Not done; app side finished |
 | B2 | `studio-3.co` app links (bare domain redirects to www) | No | Whoever runs Vercel | www fixed and deployed; bare domain still 308 |
 | B3 | Repo clean-up (browser profile, build folders) | No | Us + team | Not done |
 | B4 | Apple Wallet pass certificate | No | Client | Not done; button hidden until then |
 | B5 | Privacy Report check on the Mac | No | Us (Mac) | With A4 |
-| B6 | Issuer contact details on Wallet passes (1.5) | Before Wallet goes on | Us (backend) | Missing |
+| B6 | Issuer contact details on Wallet passes (1.5) | Before Wallet goes on | Us (backend) | ✅ Built (`a3afcee`) |
 | B7 | Real App Store / Play links on the share pages | No (launch) | Server config | Live pages use placeholders |
 
 **Critical path:** A8 decision → A7 + A8 built → A1 → A2 → A4 (quick look on TestFlight) → A5

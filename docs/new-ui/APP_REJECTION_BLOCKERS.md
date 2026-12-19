@@ -7,20 +7,23 @@ details for each item are in `fix_before_publish_ios.md` (item numbers in bracke
 Tick each box when it is done **and checked**. Submit only when every box in section 1 is
 ticked.
 
-**Status, 19 Dec 2026:** 0 of 10 done.
+**Status, 19 Dec 2026 (evening):** items 1 and 2 are built (branch `fix/ios-studio-3-links` in
+both repos, waiting for merge and deploy). The answers for 5, 6, 8, 9 and 10 are written out in
+`APP_STORE_CONNECT_ANSWERS.md`, ready to enter. Items 3, 4 and 7 need the client and the Mac.
+Decisions: `IOS_REJECTION_FIX_DECISIONS.md`.
 
 | # | Fix | Guideline | Owner | Done |
 | --- | --- | --- | --- | --- |
-| 1 | Filter objectionable text | 1.2 | Us | ☐ |
-| 2 | Minimum age decided, asked at sign-up, and consistent | 1.2.1(a), 5.1.4 | Client decides, us builds | ☐ |
+| 1 | Filter objectionable text | 1.2 | Us | ✅ Built; deploy the server |
+| 2 | Minimum age decided, asked at sign-up, and consistent | 1.2.1(a), 5.1.4 | Us | ✅ 18+ built; deploy; client's legal check of the policy line |
 | 3 | Real content in the app | 2.1(a), 4.2 | Client | ☐ |
 | 4 | Review account and review notes that match the app | 2.1(a) | Client + us | ☐ |
-| 5 | Support URL that works | 1.5 | Us | ☐ |
-| 6 | Privacy policy URL in App Store Connect | 5.1.1(i) | Us | ☐ |
+| 5 | Support URL that works | 1.5 | Us | 🟡 Built; merge, deploy, enter |
+| 6 | Privacy policy URL in App Store Connect | 5.1.1(i) | Us | 🟡 Ready to enter |
 | 7 | Build 14 (or later) uploaded with a clean upload email | 2.1, ITMS-90683 | Us (Mac) | ☐ |
-| 8 | Age rating questionnaire answered | 2.3.6 | Us + client | ☐ |
-| 9 | App Privacy answers match the app | 5.1.2 | Us + client | ☐ |
-| 10 | Listing and screenshots accurate | 2.3.7, 2.3.14 | Client + us | ☐ |
+| 8 | Age rating questionnaire answered | 2.3.6 | Us + client | 🟡 Answers written |
+| 9 | App Privacy answers match the app | 5.1.2 | Us + client | 🟡 Answers written |
+| 10 | Listing and screenshots accurate | 2.3.7, 2.3.14 | Client + us | 🟡 Draft written; screenshots after item 3 |
 
 ---
 
@@ -31,34 +34,34 @@ Apple: apps with user content "must include a method for filtering objectionable
 being posted". Report, block and contact are there; a filter is not. Today nothing people write
 is checked.
 
-- [ ] One server-side check, used by every endpoint that saves text people write:
-  - [ ] post and piece captions, titles and descriptions
-  - [ ] comments
-  - [ ] chat messages
-  - [ ] profile name and bio
-  - [ ] event titles and descriptions
-- [ ] It refuses slurs, threats and sexual-violence terms (whole words, any case, common
-      spacing and spelling tricks). Art words like "nude" or "body" stay allowed.
-- [ ] The server answers with a clear message ("This contains words that aren't allowed on
+- [x] One server-side check (`src/shared/moderation/text_filter.py`), used by every endpoint
+      that saves text people write:
+  - [x] post and piece captions, titles and descriptions
+  - [x] comments
+  - [x] chat messages (REST and the live socket)
+  - [x] profile name and bio (and the other profile fields, usernames, sign-up name)
+  - [x] event titles and descriptions (and FAQs, ticket types, messages to guests), series
+- [x] It refuses slurs, threats and hate slogans (whole words, any case, common spacing and
+      spelling tricks). Art words like "nude" or "body" stay allowed.
+- [x] The server answers with a clear message ("This contains words that aren't allowed on
       Studio 3"); the app shows it where the text was typed and keeps the text.
-- [ ] Backend tests for each endpoint; an app test for the message.
-- [ ] Add one line to the review notes: "Text is filtered for slurs and threats before it is
-      posted; people can also report and block."
+- [x] Backend tests for each endpoint; app tests for the message.
+- [x] Review notes say text is filtered for slurs and threats.
+- [ ] Server deployed with it.
 
 ### 2. Minimum age (Guidelines 1.2.1(a), 5.1.4) [A8]
 The in-app Terms say 13+, the privacy policy says "intended for adult users" and events are 21+,
 and sign-up asks nothing. Apple asks creator apps for an age restriction based on declared or
 verified age.
 
-- [ ] **Client decides the minimum age.** Recommended: 18+ (purchases, chat with strangers, art
-      that may include nudity, 21+ events, and it matches the policy).
-- [ ] Sign-up asks for it: "I'm 18 or older" (declared age), stored with the acceptance of the
-      Terms. Sign-up can't finish without it.
-- [ ] In-app Terms (`lib/screens/terms_page.dart`) say the same age.
-- [ ] Privacy policy (`app/public/privacy.html` and its copies in `app/dist`, `app/.dist`) says
-      the same age.
-- [ ] If the client picks 13+ instead: a "mature" flag on pieces, hidden from under-18s, is
-      needed too.
+- [x] **Minimum age: 18+** (decision R3).
+- [x] Sign-up asks for it: "I'm 18 or older and agree to the Terms…" (declared age), recorded
+      with the Terms version (2026-12-19). Sign-up can't finish without it. Existing accounts
+      are asked again (app and website).
+- [x] In-app Terms (`lib/screens/terms_page.dart`) and the server's `/terms` say 18+.
+- [x] Privacy policy (`app/public/privacy.html` and its copies) says 18+.
+- [ ] Client's legal owner reads the new policy and Terms lines.
+- [ ] Server and studio-3.co deployed with it.
 
 ### 3. Real content in the app (Guidelines 2.1(a), 4.2) [A1]
 Guests can browse now, so an empty feed is the first thing the reviewer sees. Live on 19 Dec:
@@ -143,8 +146,9 @@ They must match the app and `ios/Runner/PrivacyInfo.xcprivacy`.
 
 ## 2. Only if switched on before submitting
 
-- [ ] **Apple Wallet (Guideline 1.5) [B4, B6]:** if the pass certificate is added and the "Add
-      to Apple Wallet" button appears, every pass must carry the issuer's contact details
+- [x] **Apple Wallet (Guideline 1.5) [B4, B6]:** built: every pass's back says "Questions about
+      this ticket: Studio 3 · support@studio-3.co". (Was: if the pass certificate is added and
+      the "Add to Apple Wallet" button appears, every pass must carry the issuer's contact details
       (`support@studio-3.co`, the phone number) on its back (`src/modules/wallet/apple_pass.py`).
       While Wallet is off, the button is hidden and this is not needed.
 - [ ] **Notifications [B1]:** the review notes mention notifications. Without the APNs key in

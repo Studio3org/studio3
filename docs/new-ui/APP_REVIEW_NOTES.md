@@ -28,7 +28,7 @@ can fail on completeness (Guideline 2.1).
       to Apple Wallet" button is hidden. The notes cover both cases; delete the bracketed
       sentence once Wallet is on.
 - [ ] Replace every `[...]` in section 3, then check the pasted text is under 4,000 characters
-      (App Store Connect's limit; the text below is 3,163 as written).
+      (App Store Connect's limit; the text below is 3,401 as written).
 
 ## 2. App Review Information fields
 
@@ -70,7 +70,7 @@ DOOR CHECK-IN (hosts)
 As the demo artist, open the upcoming event, tap Manage event, then Check in guests. Scan a ticket's QR code with the camera, type the ticket's code, or check a guest in by hand from the guest list. Scanning keeps working without a connection and syncs when it's back.
 
 USER CONTENT AND SAFETY
-Everyone agrees to the Terms of Use when signing up: zero tolerance for objectionable content or abusive users. Pieces, posts, comments and profiles have Report and Block in their menu. Reports are reviewed within 24 hours; blocking hides that person's content at once.
+Studio 3 is for people 18 and older: at sign-up everyone confirms they are 18 or older and agrees to the Terms of Use (zero tolerance for objectionable content or abusive users). Text people write (captions, comments, messages, profiles, piece and event text) is filtered for slurs and threats before it is posted. Pieces, posts, comments, profiles and chats have Report and Block in their menu. Reports are reviewed within 24 hours; blocking hides that person's content at once.
 
 ACCOUNT DELETION
 Profile, then Settings (the gear), then Account, then Deactivate or delete account. It removes the profile, pieces, Scenes and messages; sale records are kept as the law requires.
@@ -94,7 +94,8 @@ Checked 18 Nov 2026, so the notes can be kept true when the app changes.
 | Wallet button only when the server offers passes | `lib/widgets/events/event_wallet_button.dart` (`showsFor`) |
 | Check in guests: scan, type a code, or by hand; offline scanning | `lib/screens/host/host_manage_page.dart`, `host_scanner_page.dart`, `host_guest_list_page.dart`, `lib/services/offline_check_in.dart` |
 | Report and Block on pieces, posts, comments, profiles; "within 24 hours" | `lib/widgets/content_actions_sheet.dart`, `piece_detail/piece_more_sheet.dart`, `profile_page.dart`, `terms_page.dart` |
-| Terms agreement with zero-tolerance line at sign-up | `AuthTermsCheckbox` in `lib/widgets/auth_ui.dart` |
+| Terms agreement with zero-tolerance line at sign-up; "I'm 18 or older" (Terms version 2026-12-19, existing accounts asked again) | `AuthTermsCheckbox` in `lib/widgets/auth_ui.dart`, `kMinimumAge` in `lib/screens/terms_page.dart`, `lib/widgets/terms_acceptance_dialog.dart`; server `CURRENT_TERMS_VERSION` |
+| Text filtered for slurs and threats before it is posted | Server `src/shared/moderation/text_filter.py`, used by every endpoint that saves text; app shows the refusal and keeps the text (`lib/utils/refused_text.dart`) |
 | Delete account in Settings → Account; what it removes | `lib/screens/account_settings_page.dart`, `delete_account_page.dart` |
 | Guests browse without an account ("Look around first"); account-only actions ask to log in (updated 19 Dec, commit `35db474`) | `kAccountRequired` in `lib/utils/app_routes.dart`, `lib/screens/login_page.dart`, `lib/utils/require_login.dart` |
 | No third-party sign-in (so Sign in with Apple isn't required, Guideline 4.8) | `pubspec.yaml`: no Google, Facebook or Apple sign-in packages; email and code only |
