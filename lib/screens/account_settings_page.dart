@@ -5,6 +5,7 @@ import '../services/api_exception.dart';
 import '../services/auth_service.dart';
 import '../services/auth_session.dart';
 import '../services/user_service.dart';
+import '../utils/refused_text.dart';
 import '../widgets/settings_tile.dart';
 import '../widgets/studio/studio.dart';
 import 'delete_account_page.dart';
@@ -95,11 +96,11 @@ class _AccountSettingsPageState extends State<AccountSettingsPage> {
     );
   }
 
-  Future<void> _editName() async {
+  Future<void> _editName({String? retry}) async {
     final next = await _editField(
       title: 'Name',
       label: 'Name',
-      initial: _name,
+      initial: retry ?? _name,
       autofill: const [AutofillHints.name],
     );
     if (next == null || !mounted) return;
@@ -111,17 +112,20 @@ class _AccountSettingsPageState extends State<AccountSettingsPage> {
       setState(() => _name = profile.name);
       showStudioToast(context, 'Name updated');
     } on ApiException catch (e) {
-      if (mounted) showStudioToast(context, e.message, icon: null);
+      if (!mounted) return;
+      showStudioToast(context, e.message, icon: null);
+      // Refused for its words (guideline 1.2): the sheet comes back with what was typed.
+      if (isRefusedText(e)) await _editName(retry: next);
     } catch (_) {
       if (mounted) showStudioToast(context, 'Could not save your name.', icon: null);
     }
   }
 
-  Future<void> _editPhone() async {
+  Future<void> _editPhone({String? retry}) async {
     final next = await _editField(
       title: 'Phone',
       label: 'Phone',
-      initial: _phone ?? '',
+      initial: retry ?? _phone ?? '',
       required: false,
       keyboard: TextInputType.phone,
       autofill: const [AutofillHints.telephoneNumber],
@@ -134,7 +138,9 @@ class _AccountSettingsPageState extends State<AccountSettingsPage> {
       setState(() => _phone = profile.phone);
       showStudioToast(context, next.isEmpty ? 'Phone removed' : 'Phone updated');
     } on ApiException catch (e) {
-      if (mounted) showStudioToast(context, e.message, icon: null);
+      if (!mounted) return;
+      showStudioToast(context, e.message, icon: null);
+      if (isRefusedText(e)) await _editPhone(retry: next);
     } catch (_) {
       if (mounted) showStudioToast(context, 'Could not save your phone.', icon: null);
     }

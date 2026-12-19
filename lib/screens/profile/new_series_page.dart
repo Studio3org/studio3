@@ -8,6 +8,7 @@ import '../../widgets/create_flow/post_flow_widgets.dart';
 import '../../widgets/create_flow/series_picker_sheet.dart';
 import '../../widgets/sized_network_image.dart';
 import '../../widgets/studio/studio.dart';
+import '../../utils/refused_text.dart';
 import 'profile_constants.dart';
 
 /// "+ New series" on your own profile (testing fix #19): pick the pieces that go in it from a
@@ -47,13 +48,14 @@ class _NewSeriesPageState extends State<NewSeriesPage> {
     });
   }
 
-  Future<void> _next() async {
+  Future<void> _next({SeriesDraft? retry}) async {
     if (_picked.isEmpty || _creating) return;
     final count = _picked.length;
     final moving = widget.pieces.where((p) => _picked.contains(p.id) && p.series != null).length;
     final picked = count == 1 ? 'The piece you picked will be in it.' : 'The $count pieces you picked will be in it.';
     final draft = await SeriesNewSheet.show(
       context,
+      initial: retry,
       subtitle: switch (moving) {
         0 => picked,
         1 => '$picked One moves from the series it is in now.',
@@ -76,6 +78,8 @@ class _NewSeriesPageState extends State<NewSeriesPage> {
         e is ApiException && e.statusCode == 400 ? e.message : "Couldn't make the series. Try again.",
         icon: null,
       );
+      // Refused for its words (guideline 1.2): the sheet comes back with what was typed.
+      if (isRefusedText(e)) await _next(retry: draft);
     }
   }
 

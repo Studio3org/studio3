@@ -46,6 +46,7 @@ Map<String, dynamic> _order(String status) => {
 class _Fake implements HttpClientAdapter {
   final requests = <({String method, String path, Object? body})>[];
   var failTheme = 0;
+  var refuseName = 0;
   var wrongPassword = 0;
 
   /// The purchase on its way: it keeps the account until it is delivered.
@@ -76,7 +77,16 @@ class _Fake implements HttpClientAdapter {
       case 'GET /api/user/me/seller':
         json = {'success': true, 'data': {'enabled': false}};
       case 'PATCH /api/user/me':
-        if (failTheme > 0) {
+        if (refuseName > 0 && (options.data as Map).containsKey('name')) {
+          // The text filter (guideline 1.2).
+          refuseName--;
+          status = 400;
+          json = {
+            'success': false,
+            'message': "This contains words that aren't allowed on Studio 3. Please change it and try again.",
+            'data': {'code': 'objectionable_text', 'field': 'name'},
+          };
+        } else if (failTheme > 0) {
           failTheme--;
           status = 500;
           json = {'success': false, 'message': 'down'};
@@ -265,6 +275,31 @@ void main() {
       await tester.pump(const Duration(seconds: 4));
     });
   }
+
+  testWidgets('Account name refused for its words: the reason, and the sheet back with the text', (tester) async {
+    setBoardViewport(tester, height: 1500);
+    await tester.pumpWidget(_app());
+    await _settle(tester);
+    await _tap(tester, _row('Account'));
+    await _tap(tester, _row('Name'));
+    _server.refuseName = 1;
+    await tester.enterText(find.byType(TextField), 'A refused name');
+    await tester.pump();
+    await _tap(tester, _button('Save'));
+    expect(
+      find.text("This contains words that aren't allowed on Studio 3. Please change it and try again."),
+      findsOneWidget,
+    );
+    // Back with what was typed; Save waits for a change.
+    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, 'A refused name');
+    expect(tester.widget<StudioButton>(_button('Save')).onPressed, isNull);
+    await tester.enterText(find.byType(TextField), 'Jordan A. Lee');
+    await tester.pump();
+    await _tap(tester, _button('Save'));
+    expect(_server.to('PATCH', '/api/user/me').last.body, {'name': 'Jordan A. Lee'});
+    expect(find.text('Name updated'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 4));
+  });
 
   testWidgets('Delete account: waits while a purchase is on its way, then DELETE and the password '
       '(a wrong one stays), and signs out', (tester) async {

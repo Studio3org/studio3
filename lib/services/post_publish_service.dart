@@ -11,6 +11,7 @@ import '../models/post_image_transform.dart';
 import '../models/post_summary.dart';
 import '../services/api_exception.dart';
 import '../utils/crop_cover_math.dart' show CropAspectRatio;
+import '../utils/refused_text.dart';
 import '../services/media_service.dart';
 import '../services/piece_service.dart';
 import '../services/post_service.dart';
@@ -102,6 +103,18 @@ class PostPublishService {
   final _pieces = PieceService.instance;
   final _posts = PostService.instance;
   final _series = SeriesService.instance;
+
+  /// Set by [saveDraft] when the piece was saved but its new series' name was refused for its
+  /// words (guideline 1.2); [takeSeriesRefusal] hands it to the screen once.
+  String? _seriesRefusal;
+
+  /// The server's message when the last [saveDraft] couldn't make the new series because of
+  /// its name, then cleared. The piece itself was saved.
+  String? takeSeriesRefusal() {
+    final message = _seriesRefusal;
+    _seriesRefusal = null;
+    return message;
+  }
 
   /// The `POST /api/pieces` body for [draft] with its uploaded [images].
   @visibleForTesting
@@ -227,8 +240,11 @@ class PostPublishService {
     await _linkScenes(draft.relatedScenes, piece.id);
     try {
       await _moveToSeries(draft, piece);
-    } catch (_) {
-      // The piece is saved; its series can be changed again from Edit.
+    } catch (e) {
+      // A new series name refused for its words: say so, and the edit screen stays open to
+      // change it (saving again is safe: the piece update is the same). Anything else: the
+      // piece is saved; its series can be changed again from Edit.
+      if (isRefusedText(e)) rethrow;
     }
     return saved;
   }
@@ -240,7 +256,10 @@ class PostPublishService {
     final picked = draft.selectedSeriesId;
     final creating = newName != null && newName.isNotEmpty;
     if (!creating && picked == before) return;
-    if (before != null) await _series.removePiece(before, piece.id);
+    // A new series takes the piece out of its old one itself (the server moves it), so if the
+    // new one is refused the piece is still in its old series. Only a move to an existing
+    // series removes it first.
+    if (!creating && before != null) await _series.removePiece(before, piece.id);
     await _assignPieceToSeries(draft, piece.id);
   }
 
@@ -268,6 +287,7 @@ class PostPublishService {
 
     final body = pieceBody(draft, images);
 
+    _seriesRefusal = null;
     final piece = await _pieces.create(body);
     // From here the piece exists, so nothing may throw: an error now would tell the artist it
     // wasn't saved, and trying again would create a second copy. Linking scenes and the series
@@ -277,6 +297,7 @@ class PostPublishService {
       await _assignPieceToSeries(draft, piece.id);
     } catch (e) {
       debugPrint('Piece ${piece.id} saved, but adding it to its series failed: $e');
+      if (isRefusedText(e)) _seriesRefusal = (e as ApiException).message;
     }
     return piece;
   }
