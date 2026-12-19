@@ -30,12 +30,17 @@ import {
   ChevronRight,
   FileText,
   ExternalLink,
+  LifeBuoy,
 } from 'lucide-react';
 import './ProfileSettingsPage.css';
 import './settings/settings.css';
 
 // Same fixed set the backend validates against (auth_controller.DELETION_REASONS) — kept
 // as labelled pairs here since the API only ever sees the value, never this copy.
+// Help: an email to support, the same as Settings → Help in the app. The support page at
+// /support (public/support.html) gives the same address.
+const SUPPORT_MAILTO = 'mailto:support@studio-3.co?subject=Help';
+
 const DELETION_REASONS = [
   { value: 'not_using', label: "I'm not using it enough" },
   { value: 'found_alternative', label: 'I found another platform' },
@@ -299,6 +304,13 @@ export function ProfileSettingsPage() {
           />
         </div>
 
+        {/* Account ownership and control: delete sits with the account, as on Instagram and in
+            the app (Settings → Account), not next to Log out. */}
+        <div className="settings-section">
+          <h2 className="settings-section-title">Account ownership and control</h2>
+          <SettingsRow icon={Trash2} label="Delete account" onClick={() => setDeleteModalOpen(true)} />
+        </div>
+
         {/* Notifications Section */}
         <div className="settings-section">
           <h2 className="settings-section-title">Notifications</h2>
@@ -306,9 +318,17 @@ export function ProfileSettingsPage() {
           <SettingsRow icon={Sliders} label="Notification preferences" onClick={() => navigate('/settings/notifications')} />
         </div>
 
-        {/* About */}
+        {/* Help: support by email (as in the app), and the terms */}
         <div className="settings-section">
-          <h2 className="settings-section-title">About</h2>
+          <h2 className="settings-section-title">Help</h2>
+          <SettingsRow
+            icon={LifeBuoy}
+            label="Help & support"
+            onClick={() => {
+              window.location.href = SUPPORT_MAILTO;
+            }}
+            trailing={<Mail size={16} color="#8c8880" />}
+          />
           <SettingsRow
             icon={FileText}
             label="Terms of Use"
@@ -320,7 +340,6 @@ export function ProfileSettingsPage() {
         {/* Log Out */}
         <div className="settings-section" style={{ marginTop: 24 }}>
           <SettingsRow icon={LogOut} label="Log out" destructive onClick={() => setLogoutModalOpen(true)} />
-          <SettingsRow icon={Trash2} label="Delete account" destructive onClick={() => setDeleteModalOpen(true)} />
         </div>
       </div>
 
