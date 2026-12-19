@@ -28,7 +28,7 @@ can fail on completeness (Guideline 2.1).
       to Apple Wallet" button is hidden. The notes cover both cases; delete the bracketed
       sentence once Wallet is on.
 - [ ] Replace every `[...]` in section 3, then check the pasted text is under 4,000 characters
-      (App Store Connect's limit; the text below is 2,865 as written).
+      (App Store Connect's limit; the text below is 3,163 as written).
 
 ## 2. App Review Information fields
 
@@ -49,7 +49,7 @@ can fail on completeness (Guideline 2.1).
 Studio 3 is a marketplace and social app for independent artists in the United States. Artists post their work, sell pieces at a fixed price or by auction, and host in-person events with tickets. Collectors browse, buy, bid and attend.
 
 SIGN IN
-Please use the demo account in the Sign-In Information (user name: artist). It is an artist account with a piece for sale, a running auction, an upcoming event with tickets and a past order. An account is needed because everything in the app (follows, purchases, bids, tickets, messages) belongs to a person.
+No account is needed to look around: on the sign-in screen, tap "Look around first" to browse the feed, Explore, pieces, profiles and events. Buying, bidding, tickets, following and messages ask you to log in, since they belong to a person. To try those, please use the demo account in the Sign-In Information (user name: artist). It is an artist account with a piece for sale, a running auction, an upcoming event with tickets and a past order.
 
 PAYMENTS (no in-app purchase)
 Everything sold is a physical artwork or a ticket to an in-person event, so payments go through Stripe (Guidelines 3.1.3(e) and 3.1.5(a)). No digital content or features are sold. Payments are live. Every step up to the card sheet can be tried without paying. To complete a purchase, buy "App Review test piece" ($1) from @[TEST SELLER]; we cancel that sale within 24 hours, which refunds the card in full automatically.
@@ -76,7 +76,7 @@ ACCOUNT DELETION
 Profile, then Settings (the gear), then Delete account. It removes the profile, pieces, Scenes and messages; sale records are kept as the law requires.
 
 PERMISSIONS
-Camera: taking photos to post, scanning tickets. Photos: choosing work to post, saving QR codes. Location (while using the app): nearby artists and events. Calendar: adding an event you're going to. The app keeps working if any of these is declined.
+Camera: scanning the code beside a piece at an event, and tickets at the door. Photos: choosing work to post, saving QR codes. Location (only while using the app, never in the background): nearby sellers, filling in an address, tagging a post with your city. Calendar: adding an event you're going to. Notifications: messages, bids, sales, orders and tickets. The app keeps working if any of these is declined.
 
 CONTACT
 support@studio-3.co, (214) 506-0426
@@ -96,10 +96,11 @@ Checked 18 Nov 2026, so the notes can be kept true when the app changes.
 | Report and Block on pieces, posts, comments, profiles; "within 24 hours" | `lib/widgets/content_actions_sheet.dart`, `piece_detail/piece_more_sheet.dart`, `profile_page.dart`, `terms_page.dart` |
 | Terms agreement with zero-tolerance line at sign-up | `AuthTermsCheckbox` in `lib/widgets/auth_ui.dart` |
 | Delete account in Settings; what it removes | `lib/screens/profile_settings_page.dart`, `delete_account_page.dart` |
-| Account required, no signed-out browsing | `lib/utils/app_routes.dart`, `lib/screens/login_page.dart` |
+| Guests browse without an account ("Look around first"); account-only actions ask to log in (updated 19 Dec, commit `35db474`) | `kAccountRequired` in `lib/utils/app_routes.dart`, `lib/screens/login_page.dart`, `lib/utils/require_login.dart` |
 | No third-party sign-in (so Sign in with Apple isn't required, Guideline 4.8) | `pubspec.yaml`: no Google, Facebook or Apple sign-in packages; email and code only |
-| Permission uses | `ios/Runner/Info.plist` usage texts |
+| Permission uses (camera only scans; location only while open) | `ios/Runner/Info.plist` usage texts; camera in `scan_qr_page.dart`, `host_scanner_page.dart`; location in `nearby_sellers_row.dart`, `address_form_page.dart`, `choose_location_sheet.dart` |
+| Notifications: messages, bids, sales, orders, tickets | `lib/services/push_router_service.dart` (`destinationFor`) |
 | US only | Launch doc (shipping and artist payouts are US only) |
 
-Change the notes when any of these changes. In particular, if push notifications ship
-(checklist 1.8), add a line saying what they're for.
+Change the notes when any of these changes. Updated 19 Dec 2026: guest browsing (sign-in
+section), the camera and location uses, and notifications (now built, checklist 1.8).
