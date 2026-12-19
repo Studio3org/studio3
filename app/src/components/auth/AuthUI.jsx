@@ -373,7 +373,10 @@ export function AuthLinkFooter({ prompt, linkLabel, to }) {
 /// Per-device memory of the EULA agreement (App Store guideline 1.2). The value is the
 /// terms revision the user ticked, so bumping it re-asks everyone on their next visit.
 const TERMS_AGREED_KEY = 'studio3.termsAgreed';
-const TERMS_REVISION = '2026-10-10';
+// 2026-12-19: Studio 3 is 18+; ticking the box is the account's declaration of age, so the
+// box is asked again. Same version as the server (CURRENT_TERMS_VERSION) and the app.
+const TERMS_REVISION = '2026-12-19';
+export const MINIMUM_AGE = 18;
 export const TERMS_URL = `${API_BASE_URL}/terms`;
 
 export function hasAgreedToTerms() {
@@ -419,7 +422,7 @@ export function AuthTermsCheckbox({ checked, onChange }) {
         style={{ width: 16, height: 16, accentColor: '#fff', flexShrink: 0, marginTop: 1 }}
       />
       <span>
-        I agree to the{' '}
+        I'm {MINIMUM_AGE} or older and agree to the{' '}
         <a
           href={TERMS_URL}
           target="_blank"
