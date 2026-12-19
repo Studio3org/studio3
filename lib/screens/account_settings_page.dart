@@ -5,13 +5,19 @@ import '../services/api_exception.dart';
 import '../services/auth_service.dart';
 import '../services/auth_session.dart';
 import '../services/user_service.dart';
+import '../utils/refused_text.dart';
 import '../widgets/settings_tile.dart';
 import '../widgets/studio/studio.dart';
+import 'delete_account_page.dart';
 
 /// Account (`SettingsAccount`, Flow 12): Name, Email, Phone (Add when there is none), Password
 /// (Change), and Log out of all devices (asks first); under them "Changing your email sends a
 /// code to the new address first." Email and password open the existing pages; name and phone
 /// change in a sheet.
+///
+/// Under them, "Account ownership and control": Deactivate or delete account (`SettingsDelete`,
+/// Apple guideline 5.1.1(v)), kept with the account's details as Instagram does, not next to
+/// Log out on Settings. Path: Settings → Account → Deactivate or delete account.
 ///
 /// Log out of all devices signs every other device out and keeps this phone signed in (B34): the
 /// page stays and toasts the server's message. A password change by
@@ -90,11 +96,11 @@ class _AccountSettingsPageState extends State<AccountSettingsPage> {
     );
   }
 
-  Future<void> _editName() async {
+  Future<void> _editName({String? retry}) async {
     final next = await _editField(
       title: 'Name',
       label: 'Name',
-      initial: _name,
+      initial: retry ?? _name,
       autofill: const [AutofillHints.name],
     );
     if (next == null || !mounted) return;
@@ -106,17 +112,20 @@ class _AccountSettingsPageState extends State<AccountSettingsPage> {
       setState(() => _name = profile.name);
       showStudioToast(context, 'Name updated');
     } on ApiException catch (e) {
-      if (mounted) showStudioToast(context, e.message, icon: null);
+      if (!mounted) return;
+      showStudioToast(context, e.message, icon: null);
+      // Refused for its words (guideline 1.2): the sheet comes back with what was typed.
+      if (isRefusedText(e)) await _editName(retry: next);
     } catch (_) {
       if (mounted) showStudioToast(context, 'Could not save your name.', icon: null);
     }
   }
 
-  Future<void> _editPhone() async {
+  Future<void> _editPhone({String? retry}) async {
     final next = await _editField(
       title: 'Phone',
       label: 'Phone',
-      initial: _phone ?? '',
+      initial: retry ?? _phone ?? '',
       required: false,
       keyboard: TextInputType.phone,
       autofill: const [AutofillHints.telephoneNumber],
@@ -129,7 +138,9 @@ class _AccountSettingsPageState extends State<AccountSettingsPage> {
       setState(() => _phone = profile.phone);
       showStudioToast(context, next.isEmpty ? 'Phone removed' : 'Phone updated');
     } on ApiException catch (e) {
-      if (mounted) showStudioToast(context, e.message, icon: null);
+      if (!mounted) return;
+      showStudioToast(context, e.message, icon: null);
+      if (isRefusedText(e)) await _editPhone(retry: next);
     } catch (_) {
       if (mounted) showStudioToast(context, 'Could not save your phone.', icon: null);
     }
@@ -187,6 +198,12 @@ class _AccountSettingsPageState extends State<AccountSettingsPage> {
           Text(
             'Changing your email sends a code to the new address first.',
             style: StudioType.caption12(height: 1.5, color: c.textSecondary),
+          ),
+          const SettingsSectionLabel('Account ownership and control', top: 26),
+          SettingsRow(
+            label: 'Deactivate or delete account',
+            subtitle: 'Take a break, or delete your account and data',
+            onTap: () => openDeleteAccount(context),
           ),
         ],
       ),

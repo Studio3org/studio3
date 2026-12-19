@@ -15,7 +15,6 @@ import '../widgets/loading/skeleton_primitives.dart';
 import '../widgets/settings_tile.dart';
 import '../widgets/studio/studio.dart';
 import 'account_settings_page.dart';
-import 'delete_account_page.dart';
 import 'payment_shipping_page.dart';
 import 'seller/seller_setup_flow.dart';
 import 'seller_analytics_page.dart';
@@ -25,7 +24,10 @@ import 'selling_settings_page.dart';
 /// Back and "Settings"; Mono sections Account, Selling, Buying, App, Help; rows 16 with the value
 /// in Graphite and a chevron. Sellers see Seller profile (On), Sales, Insights and Payouts
 /// ("Finish setup" in red until Stripe can pay them); everyone else one Start selling row (seller
-/// setup, Flow 11). Then Log out, Deactivate or delete account in red, and the app version in Mono.
+/// setup, Flow 11). Then Log out and the app version in Mono.
+///
+/// Deactivate or delete account lives on Account, under "Account ownership and control", the
+/// way Instagram keeps it with the account's details rather than next to Log out.
 ///
 /// Rows the board doesn't draw (plan section 0.3): Appearance under App. (Series moved to the
 /// profile, testing fix #19.) Edit profile is the button on the profile; the visibility, follow
@@ -308,12 +310,6 @@ class _ProfileSettingsPageState extends State<ProfileSettingsPage> {
 
                 const SizedBox(height: 28),
                 SettingsRow(label: 'Log out', chevron: false, onTap: _confirmLogout),
-                SettingsRow(
-                  label: 'Deactivate or delete account',
-                  labelColor: c.alert,
-                  chevron: false,
-                  onTap: () => openDeleteAccount(context),
-                ),
                 const SizedBox(height: 18),
                 Text(
                   'Studio 3 · $kAppVersion',

@@ -53,8 +53,8 @@ export function DeleteAccountPage() {
               <ol className="del-list">
                 <li>Open Studio3 and go to your <strong>Profile</strong>.</li>
                 <li>Tap the <strong>settings</strong> button at the top of your profile.</li>
-                <li>Scroll to the bottom and tap <strong>Delete account</strong>.</li>
-                <li>Enter your password and confirm.</li>
+                <li>Tap <strong>Account</strong>, then <strong>Deactivate or delete account</strong>.</li>
+                <li>Choose <strong>Delete account</strong>, enter your password and confirm.</li>
               </ol>
             </Card>
 
@@ -68,9 +68,9 @@ export function DeleteAccountPage() {
               }
             >
               <p>
-                Sign in at studio-3.co, open <strong>Settings</strong> from your profile, and
-                choose <strong>Delete account</strong>. You'll be asked to confirm with your
-                password.
+                Sign in at studio-3.co, open <strong>Settings</strong> from your profile, and under
+                <strong> Account ownership and control</strong> choose <strong>Delete account</strong>.
+                You'll be asked to confirm with your password.
               </p>
             </Card>
 

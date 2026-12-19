@@ -3,10 +3,10 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../widgets/studio/studio.dart';
 
-/// Studio 3's privacy policy, on the company site (App Store guideline 5.1.1(i): it must be
-/// reachable inside the app). The same link goes in App Store Connect. Mind the spelling:
-/// studio**s**three.com; studiothree.com is a different business.
-const kPrivacyPolicyUrl = 'https://studiosthree.com/privacy';
+/// Studio 3's privacy policy on studio-3.co, served from this repo (`app/public/privacy.html`)
+/// (App Store guideline 5.1.1(i): it must be reachable inside the app). The same link goes in
+/// App Store Connect.
+const kPrivacyPolicyUrl = 'https://studio-3.co/privacy';
 
 /// Stands in for the browser in tests: set it to record the URL instead of opening it.
 @visibleForTesting

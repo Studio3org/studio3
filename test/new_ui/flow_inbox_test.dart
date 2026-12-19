@@ -42,6 +42,7 @@ Map<String, dynamic> _pieceJson() => {
 class _Fake implements HttpClientAdapter {
   final requests = <({String method, String path, Object? body})>[];
   var failSend = 0;
+  var refuseSend = 0;
   var requestPending = true;
 
   Iterable<({String method, String path, Object? body})> to(String method, String path) =>
@@ -131,7 +132,16 @@ class _Fake implements HttpClientAdapter {
           },
         };
       case 'POST /api/conversations/c1/messages':
-        if (failSend > 0) {
+        if (refuseSend > 0) {
+          // The text filter (guideline 1.2): refused for its words.
+          refuseSend--;
+          status = 400;
+          json = {
+            'success': false,
+            'message': "This contains words that aren't allowed on Studio 3. Please change it and try again.",
+            'data': {'code': 'objectionable_text', 'field': 'body'},
+          };
+        } else if (failSend > 0) {
           failSend--;
           status = 500;
           json = {'success': false, 'message': 'down'};
@@ -295,10 +305,20 @@ void main() {
       expect(tester.widget<TextField>(field).controller!.text, 'On my way');
       await tester.pump(const Duration(seconds: 4));
 
+      // Refused for its words: the server's reason, and the text stays to be changed.
+      _server.refuseSend = 1;
+      await _tap(tester, find.bySemanticsLabel('Send'));
+      expect(
+        find.text("This contains words that aren't allowed on Studio 3. Please change it and try again."),
+        findsOneWidget,
+      );
+      expect(tester.widget<TextField>(field).controller!.text, 'On my way');
+      await tester.pump(const Duration(seconds: 4));
+
       // Then it sends and shows in the thread.
       await _tap(tester, find.bySemanticsLabel('Send'));
       final sent = _server.to('POST', '/api/conversations/c1/messages').toList();
-      expect(sent, hasLength(2));
+      expect(sent, hasLength(3), reason: 'failed, refused, then sent');
       expect(sent.last.body, {'body': 'On my way'});
       expect(tester.widget<TextField>(field).controller!.text, isEmpty);
       expect(find.text('On my way'), findsOneWidget);

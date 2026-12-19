@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { API_BASE_URL, apiFetch } from '../../services/apiClient';
 import { ActionSheet } from '../common/ActionSheet';
+import { MINIMUM_AGE } from '../auth/AuthUI';
 
 const TERMS_URL = `${API_BASE_URL}/terms`;
 
@@ -31,11 +32,12 @@ export function TermsAcceptanceGate() {
   return (
     <ActionSheet title="Terms of Use" onClose={() => {}}>
       <p className="s3-sheet-subtitle" style={{ fontSize: 14 }}>
-        To keep using your Studio3 account, please review and agree to our{' '}
+        Our{' '}
         <a href={TERMS_URL} target="_blank" rel="noreferrer" style={{ fontWeight: 600, textDecoration: 'underline' }}>
           Terms of Use (EULA)
-        </a>
-        . Studio3 has zero tolerance for objectionable content or abusive users — violating
+        </a>{' '}
+        have changed. Studio3 is for people {MINIMUM_AGE} and older: by choosing I agree you
+        confirm that you are {MINIMUM_AGE} or older and agree to the terms. Studio3 has zero tolerance for objectionable content or abusive users — violating
         content is removed and the accounts behind it are ejected.
       </p>
       {error && <p className="s3-sheet-error">{error}</p>}

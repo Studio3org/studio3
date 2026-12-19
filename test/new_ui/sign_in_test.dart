@@ -348,6 +348,9 @@ void main() {
     final terms = find.byType(AuthTermsCheckbox);
     expect(tester.widget<AuthTermsCheckbox>(terms).value, isFalse);
     expect(find.textContaining('Terms of Service', findRichText: true), findsWidgets);
+    // The declared age (guideline 1.2.1(a)): the box says the person is 18 or older.
+    expect(find.textContaining("I'm 18 or older and agree to the", findRichText: true), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp(r"^I'm 18 or older and agree to the Terms of Service and Privacy Policy")), findsOneWidget);
     expect(find.textContaining('Privacy Policy', findRichText: true), findsWidgets);
     expect(tester.getTopLeft(terms).dy, greaterThan(tester.getTopLeft(find.text('Phone')).dy));
 

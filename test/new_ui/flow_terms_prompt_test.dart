@@ -184,7 +184,9 @@ void main() {
       // Over the blurred feed.
       expect(find.byType(HomePage), findsOneWidget);
       expect(find.text('Terms of Use'), findsOneWidget);
-      expect(find.textContaining('please review and agree to our Terms of Use (EULA)'), findsOneWidget);
+      expect(find.textContaining('Our Terms of Use (EULA) have changed.'), findsOneWidget);
+      // The declared age (guideline 1.2.1(a)): agreeing confirms 18 or older.
+      expect(find.textContaining('by tapping I agree you confirm that you are 18 or older'), findsOneWidget);
       expect(_prompt, findsOneWidget);
       expect(find.byType(BackdropFilter), findsOneWidget);
 

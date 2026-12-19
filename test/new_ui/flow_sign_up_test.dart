@@ -267,7 +267,7 @@ void main() {
       expect(_field(tester, 0).controller!.text, 'Amara Osei');
       expect(_field(tester, 1).controller!.text, 'amara.osei');
 
-      await _tap(tester, find.textContaining('I agree to the', findRichText: true));
+      await _tap(tester, find.textContaining("I'm 18 or older and agree to the", findRichText: true));
       expect(_enabled(tester, 'Continue'), isTrue);
       await _tap(tester, _primary('Continue'));
       expect(_server.bodies('POST', '/api/auth/register').single, {

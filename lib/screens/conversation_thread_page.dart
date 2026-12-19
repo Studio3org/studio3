@@ -30,6 +30,7 @@ import 'image_preview_page.dart';
 import '../widgets/studio/studio_tap_area.dart';
 import '../utils/app_clock.dart';
 import '../utils/video_frame.dart';
+import '../utils/refused_text.dart';
 
 /// A single 1:1 chat thread — real-time via [ChatSocketService], with REST
 /// ([ChatService]) as the source of truth for history and pagination.
@@ -518,7 +519,8 @@ class _ConversationThreadPageState extends State<ConversationThreadPage> with Wi
       // it keeps that after the failed text.
       final current = _textController.text;
       _textController.text = current.trim().isEmpty ? text : '$text\n$current';
-      showStudioToast(context, "Couldn't send. Try again.", icon: null);
+      // Refused for its words (guideline 1.2): say so; the text is back in the composer.
+      showStudioToast(context, sendFailureMessage(e, "Couldn't send. Try again."), icon: null);
     }
   }
 

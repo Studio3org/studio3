@@ -15,6 +15,7 @@ import 'package:studio3/models/post_summary.dart';
 import 'package:studio3/screens/drafts_page.dart';
 import 'package:studio3/screens/post_create_page.dart';
 import 'package:studio3/services/api_client.dart';
+import 'package:studio3/services/api_exception.dart';
 import 'package:studio3/services/auth_session.dart';
 import 'package:studio3/services/drafts_service.dart';
 import 'package:studio3/theme/app_theme.dart';
@@ -473,6 +474,44 @@ void main() {
       await tester.tap(find.text('Try again'));
       await _settle(tester);
       expect(calls, 1, reason: 'trying again only takes the saved Scene live');
+    });
+
+    testWidgets('a Scene refused for its words ($theme): stays to be changed, with the reason', (tester) async {
+      _dark = dark;
+      setBoardViewport(tester);
+      const refusal = "This contains words that aren't allowed on Studio 3. Please change it and try again.";
+      var calls = 0;
+      await tester.pumpWidget(
+        _app(
+          PostCreatePage(
+            postType: 'scene',
+            imagePaths: [_photo],
+            transforms: [PostImageTransform()],
+            previewImageIndex: 0,
+            onClose: () {},
+            publisher: PostPublisher(
+              saveDraft: (_) async => throw UnimplementedError(),
+              goLive: (_) async => throw UnimplementedError(),
+              postScene: (_) async {
+                calls++;
+                throw ApiException(refusal, statusCode: 400, data: {'code': 'objectionable_text', 'field': 'caption'});
+              },
+              sceneGoLive: (_) async => throw UnimplementedError(),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.tap(find.text('Post'));
+      await _settle(tester);
+
+      // Not "the connection dropped": the server's reason, and the details step to change it.
+      expect(find.text(refusal), findsOneWidget);
+      expect(find.text("Couldn't post"), findsNothing);
+      expect(find.text('Post'), findsOneWidget);
+      expect(await DraftsService.instance.failedIds(), isEmpty, reason: 'nothing was saved');
+      expect(calls, 1);
+      await tester.pump(const Duration(seconds: 4));
     });
   }
 }

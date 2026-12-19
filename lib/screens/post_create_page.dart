@@ -645,6 +645,12 @@ class _PostCreatePageState extends State<PostCreatePage> {
         _publishedPiece = live;
         _step = _CreateStep.done;
       });
+      // The piece is up, but its new series' name was refused (guideline 1.2): say why, so
+      // the series can be made again from Edit with another name.
+      final seriesRefusal = PostPublishService.instance.takeSeriesRefusal();
+      if (seriesRefusal != null) {
+        showStudioToast(context, "Your piece is up, but the series wasn't made. $seriesRefusal", icon: null);
+      }
     } on ApiException catch (e) {
       // A listing the server refuses (FRONTEND_HANDOFF 8.1: packed size, weight, pickup
       // address, medium…) stays on this step with its message; the pickup address can be set
@@ -689,6 +695,19 @@ class _PostCreatePageState extends State<PostCreatePage> {
         _postedScene = post;
         _step = _CreateStep.done;
       });
+    } on ApiException catch (e) {
+      // Refused before anything was saved (the text filter, guideline 1.2, or any other 4xx):
+      // stay on this step with the caption as typed and say why, as a piece does.
+      final saved = _draftScene;
+      if (saved == null && _refused(e)) {
+        if (mounted) showStudioToast(context, e.message, icon: null);
+      } else {
+        if (saved != null) DraftsService.instance.publishFailed(saved.id, scene: true);
+        if (mounted) {
+          setState(() => _step = _CreateStep.failed);
+          if (_refused(e)) showStudioToast(context, e.message, icon: null);
+        }
+      }
     } catch (_) {
       // Saved but not live: it waits in Drafts with "Didn't publish. Tap to try again."
       final saved = _draftScene;
