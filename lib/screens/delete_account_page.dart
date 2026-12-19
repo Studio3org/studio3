@@ -199,6 +199,8 @@ class _ConfirmLeaveSheetState extends State<_ConfirmLeaveSheet> {
     return StudioSheet(
       horizontalPadding: StudioSpace.marginForm,
       gap: 14,
+      // The reasons make it tall: with the keyboard up on a small phone it scrolls.
+      scrollable: true,
       children: [
         Text(delete ? 'Delete your account?' : 'Deactivate your account?', style: StudioType.title22(color: c.textPrimary)),
         Text(

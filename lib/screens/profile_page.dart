@@ -344,6 +344,9 @@ class _ProfilePageState extends State<ProfilePage>
   }
 
   Future<void> _loadActiveTab({bool force = false}) async {
+    // [_loadProfile] awaits the shell first: the page may be gone by then (store check,
+    // 19 Dec 2026: setState after dispose when leaving a profile mid-refresh).
+    if (!mounted) return;
     final profile = _profile;
     if (profile == null) return;
 

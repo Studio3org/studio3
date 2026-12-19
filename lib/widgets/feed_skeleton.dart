@@ -435,8 +435,11 @@ class SettingsListSkeleton extends StatelessWidget {
           ),
       ],
     );
+    // Taller than a small phone's body (13 rows): it scrolls nowhere and is clipped instead
+    // of overflowing (store check, 18 Dec 2026).
     return SkeletonShimmer(
-      child: Padding(
+      child: SingleChildScrollView(
+        physics: const NeverScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 0),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,

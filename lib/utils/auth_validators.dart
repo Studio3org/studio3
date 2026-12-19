@@ -1,6 +1,6 @@
 /// Client-side validation for auth forms (UI only — no backend).
 abstract final class AuthValidators {
-  static final _emailRegex = RegExp(r'^[\w\.\-]+@([\w\-]+\.)+[\w\-]{2,}$');
+  static final _emailRegex = RegExp(r"^[\w.+\-']+@([\w\-]+\.)+[\w\-]{2,}$");
 
   static const _reservedUsernames = {'admin', 'studio3', 'support', 'root'};
 
