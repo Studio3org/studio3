@@ -5,12 +5,14 @@ What still has to be built or set before the iOS app can pass App Store review. 
 repo (`ui/redesign`) on 17 Nov 2026. The guideline numbers are Apple's App Store Review
 Guidelines.
 
+**Checked again 19 Dec 2026** against `main` (`35db474`, build 13, which is in App Store Connect)
+plus branch `fix/ios-launch`, and against the live sites and server. What is still open before
+submitting is listed, with how to fix each, in `docs/new-ui/fix_before_publish_ios.md`.
+
 Tick a box when the item is done and checked. Items marked **(us)** are app code or repo
 work; **(client)** items need the client's accounts or files.
 
 ## 1. App fixes we make (us)
-
-Each of these was checked in the code; all are still open.
 
 ### 1.1 "Save Image" crashes: add the photo-saving permission text (Guideline 2.1)
 - [x] In `ios/Runner/Info.plist`, add `NSPhotoLibraryAddUsageDescription` with:
@@ -50,30 +52,38 @@ Found: the key was missing, so every upload asked.
       name, email, phone, user ID, physical address, precise location (lat/lng is sent in
       full for nearby sellers and events), photos or videos, messages (chat), other user
       content (captions, comments), purchase history, payment info (through Stripe).
+- [x] **Device ID** added 19 Dec: notifications are built now, and the push token (Firebase
+      Cloud Messaging, through its installation ID) is stored with the account
+      (`lib/services/device_service.dart`).
 - [x] Required-reason APIs. Checked every iOS plugin: all but five ship their own manifest.
       Of those five, two call such APIs, now declared: UserDefaults `CA92.1` (`stripe_ios`)
       and file timestamp `C617.1` (`easy_video_editor` reads a video's creation date).
       `firebase_core`, `printing` and `flutter_wallet_card` call none.
-- [x] `flutter_wallet_card` pulls in OpenSSL (on Apple's list of SDKs that need their own
-      manifest and signature). Its code never calls OpenSSL; current OpenSSL-Universal 3.x
-      ships both. `ios/Podfile.lock` doesn't list it yet, so the next `pod install` fetches it.
+- [x] Re-checked 19 Dec for the plugins added since: `apple_maps_flutter` (venue maps) ships
+      no manifest and calls no required-reason API; `path_provider_foundation` 2.6 has no
+      native code any more (it reaches Foundation from Dart). Nothing new to declare.
+- [x] OpenSSL: plugins now build through Swift Package Manager (only `apple_maps_flutter`
+      still comes through CocoaPods, which is why `ios/Podfile.lock` lists only it).
+      `flutter_wallet_card` pulls OpenSSL from `krzyzanowskim/OpenSSL-Package` 3.6.x, which
+      Xcode fetches; its code never calls OpenSSL.
+- [x] Build 13's upload email (19 Dec) named only ITMS-90683 (1.11): no "missing privacy
+      manifest" or "missing API declaration" issue (ITMS-91053 / 91061).
 - [x] Tests: `test/new_ui/ios_launch_checklist_test.dart` checks the manifest's contents and
       that the Xcode project copies it into the app.
-- [ ] On the Mac: `pod install`, then Product → Archive. In Organizer, right-click the
-      archive → Generate Privacy Report, and check it lists the app's manifest plus each
-      SDK's. Upload, and check Apple sends no "missing privacy manifest" or "missing API
-      declaration" email (ITMS-91053 / 91061). If one names an API, add its reason here.
+- [ ] On the Mac: Product → Archive, then in Organizer right-click the archive → Generate
+      Privacy Report, and check it lists the app's manifest plus each SDK's, OpenSSL's
+      included. If an upload email names an API, add its reason here.
 - [ ] When a plugin is added or updated, check whether it ships a manifest; if not, declare
       its required-reason APIs here.
 
 Found: there was no privacy manifest in `ios/Runner/`.
 
 ### 1.4 "Privacy Policy" on sign-in must open the real policy (Guideline 5.1.1(i))
-- [x] Checked the policy page works (17 Nov): `https://studiosthree.com/privacy` answers 200
-      and its site defines a `/privacy` route with the full policy ("Third Place Studios LLC,
-      d/b/a Studio 3 · Effective: July 2026"). The page is drawn by JavaScript, so it shows
-      in any browser, but a tool that doesn't run scripts sees an empty page. Linked directly;
-      no copy in the app.
+- [x] Checked the policy page works (17 Nov, again 19 Dec): `https://studiosthree.com/privacy`
+      answers 200 and its site defines a `/privacy` route with the full policy ("Third Place
+      Studios LLC, d/b/a Studio 3 · Effective: July 2026"). The page is drawn by JavaScript,
+      so it shows in any browser, but a tool that doesn't run scripts sees an empty page.
+      Linked directly; no copy in the app.
 - [x] One shared opener, `lib/utils/privacy_policy.dart` (`kPrivacyPolicyUrl`,
       `openPrivacyPolicy`): opens the policy in the browser, or shows "Could not open the
       browser." Settings → Privacy now uses it too.
@@ -98,8 +108,8 @@ on Vercel: the live page and assets match `app/dist`).
       `app/vercel.static.json` (the one copied into builds).
 - [x] The page and the rewrite also added to the committed builds `app/dist/` and
       `app/.dist/` (not rebuilt, so nothing else on the site changes).
-- [ ] Deploy: commit and push to the branch Vercel deploys studio-3.co from, then check
-      `https://studio-3.co/privacy` shows the policy (it redirects to www today).
+- [x] Deployed: `https://www.studio-3.co/privacy` shows the policy (checked 19 Dec;
+      `studio-3.co/privacy` redirects there).
 - [ ] Then, if wanted, point the app at it: `kPrivacyPolicyUrl` in
       `lib/utils/privacy_policy.dart`, and the privacy link in App Store Connect.
 - [ ] Keep both copies the same when the policy changes on studiosthree.com.
@@ -137,8 +147,9 @@ business.
 - [ ] Check every screen on an iPad (or the iPad simulator in Xcode): portrait, landscape,
       Split View and Slide Over. The automatic checks cover the 19 acceptance boards only.
       Look for anything that reads the device size directly instead of the layout, and for
-      full-screen media (Reels, the image viewer, the code scanner) inside the column.
-- [ ] Check the camera flows (posting a photo or video, the event code scanner) on an iPad.
+      full-screen media (Reels, the image viewer, the code scanner) inside the column. Add
+      the venue map (Apple Maps, new since 17 Nov).
+- [ ] Check the camera flows (the piece code scanner, the event ticket scanner) on an iPad.
 - [ ] iPad screenshots for the listing (4.1).
 
 ### 1.6 Review notes for Apple's reviewer (Guideline 2.1)
@@ -154,50 +165,89 @@ business.
   - [x] Payments are live; checkout without a real charge: try every step up to the card
         sheet, or buy a $1 test piece that the seller cancels within 24 hours (full refund).
         Ticket test: a $1 refundable ticket the reviewer refunds from the ticket page.
-  - [x] 2,865 characters, under App Store Connect's 4,000 limit.
-- [ ] Before submitting: set up the $1 test piece and the $1 refundable test event, fill in
-      `@[TEST SELLER]`, and remove or keep the Wallet sentence (section 1 of the notes file).
+  - [x] Updated 19 Dec: guests can "Look around first" (1.13), the camera only scans, location
+        only while open, notifications. 3,163 characters, under App Store Connect's 4,000.
+- [ ] Before submitting: set up the `artist` account's content, the $1 test piece and the $1
+      refundable test event, fill in `@[TEST SELLER]`, and remove or keep the Wallet sentence
+      (section 1 of the notes file). **Checked live 19 Dec: `artist` has 0 pieces and selling
+      is not switched on, so the notes' "a piece for sale, a running auction, an upcoming
+      event" is not true yet.**
 - [ ] Paste the notes into App Store Connect → App Review Information, with the `artist`
       login (password from the password manager, never in the repo) and a contact person.
 
 ### 1.7 Build number
-- [x] `pubspec.yaml`: `version: 1.0.0+5` raised to `1.0.0+6` (18 Nov). iOS reads it as
-      `CFBundleVersion` / `CFBundleShortVersionString` (`$(FLUTTER_BUILD_NUMBER)` /
-      `$(FLUTTER_BUILD_NAME)` in `Info.plist`); Android as `versionCode` / `versionName`.
-- [x] Checked it flows through: Android's generated `local.properties` now says
-      `flutter.versionCode=6` (`flutter build apk --config-only`).
+- [x] Raised for each upload: build 6 (18 Nov) … build 13 (`35db474`, uploaded 19 Dec).
+      iOS reads it as `CFBundleVersion` / `CFBundleShortVersionString`
+      (`$(FLUTTER_BUILD_NUMBER)` / `$(FLUTTER_BUILD_NAME)` in `Info.plist`); Android as
+      `versionCode` / `versionName`.
+- [x] `pubspec.yaml` now `1.0.0+14` (19 Dec, branch `fix/ios-launch`): build 13 is in App
+      Store Connect, so the fixed binary needs 14.
 - [x] Test: `test/new_ui/ios_launch_checklist_test.dart` checks `Info.plist` takes both from
-      pubspec and that the build number is at least 6.
+      pubspec and that the build number is at least 14.
 - [ ] On the Mac, before Product → Archive: `flutter pub get`, `flutter build ios
       --config-only`, then `cd ios && pod install`, so `ios/Flutter/Generated.xcconfig` says
-      `FLUTTER_BUILD_NUMBER=6` (it's git-ignored and still says 5 on this PC).
-- [ ] If App Store Connect (TestFlight) or Google Play already has a build 6 or higher, raise
-      it past the highest there. Each upload needs a new, higher number; the version name
-      (1.0.0) can stay until release.
+      `FLUTTER_BUILD_NUMBER=14`.
+- [ ] If Google Play already has a build 14 or higher, raise it past the highest there. Each
+      upload needs a new, higher number; the version name (1.0.0) can stay until release.
 
-### 1.8 iPhone notifications (after the client sends the file, see 2.3)
-- [ ] Add `GoogleService-Info.plist` to `ios/Runner` in Xcode (tick the Runner target).
-      Found: not in the repo.
-- [ ] Signing & Capabilities: add Push Notifications (puts `aps-environment` in
-      `ios/Runner/Runner.entitlements`, which today only has associated domains).
-- [ ] Add Background Modes → Remote notifications (`UIBackgroundModes` in `Info.plist`,
-      missing today).
-- [ ] On a real iPhone, send a test notification from Firebase.
+### 1.8 iPhone notifications
+- [x] `GoogleService-Info.plist` in `ios/Runner`, bundle id `com.studio3.discover`, in the
+      Runner target's Resources (`7421523`, 21 Nov).
+- [x] Push Notifications: `aps-environment` in `ios/Runner/Runner.entitlements` (Xcode signs
+      it as production for TestFlight and App Store builds).
+- [x] Background Modes → Remote notifications: `UIBackgroundModes` = `remote-notification`
+      in `Info.plist`.
+- [x] Firebase starts at launch (`lib/main.dart`, an 8-second startup step); the push token
+      is sent with the account (`device_service.dart`); taps open the right page
+      (`push_router_service.dart`).
+- [ ] The APNs `.p8` key is uploaded in Firebase (client, 2.3), then on a real iPhone send a
+      test notification from Firebase, and one from the app (a message).
 
 ### 1.9 Clean the repo (before anyone clones it for the build)
-Found tracked in git: `app/.chrome-pd` 479 files (a browser profile, which may hold saved
-passwords), `app/dist` 23, `ios/build` 296, `android/build/reports` 1.
+Found tracked in git (checked again 19 Dec, unchanged): `app/.chrome-pd` 479 files (a browser
+profile, which may hold saved passwords), `app/dist` 24, `app/.dist` 24, `ios/build` 296,
+`android/build` 1.
 - [ ] The owner of the browser profile changes the passwords saved in it.
 - [ ] Back up the repo, then `git filter-repo --path app/.chrome-pd --invert-paths` and
       force-push (pick a time nobody is pushing).
-- [ ] `git rm -r --cached ios/build app/dist android/build`, add `/android/build/` and
-      `app/dist/` to `.gitignore` (`/ios/build/` and `app/.chrome-pd/` are already there),
-      commit and push.
+- [ ] `git rm -r --cached ios/build android/build`, add `/android/build/` to `.gitignore`
+      (`/ios/build/` and `app/.chrome-pd/` are already there), commit and push. Remove
+      `app/dist` and `app/.dist` only after Vercel builds from `app/` (see 1.4).
 - [ ] Everyone clones the repo again.
 
 ### 1.10 Microphone text (check only)
-- [ ] No `NSMicrophoneUsageDescription` in `Info.plist`, and no video recording was found in
-      `lib/`. Add it only if Apple's upload email asks for it.
+- [x] Closed 19 Dec: no `NSMicrophoneUsageDescription`, no audio or video recording in `lib/`
+      (videos come from the library), and build 13's upload email didn't ask for it. Add it
+      only if a later upload email does.
+
+### 1.11 "Always" location text: ITMS-90683 on build 13 (19 Dec)
+- [x] Apple's email for build 13: "Missing purpose string in Info.plist … should contain a
+      NSLocationAlwaysAndWhenInUseUsageDescription key". Cause: `geolocator_apple` calls
+      `requestAlwaysAuthorization`, but only when the When In Use text is missing; the app has
+      that text, so it never asks for Always. Apple's scan flags the call anyway.
+- [x] Added `NSLocationAlwaysAndWhenInUseUsageDescription`: "Studio3 uses your location only
+      while you are using the app, to fill in shipping addresses and show nearby sellers. It
+      never uses your location in the background." (`fix/ios-launch`). The plugin's opt-out
+      flag (`BYPASS_PERMISSION_LOCATION_ALWAYS`) can't be set for Swift Package Manager
+      builds, so the text is the fix.
+- [x] Test fails without it.
+- [ ] Upload build 14 and check the email no longer lists ITMS-90683.
+
+### 1.12 Permission texts say what the app really does (Guideline 5.1.1)
+- [x] The camera text said "take a photo to post", but the app only scans with the camera
+      (piece codes at events, tickets at the door); every photo comes from the library. Now:
+      "Studio3 uses the camera to scan the code beside a piece at an event, and for hosts, to
+      scan guests' tickets at the door." (19 Dec, `fix/ios-launch`)
+- [x] Location (when in use): nearby sellers on Explore, filling in an address, "Use my
+      current city" when tagging a post or an event. The text covers these.
+
+### 1.13 Browse without an account (Guideline 5.1.1(v))
+- [x] Done in `35db474` (19 Dec): "Look around first" on sign-in; guests browse the feed,
+      Explore, pieces, profiles and events; buying, bidding, tickets, following and messages
+      ask to log in (`lib/utils/require_login.dart`, 15 places). Tests:
+      `flow_guest_login_test.dart`, `phase13_account_test.dart`.
+- [ ] On TestFlight: as a guest, open each tab and a piece, a profile and an event; tap Buy,
+      Bid, Follow and Get tickets and check each asks to log in.
 
 ## 2. What the client must provide (client)
 
@@ -206,24 +256,35 @@ These block review or the features listed. Steps for each are in the source doc.
 ### 2.1 Before the first upload
 - [x] Accept Apple's latest agreement (done 17 Nov).
 - [x] Privacy policy live at `https://studiosthree.com/privacy` (done 17 Nov).
-- [ ] Support page at `https://studiosthree.com/support` with `support@studio-3.co`
-      (Guideline 1.5: a working support link is required).
+- [ ] Support URL (Guideline 1.5: a working support link is required). **Checked 19 Dec:
+      `https://studiosthree.com/support` does not exist** (the site has no such route and
+      shows its home page). `https://studiosthree.com/contact` is a real "Contact Us" page with
+      a message form: use it as the Support URL, or have the client add `/support`.
 
 ### 2.2 Real content for the reviewer (Guideline 2.1, completeness)
-The live app has only 2 artworks and none for sale; an empty app is a common rejection.
+An empty app is a common rejection. **Checked live 19 Dec**: the Explore and For You feeds
+have 2 posts (at most 1 for sale); Events has 1 upcoming event (free, "this is Us", which looks
+like a test); the `artist` account has 0 pieces, 0 followers, and selling is not switched on.
 - [ ] 10 to 20 real pieces listed for sale by real artists.
 - [ ] In the `artist` review account: one piece for sale, one running auction, one upcoming
       event with tickets.
 - [ ] One order in that account (bought from a second account).
-- [ ] As a new visitor, the home feed and Explore don't look empty.
+- [ ] As a new visitor (now possible without an account, 1.13), the home feed, Explore and
+      Events don't look empty.
 
 ### 2.3 Files and keys that switch features on
-- [ ] iPhone notifications: APNs `.p8` key uploaded to Firebase, Push ticked on the app ID,
-      `GoogleService-Info.plist` sent to us (then 1.8).
+- [ ] iPhone notifications: APNs `.p8` key uploaded to Firebase, Push ticked on the app ID.
+      (`GoogleService-Info.plist` arrived and is in the app, 1.8.)
 - [ ] Apple Wallet: Pass Type ID `pass.co.studio-3.ticket`, `pass.p12` and its password, Team ID.
-- [ ] Website link file: `studio-3.co/.well-known/apple-app-site-association` must not redirect
-      to www, and `REPLACE_WITH_TEAM_ID` becomes `5XVXDNBNKN`. Without this, the
-      `applinks:studio-3.co` entry in `Runner.entitlements` doesn't open the app.
+      Until then the "Add to Apple Wallet" button is hidden (`event_wallet_button.dart`).
+- [x] Website link file in the repo: `REPLACE_WITH_TEAM_ID` replaced with `5XVXDNBNKN` in
+      `app/public`, `app/dist` and `app/.dist`, and every Vercel config serves it as
+      `application/json` (19 Dec, `fix/ios-launch`; tests check both).
+- [ ] Deploy it, and make `studio-3.co/.well-known/apple-app-site-association` answer 200
+      itself: today the bare domain redirects (308) to www, and Apple doesn't follow
+      redirects for this file, so `applinks:studio-3.co` doesn't open the app. (Vercel →
+      Domains: serve `studio-3.co` directly, not as a redirect.) `api.studio-3.co`'s file is
+      right already.
 
 ## 3. Already in line with the guidelines (checked)
 
@@ -232,10 +293,16 @@ The live app has only 2 artworks and none for sale; an empty app is a common rej
       `blocked_users_page.dart`.
 - [x] Art and tickets paid through Stripe, not in-app purchase (3.1.3(e) and 3.1.5: physical
       goods and real-world events).
-- [x] Permission texts present: camera, photo library (read), location while using the app,
-      calendars.
+- [x] No Google, Facebook or other third-party sign-in, so Sign in with Apple isn't required
+      (4.8).
+- [x] Apple Pay is off unless `STRIPE_MERCHANT_IDENTIFIER` is set in `.env` (it isn't). If it
+      is turned on, add the Apple Pay capability with that merchant id first.
+- [x] Permission texts present: camera, photo library (read and add), location while using
+      the app (plus the Always text, 1.11), calendars.
+- [x] Guests can browse without an account (5.1.1(v), 1.13).
 - [x] The app builds for release on Flutter 3.50; all automatic tests pass.
-- [x] The app uses the live server and live payments; the `artist` review login works.
+- [x] The app uses the live server and live payments; the `artist` review login works (17 Nov;
+      not re-tried 19 Dec, its password is only in the password manager).
 
 ## 4. App Store Connect listing (Guidelines 2.3 and 5.1.2)
 
@@ -254,6 +321,7 @@ The live app has only 2 artworks and none for sale; an empty app is a common rej
 - [ ] Also answer **User ID** and **Other User Content** (captions, comments). The source doc
       leaves these out, but the app collects them and the privacy manifest (1.3) declares
       them.
+- [ ] Also answer **Device ID** (the push token, 1.3, added 19 Dec).
 - [ ] Location: answer **Precise Location**; the app sends exact coordinates.
 - [ ] Every type: linked to the user, not used for tracking, purpose App Functionality. Must
       match the privacy manifest (1.3).
@@ -261,6 +329,7 @@ The live app has only 2 artworks and none for sale; an empty app is a common rej
 ## 5. Test the uploaded build on a real iPhone (TestFlight)
 
 - [ ] Sign up, log in, log out, reset the password.
+- [ ] Look around as a guest, then log in from a prompt (1.13).
 - [ ] Browse the feed and open pieces.
 - [ ] Buy a piece; check the shipping price and order tracking.
 - [ ] Place a first bid (card and shipping address).
@@ -268,17 +337,19 @@ The live app has only 2 artworks and none for sale; an empty app is a common rej
 - [ ] Host an event: ticket types, publish, scan a ticket, reschedule.
 - [ ] Accept an invite and approve a piece request.
 - [ ] Share a QR code and tap Save Image (1.1).
+- [ ] Receive a notification and tap it (1.8).
 - [ ] Tap "Don't allow" on each permission once; the app still works.
 - [ ] Delete a throwaway account.
 - [ ] One small real purchase with the client, then refund it.
 
 ## 6. Order
 
-1. Now: app fixes 1.1 to 1.4 and 1.7, the iPad layout work (1.5), the review notes (1.6) and
-   the repo clean-up (1.9). In parallel, the client publishes the support page and starts
-   adding real artwork (2.1, 2.2).
-2. Build and upload: Xcode → Product → Archive → Validate → Distribute to App Store Connect.
+1. Now: merge `fix/ios-launch` (1.11, 1.12, build 14, the Device ID declaration, the
+   website link file). The client adds content to the live app and the `artist` account
+   (2.2), and picks the Support URL (2.1).
+2. Build and upload build 14: Xcode → Product → Archive → Validate → Distribute to App Store
+   Connect. Check the upload email (1.11).
 3. TestFlight pass (5).
 4. Listing and privacy answers (4), then Submit for Review with the review notes and login.
-5. When the client's files arrive: notifications (1.8) and Wallet. These can follow in an
-   update if they aren't ready.
+5. Repo clean-up (1.9), Wallet and the studio-3.co link domain can follow; notifications need
+   only the APNs key (2.3).
