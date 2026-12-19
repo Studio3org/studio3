@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<!--
+  Studio 3 support page, served at studio-3.co/support (rewrite in vercel.json and
+  vercel.static.json). It is the Support URL in App Store Connect (guideline 1.5: an easy way
+  to contact us). Plain HTML so it reads without JavaScript. Keep app/dist and app/.dist in step
+  with this file.
+-->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#fafaf7" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#111111" media="(prefers-color-scheme: dark)" />
+    <meta name="description" content="Get help with Studio 3: your account, orders, event tickets, reporting and deleting your account." />
+    <link rel="canonical" href="https://studio-3.co/support" />
+    <title>Support · Studio 3</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <style>
+      :root {
+        --bg: #fafaf7;
+        --text: #111111;
+        --body: #333333;
+        --muted: #6b6b6b;
+        --line: #e3e3e0;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #111111;
+          --text: #fafaf8;
+          --body: #d9d9d6;
+          --muted: #a8a8a8;
+          --line: #2a2a2a;
+        }
+      }
+      * { box-sizing: border-box; }
+      html, body { margin: 0; padding: 0; background: var(--bg); }
+      body {
+        color: var(--body);
+        font-family: 'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        font-size: 15px;
+        line-height: 1.6;
+        -webkit-text-size-adjust: 100%;
+      }
+      main { max-width: 680px; margin: 0 auto; padding: 32px 24px 64px; }
+      .brand { display: inline-block; margin-bottom: 40px; }
+      .brand img { height: 22px; display: block; }
+      .brand .dark { display: none; }
+      @media (prefers-color-scheme: dark) {
+        .brand .light { display: none; }
+        .brand .dark { display: block; }
+      }
+      h1 { color: var(--text); font-size: 30px; line-height: 1.2; font-weight: 600; margin: 0 0 8px; letter-spacing: -0.01em; }
+      .subtitle { color: var(--muted); font-size: 14px; margin: 0 0 32px; padding-bottom: 24px; border-bottom: 1px solid var(--line); }
+      section { margin-top: 32px; }
+      h2 { color: var(--text); font-size: 18px; font-weight: 700; margin: 0 0 12px; }
+      h3 { color: var(--text); font-size: 15px; font-weight: 600; margin: 0 0 4px; }
+      p { margin: 0 0 12px; }
+      .group > div { margin-bottom: 16px; }
+      .group > div p { margin: 0; }
+      ul { margin: 0 0 12px; padding-left: 20px; }
+      li { margin-bottom: 4px; }
+      strong { color: var(--text); font-weight: 600; }
+      a { color: var(--text); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
+      a:hover { opacity: 0.8; }
+      @media (min-width: 768px) { body { font-size: 16px; } main { padding-top: 48px; } }
+    </style>
+  </head>
+  <body>
+    <main>
+      <a class="brand" href="https://studio-3.co/" aria-label="Studio 3">
+        <img class="light" src="/logo/logo_text_black.png" alt="Studio 3" />
+        <img class="dark" src="/logo/logo_text_white.png" alt="" />
+      </a>
+
+      <h1>Support</h1>
+      <p class="subtitle">Third Place Studios LLC, d/b/a Studio 3</p>
+
+      <p>Need a hand with Studio 3? Email us and a person on our team will get back to you.</p>
+
+      <section>
+        <h2>Contact us</h2>
+        <div class="group">
+          <div>
+            <h3>Help with the app, your account, an order or a ticket</h3>
+            <p><a href="mailto:support@studio-3.co">support@studio-3.co</a></p>
+          </div>
+          <div>
+            <h3>Your data and privacy</h3>
+            <p><a href="mailto:privacy@studio-3.co">privacy@studio-3.co</a></p>
+          </div>
+        </div>
+        <p>In the app you can also go to <strong>Settings → Help</strong>, which starts an email to us. If it's about an order or a ticket, include its number so we can find it quickly.</p>
+      </section>
+
+      <section>
+        <h2>Common questions</h2>
+        <div class="group">
+          <div>
+            <h3>I can't sign in</h3>
+            <p>On the sign-in screen, tap <strong>Forgot password?</strong> and we'll email you a link to set a new one.</p>
+          </div>
+          <div>
+            <h3>A question about a piece or an order</h3>
+            <p>Message the artist from the piece or their profile. If the order hasn't arrived or isn't as described, email us with the order number.</p>
+          </div>
+          <div>
+            <h3>Event tickets and refunds</h3>
+            <p>Your tickets are in the app, on the event's page. If the event allows refunds, open the ticket and tap <strong>Refund</strong>; the money goes back to your card and may take a few days to appear. If the host cancels an event, you are refunded.</p>
+          </div>
+          <div>
+            <h3>Reporting a post, a person or a message</h3>
+            <p>Tap <strong>⋯</strong> on the post, profile or chat and choose <strong>Report</strong>. Our team reviews every report. You can also <strong>Block</strong> someone: they can't message you, and you won't see their pieces or comments. Unblock them any time in <strong>Settings → Blocked accounts</strong>.</p>
+          </div>
+          <div>
+            <h3>Deleting your account</h3>
+            <p>In the app, go to <strong>Settings → Deactivate or delete account</strong>. You can also ask from the web at <a href="https://studio-3.co/delete-account">studio-3.co/delete-account</a>.</p>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <h2>More</h2>
+        <p><a href="https://studio-3.co/privacy">Privacy Policy</a></p>
+        <p style="margin-bottom: 0;"><strong>Third Place Studios LLC, d/b/a Studio 3</strong></p>
+        <p>Dallas, TX</p>
+      </section>
+    </main>
+  </body>
+</html>

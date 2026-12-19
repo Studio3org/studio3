@@ -241,4 +241,43 @@ void main() {
       });
     }
   });
+
+  // Launch checklist 2.1 / guideline 1.5: App Store Connect's Support URL is
+  // https://studio-3.co/support. The web app has no /support route, so without its own page
+  // the site would answer 200 with the web app's home screen: a page with no way to reach us.
+  group('studio-3.co support page', () {
+    final page = File('app/public/support.html').readAsStringSync();
+
+    test('gives the support and privacy emails, and links to the policy', () {
+      expect(page, contains('<h1>Support</h1>'));
+      expect(page, contains('href="mailto:support@studio-3.co"'));
+      expect(page, contains('href="mailto:privacy@studio-3.co"'));
+      expect(page, contains('href="https://studio-3.co/privacy"'));
+      expect(page, contains('href="https://studio-3.co/delete-account"'));
+    });
+
+    test('names the app\'s real menu items', () {
+      for (final label in ['Settings → Help', 'Forgot password?', 'Report', 'Block', 'Settings → Blocked accounts', 'Settings → Deactivate or delete account']) {
+        expect(page, contains(label), reason: label);
+      }
+      final settings = File('lib/screens/profile_settings_page.dart').readAsStringSync();
+      expect(settings, contains("label: 'Help'"));
+      expect(settings, contains("label: 'Deactivate or delete account'"));
+    });
+
+    test('the deploy copies match', () {
+      for (final dir in ['app/dist', 'app/.dist']) {
+        expect(File('$dir/support.html').readAsStringSync(), page, reason: dir);
+      }
+    });
+
+    for (final config in ['app/vercel.json', 'app/vercel.static.json', 'app/dist/vercel.json', 'app/.dist/vercel.json']) {
+      test('$config serves /support, before the web app catch-all', () {
+        final text = File(config).readAsStringSync();
+        final rule = text.indexOf('{ "source": "/support", "destination": "/support.html" }');
+        expect(rule, isNonNegative);
+        expect(rule, lessThan(text.indexOf('{ "source": "/:path*", "destination": "/index.html" }')));
+      });
+    }
+  });
 }
