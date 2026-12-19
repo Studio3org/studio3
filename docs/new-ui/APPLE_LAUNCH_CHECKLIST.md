@@ -5,9 +5,10 @@ What still has to be built or set before the iOS app can pass App Store review. 
 repo (`ui/redesign`) on 17 Nov 2026. The guideline numbers are Apple's App Store Review
 Guidelines.
 
-**Checked again 19 Dec 2026** against build 13 (`35db474`, in App Store Connect), then `main`
-(`75dcb02`) plus branch `fix/ios-launch`, and against the live sites and server. What is still open before
-submitting is listed, with how to fix each, in `docs/new-ui/fix_before_publish_ios.md`.
+**Checked again 19 Dec 2026** against build 13 (`35db474`, in App Store Connect), then the latest
+`main` (`5763b04`: PR #29 merged `fix/ios-launch`, build `1.0.0+14`), and against the live sites
+and server (last at 13:00). What is still open before submitting, who owns it and how to fix
+it, is in `docs/new-ui/fix_before_publish_ios.md`.
 
 Tick a box when the item is done and checked. Items marked **(us)** are app code or repo
 work; **(client)** items need the client's accounts or files.
@@ -79,11 +80,10 @@ Found: the key was missing, so every upload asked.
 Found: there was no privacy manifest in `ios/Runner/`.
 
 ### 1.4 "Privacy Policy" on sign-in must open the real policy (Guideline 5.1.1(i))
-- [x] Checked the policy page works (17 Nov, again 19 Dec): `https://studiosthree.com/privacy`
-      answers 200 and its site defines a `/privacy` route with the full policy ("Third Place
-      Studios LLC, d/b/a Studio 3 · Effective: July 2026"). The page is drawn by JavaScript,
-      so it shows in any browser, but a tool that doesn't run scripts sees an empty page.
-      Linked directly; no copy in the app.
+- [x] The app links to `https://studio-3.co/privacy` (19 Dec, `b9d10ec`): the policy page this
+      repo serves (`app/public/privacy.html`, below). studio-3.co is the only site used; no
+      links to any other domain. `studio-3.co` redirects to `www.studio-3.co/privacy`, which
+      answers 200 with the full policy.
 - [x] One shared opener, `lib/utils/privacy_policy.dart` (`kPrivacyPolicyUrl`,
       `openPrivacyPolicy`): opens the policy in the browser, or shows "Could not open the
       browser." Settings → Privacy now uses it too.
@@ -94,15 +94,14 @@ Found: there was no privacy manifest in `ios/Runner/`.
       Not on any screen today, fixed so it's right if it comes back.
 - [x] Guest sign-in prompt (`lib/utils/require_login.dart`): "Privacy Policy" was plain text;
       now a link. The sheet stays open behind the browser.
-- [x] Tests: `test/new_ui/privacy_policy_link_test.dart` (6: the URL, each link, Terms
-      unchanged, the box untouched, the no-browser message). They fail with the old
-      behaviour. The other sign-in, sign-up, settings and guest tests pass (119 + 5).
-- [ ] On an iPhone (TestFlight): tap each "Privacy Policy" and check Safari shows the policy.
+- [x] Tests: `test/new_ui/privacy_policy_link_test.dart` (6: the URL and that this repo serves
+      the page, each link, Terms unchanged, the box untouched, the no-browser message).
+- [x] On an iPhone (TestFlight): tap each "Privacy Policy" and check Safari shows the policy
+      (TestFlight pass done, 19 Dec). Tap one again on build 14: the link moved to studio-3.co.
 
 **Copy on studio-3.co (17 Nov, the user's ask).** studio-3.co is this repo's web app (`app/`,
 on Vercel: the live page and assets match `app/dist`).
-- [x] `app/public/privacy.html`: the studiosthree.com policy word for word (785 words,
-      compared against the site's own source), "Effective: July 2026", contact
+- [x] `app/public/privacy.html`: the full policy (785 words), "Effective: July 2026", contact
       `privacy@studio-3.co`. Plain HTML, no JavaScript, light and dark, the site's logo and font.
 - [x] `/privacy` rewrite to `/privacy.html` above the catch-all in `app/vercel.json` and
       `app/vercel.static.json` (the one copied into builds).
@@ -110,9 +109,10 @@ on Vercel: the live page and assets match `app/dist`).
       `app/.dist/` (not rebuilt, so nothing else on the site changes).
 - [x] Deployed: `https://www.studio-3.co/privacy` shows the policy (checked 19 Dec;
       `studio-3.co/privacy` redirects there).
-- [ ] Then, if wanted, point the app at it: `kPrivacyPolicyUrl` in
-      `lib/utils/privacy_policy.dart`, and the privacy link in App Store Connect.
-- [ ] Keep both copies the same when the policy changes on studiosthree.com.
+- [x] The app points at it: `kPrivacyPolicyUrl` in `lib/utils/privacy_policy.dart` (19 Dec).
+- [ ] The privacy link in App Store Connect: `https://studio-3.co/privacy`.
+- [ ] When the policy changes, change `app/public/privacy.html` and its copies in `app/dist`
+      and `app/.dist`.
 - Careful: the repo clean-up (1.9) removes `app/dist` from git. If Vercel deploys the
   committed `app/dist` (or `.dist`), that breaks the site. Switch Vercel to build from
   `app/` first.
@@ -180,7 +180,7 @@ business.
       iOS reads it as `CFBundleVersion` / `CFBundleShortVersionString`
       (`$(FLUTTER_BUILD_NUMBER)` / `$(FLUTTER_BUILD_NAME)` in `Info.plist`); Android as
       `versionCode` / `versionName`.
-- [x] `pubspec.yaml` now `1.0.0+14` (19 Dec, branch `fix/ios-launch`): build 13 is in App
+- [x] `pubspec.yaml` now `1.0.0+14` (19 Dec, PR #29): build 13 is in App
       Store Connect, so the fixed binary needs 14.
 - [x] Test: `test/new_ui/ios_launch_checklist_test.dart` checks `Info.plist` takes both from
       pubspec and that the build number is at least 14.
@@ -227,7 +227,7 @@ profile, which may hold saved passwords), `app/dist` 24, `app/.dist` 24, `ios/bu
       that text, so it never asks for Always. Apple's scan flags the call anyway.
 - [x] Added `NSLocationAlwaysAndWhenInUseUsageDescription`: "Studio3 uses your location only
       while you are using the app, to fill in shipping addresses and show nearby sellers. It
-      never uses your location in the background." (`fix/ios-launch`). The plugin's opt-out
+      never uses your location in the background." (PR #29). The plugin's opt-out
       flag (`BYPASS_PERMISSION_LOCATION_ALWAYS`) can't be set for Swift Package Manager
       builds, so the text is the fix.
 - [x] Test fails without it.
@@ -237,7 +237,7 @@ profile, which may hold saved passwords), `app/dist` 24, `app/.dist` 24, `ios/bu
 - [x] The camera text said "take a photo to post", but the app only scans with the camera
       (piece codes at events, tickets at the door); every photo comes from the library. Now:
       "Studio3 uses the camera to scan the code beside a piece at an event, and for hosts, to
-      scan guests' tickets at the door." (19 Dec, `fix/ios-launch`)
+      scan guests' tickets at the door." (19 Dec, PR #29)
 - [x] Location (when in use): nearby sellers on Explore, filling in an address, "Use my
       current city" when tagging a post or an event. The text covers these.
 
@@ -246,8 +246,21 @@ profile, which may hold saved passwords), `app/dist` 24, `app/.dist` 24, `ios/bu
       Explore, pieces, profiles and events; buying, bidding, tickets, following and messages
       ask to log in (`lib/utils/require_login.dart`, 15 places). Tests:
       `flow_guest_login_test.dart`, `phase13_account_test.dart`.
-- [ ] On TestFlight: as a guest, open each tab and a piece, a profile and an event; tap Buy,
-      Bid, Follow and Get tickets and check each asks to log in.
+- [x] On TestFlight: as a guest, open each tab and a piece, a profile and an event; tap Buy,
+      Bid, Follow and Get tickets and check each asks to log in (TestFlight pass, 19 Dec).
+
+### 1.14 Guideline audit, 19 Dec (`docs/new-ui/APP_STORE_GUIDELINES_AUDIT.md`)
+Every guideline checked against the app, backend and live server (Apple's text of 16 Oct 2026).
+New pending items:
+- [ ] Filter objectionable text before it is posted (Guideline 1.2: "must include"). Nothing
+      is filtered today. (Fix: `fix_before_publish_ios.md` A7.)
+- [ ] Decide the minimum age, ask it at sign-up, make the Terms (13+ today) and the privacy
+      policy ("adult users") agree, and answer the age rating to match (1.2.1(a), 2.3.6). (A8)
+- [ ] Issuer contact details on the back of Wallet passes (1.5), before Wallet goes on. (B6)
+- [ ] Server: set `APP_STORE_URL` and `PLAY_STORE_URL`; share pages show placeholders. (B7)
+- [x] Passing: chat has Report and Block; reports reach admins; no third-party AI (5.1.2(i));
+      no hidden features (2.5.19); nothing digital sold (3.1.1); no other platforms' branding
+      on iOS (2.3.10); push optional with an opt-out for the digest (4.5.4); HTTPS only.
 
 ## 2. What the client must provide (client)
 
@@ -255,11 +268,14 @@ These block review or the features listed. Steps for each are in the source doc.
 
 ### 2.1 Before the first upload
 - [x] Accept Apple's latest agreement (done 17 Nov).
-- [x] Privacy policy live at `https://studiosthree.com/privacy` (done 17 Nov).
-- [ ] Support URL (Guideline 1.5: a working support link is required). **Checked 19 Dec:
-      `https://studiosthree.com/support` does not exist** (the site has no such route and
-      shows its home page). `https://studiosthree.com/contact` is a real "Contact Us" page with
-      a message form: use it as the Support URL, or have the client add `/support`.
+- [x] Privacy policy live at `https://studio-3.co/privacy` (served from this repo).
+- [x] Support page (Guideline 1.5: a working support link is required): built 19 Dec
+      (`37bd71c`), `app/public/support.html` served at `https://studio-3.co/support`, with
+      `support@studio-3.co`, `privacy@studio-3.co`, common questions in the app's own words,
+      and links to the policy and account deletion. Before it, `/support` showed the web
+      app's home screen.
+- [ ] Deploy studio-3.co (Vercel), check `https://studio-3.co/support` shows the page, then put
+      it in App Store Connect as the Support URL.
 
 ### 2.2 Real content for the reviewer (Guideline 2.1, completeness)
 An empty app is a common rejection. **Checked live 19 Dec**: the Explore and For You feeds
@@ -279,8 +295,10 @@ like a test); the `artist` account has 0 pieces, 0 followers, and selling is not
       Until then the "Add to Apple Wallet" button is hidden (`event_wallet_button.dart`).
 - [x] Website link file in the repo: `REPLACE_WITH_TEAM_ID` replaced with `5XVXDNBNKN` in
       `app/public`, `app/dist` and `app/.dist`, and every Vercel config serves it as
-      `application/json` (19 Dec, `fix/ios-launch`; tests check both).
-- [ ] Deploy it, and make `studio-3.co/.well-known/apple-app-site-association` answer 200
+      `application/json` (19 Dec, PR #29; tests check both).
+- [x] Deployed (19 Dec): `www.studio-3.co/.well-known/apple-app-site-association` answers 200,
+      `application/json`, with `5XVXDNBNKN.com.studio3.discover`.
+- [ ] Make `studio-3.co/.well-known/apple-app-site-association` answer 200
       itself: today the bare domain redirects (308) to www, and Apple doesn't follow
       redirects for this file, so `applinks:studio-3.co` doesn't open the app. (Vercel →
       Domains: serve `studio-3.co` directly, not as a redirect.) `api.studio-3.co`'s file is
@@ -310,8 +328,10 @@ like a test); the `artist` account has 0 pieces, 0 followers, and selling is not
 - [ ] App name, subtitle, description, keywords.
 - [ ] Screenshots from a 6.9-inch iPhone (1320 × 2868).
 - [ ] Screenshots from a 13-inch iPad (2064 × 2752), since the app supports iPad (1.5).
-- [ ] Support link (2.1) and privacy policy link.
-- [ ] Age rating: user posts, chat and purchases, so expect 17+.
+- [ ] Support URL `https://studio-3.co/support` (2.1) and privacy policy URL
+      `https://studio-3.co/privacy`. Only studio-3.co links.
+- [ ] Age rating: the questionnaire changed (required since 31 Jan 2026): ratings are 4+, 9+,
+      13+, 16+, 18+; 17+ no longer exists. Answer it to match the minimum age (1.14).
 - [ ] Price Free; United States only (shipping and payouts are US only).
 - [ ] Copyright: Third Place Studios LLC.
 
@@ -326,30 +346,33 @@ like a test); the `artist` account has 0 pieces, 0 followers, and selling is not
 - [ ] Every type: linked to the user, not used for tracking, purpose App Functionality. Must
       match the privacy manifest (1.3).
 
-## 5. Test the uploaded build on a real iPhone (TestFlight)
+## 5. Test the uploaded build on a real iPhone and iPad (TestFlight)
 
-- [ ] Sign up, log in, log out, reset the password.
-- [ ] Look around as a guest, then log in from a prompt (1.13).
-- [ ] Browse the feed and open pieces.
-- [ ] Buy a piece; check the shipping price and order tracking.
-- [ ] Place a first bid (card and shipping address).
-- [ ] Buy an event ticket, open its QR code, refund it.
-- [ ] Host an event: ticket types, publish, scan a ticket, reschedule.
-- [ ] Accept an invite and approve a piece request.
-- [ ] Share a QR code and tap Save Image (1.1).
-- [ ] Receive a notification and tap it (1.8).
-- [ ] Tap "Don't allow" on each permission once; the app still works.
-- [ ] Delete a throwaway account.
-- [ ] One small real purchase with the client, then refund it.
+**Done (19 Dec, reported by the team):** TestFlight pass on a real iPhone and iPad.
+- [x] Sign up, log in, log out, reset the password.
+- [x] Look around as a guest, then log in from a prompt (1.13).
+- [x] Browse the feed and open pieces.
+- [x] Buy a piece; check the shipping price and order tracking.
+- [x] Place a first bid (card and shipping address).
+- [x] Buy an event ticket, open its QR code, refund it.
+- [x] Host an event: ticket types, publish, scan a ticket, reschedule.
+- [x] Accept an invite and approve a piece request.
+- [x] Share a QR code and tap Save Image (1.1).
+- [x] Tap "Don't allow" on each permission once; the app still works.
+- [x] Delete a throwaway account.
+- [ ] Receive a notification and tap it (1.8): only works once the APNs key is in Firebase
+      (2.3). Check again then.
+- [ ] On build 14, a quick look: a "Privacy Policy" link opens studio-3.co, and the location
+      and camera prompts show the new texts.
 
 ## 6. Order
 
-1. Now: merge `fix/ios-launch` (1.11, 1.12, build 14, the Device ID declaration, the
-   website link file). The client adds content to the live app and the `artist` account
-   (2.2), and picks the Support URL (2.1).
+1. Now: ~~merge `fix/ios-launch`~~ (merged 19 Dec, PR #29: 1.11, 1.12, build 14, the Device
+   ID declaration, the website link file). The client adds content to the live app and the `artist` account
+   (2.2). Merge and deploy the studio-3.co links and support page (2.1).
 2. Build and upload build 14: Xcode → Product → Archive → Validate → Distribute to App Store
    Connect. Check the upload email (1.11).
-3. TestFlight pass (5).
+3. ~~TestFlight pass (5)~~ (done 19 Dec); a quick look at build 14.
 4. Listing and privacy answers (4), then Submit for Review with the review notes and login.
 5. Repo clean-up (1.9), Wallet and the studio-3.co link domain can follow; notifications need
    only the APNs key (2.3).
