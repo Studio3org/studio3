@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -9,7 +11,8 @@ import 'package:studio3/widgets/auth_ui.dart';
 
 /// Launch checklist 1.4 (`docs/new-ui/APPLE_LAUNCH_CHECKLIST.md`, App Store guideline
 /// 5.1.1(i)): every "Privacy Policy" on the sign-in screens opens the real policy at
-/// studiosthree.com/privacy. It used to open the in-app Terms or do nothing.
+/// studio-3.co/privacy (served from `app/public/privacy.html`). It used to open the in-app
+/// Terms or do nothing.
 void main() {
   final opened = <Uri>[];
   var browserOpens = true;
@@ -31,8 +34,13 @@ void main() {
     home: Scaffold(body: Center(child: child)),
   );
 
-  test('the link is the company site (studioSthree, not studiothree)', () {
-    expect(kPrivacyPolicyUrl, 'https://studiosthree.com/privacy');
+  test('the link is the policy on studio-3.co, which this repo serves', () {
+    expect(kPrivacyPolicyUrl, 'https://studio-3.co/privacy');
+    final page = File('app/public/privacy.html').readAsStringSync();
+    expect(page, contains('<h1>Privacy Policy</h1>'));
+    for (final config in ['app/vercel.json', 'app/vercel.static.json', 'app/dist/vercel.json', 'app/.dist/vercel.json']) {
+      expect(File(config).readAsStringSync(), contains('{ "source": "/privacy", "destination": "/privacy.html" }'), reason: config);
+    }
   });
 
   testWidgets('sign-up agreement: Privacy Policy opens the policy and leaves the box alone', (tester) async {
@@ -40,7 +48,7 @@ void main() {
     await tester.pumpWidget(app(AuthTermsCheckbox(value: false, onChanged: changes.add)));
     await tester.tap(find.text('Privacy Policy'));
     await tester.pump();
-    expect(opened, [Uri.parse('https://studiosthree.com/privacy')]);
+    expect(opened, [Uri.parse('https://studio-3.co/privacy')]);
     expect(changes, isEmpty, reason: 'tapping the link should not tick the box');
     expect(find.text('terms page'), findsNothing);
   });
