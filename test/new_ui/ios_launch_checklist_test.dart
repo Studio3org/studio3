@@ -36,19 +36,30 @@ void main() {
       final version = RegExp(r'^version: (\d+\.\d+\.\d+)\+(\d+)$', multiLine: true)
           .firstMatch(File('pubspec.yaml').readAsStringSync());
       expect(version, isNotNull, reason: 'pubspec.yaml needs version: x.y.z+N');
-      expect(int.parse(version!.group(2)!), greaterThanOrEqualTo(6), reason: 'build 5 was the last upload');
+      expect(int.parse(version!.group(2)!), greaterThanOrEqualTo(14), reason: 'build 13 was the last upload');
     });
 
     test('says why for every permission the app asks for', () {
       for (final key in [
         'NSPhotoLibraryUsageDescription', // picking photos and videos to post
         'NSPhotoLibraryAddUsageDescription', // Save Image
-        'NSCameraUsageDescription', // taking a photo, scanning a code
+        'NSCameraUsageDescription', // scanning piece codes and tickets (photos come from the library)
         'NSLocationWhenInUseUsageDescription', // addresses, nearby sellers
         'NSCalendarsWriteOnlyAccessUsageDescription', // adding an event
       ]) {
         expect(text(key), isNotEmpty, reason: '$key is missing or empty: iOS stops the app when it asks');
       }
+    });
+
+    // ITMS-90683 on build 13: geolocator_apple's code calls requestAlwaysAuthorization (only
+    // when the When In Use text is missing, so the app never asks for it), and Apple's upload
+    // scan wants the Always text for any such call. The text must not claim background use.
+    test('has the Always location text Apple asks for, saying the app only uses it while open', () {
+      final always = text('NSLocationAlwaysAndWhenInUseUsageDescription');
+      expect(always, isNotEmpty, reason: 'Apple flags every upload without it (ITMS-90683)');
+      expect(always, contains('only while you are using the app'));
+      expect(text('NSLocationWhenInUseUsageDescription'), isNotEmpty,
+          reason: 'geolocator asks for When In Use only while this text is present');
     });
   });
 
@@ -65,7 +76,7 @@ void main() {
 
     test('declares what the app collects, linked, never for tracking, for its own features', () {
       const collected = [
-        'Name', 'EmailAddress', 'PhoneNumber', 'UserID', 'PhysicalAddress', 'PreciseLocation',
+        'Name', 'EmailAddress', 'PhoneNumber', 'UserID', 'DeviceID', 'PhysicalAddress', 'PreciseLocation',
         'PhotosorVideos', 'EmailsOrTextMessages', 'OtherUserContent', 'PurchaseHistory', 'PaymentInfo',
       ];
       final entries = RegExp(r'<dict>\s*<key>NSPrivacyCollectedDataType</key>(.*?)</dict>', dotAll: true)
@@ -202,5 +213,32 @@ void main() {
     final manifest = File('android/app/src/main/AndroidManifest.xml').readAsStringSync();
     expect(RegExp(r'<key>CFBundleDisplayName</key>\s*<string>([^<]*)</string>').firstMatch(plist)?.group(1), 'Studio3');
     expect(RegExp(r'<application[^>]*android:label="([^"]*)"').firstMatch(manifest)?.group(1), 'Studio3');
+  });
+
+  // Launch checklist 2.3: `applinks:studio-3.co` only opens the app when the site's
+  // apple-app-site-association names this app (Team ID + bundle id), served as JSON. The site
+  // is deployed from app/ (Vercel); app/dist and app/.dist are committed copies of it.
+  group('studio-3.co app links file', () {
+    final pbxproj = File('ios/Runner.xcodeproj/project.pbxproj').readAsStringSync();
+    final team = RegExp(r'DEVELOPMENT_TEAM = (\w+);').firstMatch(pbxproj)!.group(1);
+    final bundle = RegExp(r'PRODUCT_BUNDLE_IDENTIFIER = (com\.studio3\.discover);').firstMatch(pbxproj)!.group(1);
+
+    for (final dir in ['app/public', 'app/dist', 'app/.dist']) {
+      test('$dir names the app by its Team ID', () {
+        final aasa = File('$dir/.well-known/apple-app-site-association').readAsStringSync();
+        final appIds = RegExp(r'"appIDs":\s*\[\s*"([^"]+)"').firstMatch(aasa)?.group(1);
+        expect(appIds, '$team.$bundle');
+      });
+    }
+
+    for (final config in ['app/vercel.json', 'app/vercel.static.json', 'app/dist/vercel.json', 'app/.dist/vercel.json']) {
+      test('$config serves it as JSON', () {
+        final text = File(config).readAsStringSync();
+        expect(
+          text,
+          matches(RegExp(r'"source": "/\.well-known/apple-app-site-association",\s*"headers": \[\{ "key": "Content-Type", "value": "application/json" \}\]')),
+        );
+      });
+    }
   });
 }
