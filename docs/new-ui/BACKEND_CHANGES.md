@@ -80,8 +80,8 @@ app can ship before the backend.
 | [x] | B51 | Year, medium and size on the QR codes list and the lineup, for the printed label (testing fix #31; built 2026-12-05, committed `efa0931`) | `HostQRLabel` | none |
 | [x] | B52 | An event's town for Near me comes from the app's place search, not the address text (event audit; built 2026-12-05, not committed) | `EvTab` Near me | none |
 | [x] | B53 | Chats load in a few queries: Messages list, unread badge, opening a chat (built 2026-12-14, not committed) | `NotifMessages`, `Conversation` | `066_chat_messages_by_time` (index only) |
-| [x] | B54 | Speed: one slow query no longer holds up every request; event cards in 7 queries a list; JSON gzipped; warm connections; Events opens on one request; 160 px avatars (speed test 2026-12-18; committed on branch `fix/event-page`, `445f353`…`1f53112`) | all screens, `EvTab` | none |
-| [x] | B55 | Event page fixes: an expired token is a 401 on open routes too; refresh keeps the session, sends the account only, hashes with SHA-256, one commit; the detail's bill and ticket types read once; a script to prune leaked sessions (2026-12-19; branch `fix/event-page`, `2400e55`…`ab53b03`) | `EvDetail`, `EvTab`, every signed-in screen | none |
+| [x] | B54 | Speed: one slow query no longer holds up every request; event cards in 7 queries a list; JSON gzipped; warm connections; Events opens on one request; 160 px avatars (speed test 2026-12-18; committed on branch `fix/event-page`, `80df9ef`…`c490375`) | all screens, `EvTab` | none |
+| [x] | B55 | Event page fixes: an expired token is a 401 on open routes too; refresh keeps the session, sends the account only, hashes with SHA-256, one commit; the detail's bill and ticket types read once; a script to prune leaked sessions (2026-12-19; branch `fix/event-page`, `7124268`…`9514b40`) | `EvDetail`, `EvTab`, every signed-in screen | none |
 | [ ] | — | [Server bugs found while building auctions](#server-bugs-found-while-building-auctions) (6 besides B16) | Bidding | — |
 
 The server has to be redeployed for B3–B5 to be live.
@@ -1116,29 +1116,29 @@ the detail took 16 queries for an event with nothing on its bill.
 - [x] `optional_auth`: no token is still a guest, but a token that is sent and doesn't hold up
       (expired, bad, or its session ended) is now 401, so the app refreshes and asks again.
       Every released app already does that on a 401. `test_optional_auth_stale_token.py` (6).
-      `2400e55`
+      `7124268`
 - [x] Detail: the bill's pieces and artists are loaded in 2 queries for the whole bill
       (`_load_bill`), and "can the viewer edit" and the viewer's ticket count are each asked
-      once. `test_event_detail_queries.py`. `8a19e5e`
+      once. `test_event_detail_queries.py`. `d6b4167`
 - [x] Refresh keeps the device's session (`_refresh_tokens`). It used to start a new Redis
       session each time and never end the old one; sessions don't expire, so they piled up
-      and logging out ended only the newest. `test_refresh_keeps_session.py`. `3d57bf7`
+      and logging out ended only the newest. `test_refresh_keeps_session.py`. `bc8e587`
 - [x] Refresh sends the account's own fields (`auth_user_dict`), not the whole profile with its
-      ~10 queries. A test checks it against `user_to_dict` key by key. `82e5a86`
+      ~10 queries. A test checks it against `user_to_dict` key by key. `2affa27`
 - [x] New refresh secrets are hashed with SHA-256 (`sha256$…`). The secret is 256 random bits,
       so bcrypt's slowness bought nothing and cost ~60 ms twice a refresh. Old bcrypt hashes
-      still match until they rotate out. `dd60f62`
+      still match until they rotate out. `c7f4c65`
 - [x] `scripts/prune_orphan_sessions.py`: a dry run by default; `--apply` deletes the Redis
       `session:*` keys that no live refresh token points to (the ones leaked by the old refresh).
-      On dev it found 4 to delete, with 66 in use. `14d98ea`
+      On dev it found 4 to delete, with 66 in use. `c67afa4`
 - [x] Refresh is one transaction with one commit: revoke the old token, store the new one, build
       the reply, commit. It was 3 commits on 4 connections, and a failed insert left the
       device signed out. Refresh now takes 4 queries and 1.1 s against the dev DB from here
-      (was 13 queries and 4.5 s). `0bc5781`
+      (was 13 queries and 4.5 s). `c723bbc`
 - [x] Detail reads the ticket types once and shares them with the waitlist, which used to read
       them up to 3 more times. The host's commission row and waitlist counts are read only
       when there are types. A host's detail went from 16 queries to 12, a guest's from 9 to
-      8. `ab53b03`
+      8. `9514b40`
 
 **Deploy.** No migration. After deploying, run
 `python scripts/prune_orphan_sessions.py` (a dry run that prints the counts), then again with

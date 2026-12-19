@@ -45,7 +45,7 @@ commit per fix. Nothing is merged or pushed.
 - **Fix:** no token is still a guest; a token that is sent but doesn't hold up is now 401.
   The app (every released version) refreshes on a 401 and asks again.
 - **Tests:** `tests/unit/test_optional_auth_stale_token.py` (6).
-- **Commit:** backend `2400e55`.
+- **Commit:** backend `7124268`.
 
 ### 2. The app renews its token before it runs out (app) — F2
 
@@ -56,7 +56,7 @@ commit per fix. Nothing is merged or pushed.
   agrees with the server's. A phone whose clock is ahead would otherwise renew on every
   request. A request sent while a refresh is in flight waits for the new token.
 - **Tests:** `test/api_client_token_renewal_test.dart` (4); `token_refresh_test.dart` passes.
-- **Commit:** app `297097e`.
+- **Commit:** app `c9ffc33`.
 
 ### 3. Pull to refresh on the Events tab: one request (app) — F3
 
@@ -70,7 +70,7 @@ commit per fix. Nothing is merged or pushed.
 - **Checked:** on the emulator, refresh had been plain browse 1.3 s, then narrowed 1.3 s.
 - **Tests:** `event_flow_e2e_test.dart` expects one more browse request after a refresh. The
   Events tab tests pass (37, 1 golden skipped).
-- **Commit:** app `5244723`.
+- **Commit:** app `92eeffb`.
 
 ### 4. Opening an event from its id: at once, one request (app) — F5
 
@@ -89,7 +89,7 @@ commit per fix. Nothing is merged or pushed.
     flyer it fell off a wide screen.
 - **Tests:** `test/new_ui/ev_open_by_id_test.dart`: opens before the answer, then one request;
   404; offline then Try again.
-- **Commit:** app `a42c7ef`.
+- **Commit:** app `e300b41`.
 
 ### 5. Reopening an event paints the whole page at once; a double tap opens it once (app)
 
@@ -107,7 +107,7 @@ commit per fix. Nothing is merged or pushed.
 - **Tests:** `ev_open_by_id_test.dart`: reopened while offline shows the whole page and no
   error; double tap opens once; the copy is not shown to another account. Event tests reset
   the copies and the double-tap timer between tests.
-- **Commit:** app `c47f43a`.
+- **Commit:** app `ffbf974`.
 
 ### 6. Back on the Events tab after a while: it loads again (app)
 
@@ -120,7 +120,7 @@ commit per fix. Nothing is merged or pushed.
   answer comes. Other tabs can use the same hook; none do yet.
 - **Tests:** `event_flow_e2e_test.dart`: shown again soon, no request; shown again after the
   window, one request.
-- **Commit:** app `6474c70`.
+- **Commit:** app `d98df62`.
 
 ### 7. Home's event card: its event asked for once, not twice (app)
 
@@ -133,7 +133,7 @@ commit per fix. Nothing is merged or pushed.
   detail is already in or on its way. Pull to refresh still asks again.
 - **Tests:** `home_feed_flow_test.dart`: the feed then picks the same event, one request. It
   fails on the old code with 2.
-- **Commit:** app `4f83794`.
+- **Commit:** app `1cba6c3`.
 
 ### 8. Auction polling pauses while the page is out of sight (app) — F8
 
@@ -148,7 +148,7 @@ commit per fix. Nothing is merged or pushed.
 - **Tests:** `test/new_ui/ev_detail_polling_test.dart` (4): on screen every 12 s; covered then
   back; background then back; a slow answer doesn't stack. The last three fail on the old
   code.
-- **Commit:** app `4309f6f`.
+- **Commit:** app `cc53edc`.
 
 ### 9. The event detail: the bill's pieces and artists together, and each check asked once (backend) — F4
 
@@ -158,7 +158,7 @@ commit per fix. Nothing is merged or pushed.
   ticket count are computed once and passed on. The output is unchanged.
 - **Tests:** `tests/unit/test_event_detail_queries.py`: the same bill in 4 queries, against
   many more one at a time.
-- **Commit:** backend `8a19e5e`.
+- **Commit:** backend `d6b4167`.
 
 ### 10. The detail reads its ticket types once (backend) — F4
 
@@ -171,22 +171,22 @@ commit per fix. Nothing is merged or pushed.
   host and from 9 to 8 for a guest.
 - **Tests:** `test_event_detail_queries.py`: the same answer with one read, for the host, a
   viewer and a guest, with and without a sold-out type.
-- **Commit:** backend `ab53b03`.
+- **Commit:** backend `9514b40`.
 
 ### 11. Token refresh: same session, lighter, quicker (backend) — F6
 
 Every screen pays for a refresh once its token runs out, so the event page waits on it too.
 
 - **The session:** a refresh started a new Redis session each time and never ended the old one.
-  Sessions have no expiry. Now the new tokens belong to the same session. `3d57bf7`
+  Sessions have no expiry. Now the new tokens belong to the same session. `bc8e587`
 - **The answer:** the account's own fields (`auth_user_dict`) instead of the whole profile with
   its ~10 queries. A test checks both give the same value for every key they share.
-  `82e5a86`
+  `2affa27`
 - **The hash:** new refresh secrets use SHA-256 instead of bcrypt (~60 ms twice a refresh).
-  Old hashes still match. `dd60f62`
+  Old hashes still match. `c7f4c65`
 - **One transaction:** revoke the old token, store the new one and build the reply, then commit
   once. It used to make 3 commits over 4 connections, and the reply reloaded the user the
-  first commit had expired. `0bc5781`
+  first commit had expired. `c723bbc`
 - **Measured** against the dev database from here: 13 queries and 4.5 s, then 7 queries on 4
   connections (2.3–5.2 s), now 4 queries on 1 connection (1.1 s).
 - **Tests:** `tests/unit/test_refresh_keeps_session.py`, including the commit order.
@@ -197,7 +197,7 @@ Every screen pays for a refresh once its token runs out, so the event page waits
   `session:*` keys that no live refresh token points to.
 - On dev it found 4 to delete and 66 in use. It has not been run with `--apply` anywhere.
   See decision D15.
-- **Commit:** backend `14d98ea`.
+- **Commit:** backend `c67afa4`.
 
 ## Checked on the emulator
 
@@ -226,36 +226,36 @@ App (`studio3`, `fix/event-page`):
 
 | Commit | What |
 |---|---|
-| `1d7d318` | Keep idle API connections for 60 s (B54) |
-| `d6a866d` | Events tab: open on one browse request, not two (B54) |
-| `b627f89` | Tests: wait for publish to finish (the flaky e2e test) |
-| `0c76a0f` | Docs: speed report (B54) |
-| `297097e` | Renew the access token just before it runs out (fix 2) |
-| `5244723` | Events tab: pull to refresh is one request (fix 3) |
-| `a42c7ef` | Event page: open from an id at once and load it once (fix 4) |
-| `c47f43a` | Event page: reopening paints the last copy; a double tap opens it once (fix 5) |
-| `6474c70` | Events tab: load again when shown after 5 minutes away (fix 6) |
-| `4f83794` | Home: don't fetch the event card's event twice (fix 7) |
-| `4309f6f` | Event page: pause the auction polling while out of sight (fix 8) |
-| `aae3cd7` | Tests: a Discover test reads the page's `eventId` (follows fix 4) |
+| `803ced6` | Keep idle API connections for 60 s (B54) |
+| `c059ceb` | Events tab: open on one browse request, not two (B54) |
+| `de24e40` | Tests: wait for publish to finish (the flaky e2e test) |
+| `97327c4` | Docs: speed report (B54) |
+| `c9ffc33` | Renew the access token just before it runs out (fix 2) |
+| `92eeffb` | Events tab: pull to refresh is one request (fix 3) |
+| `e300b41` | Event page: open from an id at once and load it once (fix 4) |
+| `ffbf974` | Event page: reopening paints the last copy; a double tap opens it once (fix 5) |
+| `d98df62` | Events tab: load again when shown after 5 minutes away (fix 6) |
+| `1cba6c3` | Home: don't fetch the event card's event twice (fix 7) |
+| `cc53edc` | Event page: pause the auction polling while out of sight (fix 8) |
+| `222d68d` | Tests: a Discover test reads the page's `eventId` (follows fix 4) |
 
 Backend (`Studio3_backend`, `fix/event-page`):
 
 | Commit | What |
 |---|---|
-| `445f353` | Database calls wait cooperatively under gevent (B54) |
-| `f09d1c2` | nginx: gzip JSON, keep upstream connections open (B54) |
-| `8fcdcd9` | Event cards in a fixed number of queries (B54) |
-| `243253b` | A 160 px copy of profile photos (B54) |
-| `1f53112` | Tests: read config files as UTF-8 |
-| `2400e55` | An expired token is a 401 on open routes too (fix 1) |
-| `8a19e5e` | Event detail: the bill together, each check once (fix 9) |
-| `3d57bf7` | Refresh keeps the device's session (fix 11) |
-| `82e5a86` | Refresh sends the account's own fields (fix 11) |
-| `dd60f62` | Refresh secrets hashed with SHA-256 (fix 11) |
-| `14d98ea` | Script: prune leaked sessions (fix 12) |
-| `0bc5781` | Refresh is one transaction (fix 11) |
-| `ab53b03` | Event detail: ticket types read once (fix 10) |
+| `80df9ef` | Database calls wait cooperatively under gevent (B54) |
+| `67612f7` | nginx: gzip JSON, keep upstream connections open (B54) |
+| `61d87ce` | Event cards in a fixed number of queries (B54) |
+| `23d8c40` | A 160 px copy of profile photos (B54) |
+| `c490375` | Tests: read config files as UTF-8 |
+| `7124268` | An expired token is a 401 on open routes too (fix 1) |
+| `d6b4167` | Event detail: the bill together, each check once (fix 9) |
+| `bc8e587` | Refresh keeps the device's session (fix 11) |
+| `2affa27` | Refresh sends the account's own fields (fix 11) |
+| `c7f4c65` | Refresh secrets hashed with SHA-256 (fix 11) |
+| `c67afa4` | Script: prune leaked sessions (fix 12) |
+| `c723bbc` | Refresh is one transaction (fix 11) |
+| `9514b40` | Event detail: ticket types read once (fix 10) |
 
 ## To deploy
 
