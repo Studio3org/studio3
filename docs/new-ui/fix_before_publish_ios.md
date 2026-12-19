@@ -209,6 +209,8 @@ Not merged yet, branch `fix/ios-studio-3-links`:
 | --- | --- |
 | `b9d10ec` | Privacy Policy link opens `studio-3.co/privacy` (was another domain). |
 | `37bd71c` | Support page at `studio-3.co/support` (A3). |
+| `5e5edb0` | App: Deactivate or delete account moved to Settings → Account (as Instagram); review notes updated. Help unchanged. |
+| `64db8e9` | Website: Help & support (email) in Settings; Delete account under "Account ownership and control"; site rebuilt. |
 
 ## D. Checked and passing (no action)
 
