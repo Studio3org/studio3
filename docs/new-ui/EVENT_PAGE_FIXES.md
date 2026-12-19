@@ -56,7 +56,7 @@ commit per fix. Nothing is merged or pushed.
   agrees with the server's. A phone whose clock is ahead would otherwise renew on every
   request. A request sent while a refresh is in flight waits for the new token.
 - **Tests:** `test/api_client_token_renewal_test.dart` (4); `token_refresh_test.dart` passes.
-- **Commit:** app `c9ffc33`.
+- **Commit:** app `a73cdfc`.
 
 ### 3. Pull to refresh on the Events tab: one request (app) — F3
 
@@ -70,7 +70,7 @@ commit per fix. Nothing is merged or pushed.
 - **Checked:** on the emulator, refresh had been plain browse 1.3 s, then narrowed 1.3 s.
 - **Tests:** `event_flow_e2e_test.dart` expects one more browse request after a refresh. The
   Events tab tests pass (37, 1 golden skipped).
-- **Commit:** app `92eeffb`.
+- **Commit:** app `d51aee8`.
 
 ### 4. Opening an event from its id: at once, one request (app) — F5
 
@@ -89,7 +89,7 @@ commit per fix. Nothing is merged or pushed.
     flyer it fell off a wide screen.
 - **Tests:** `test/new_ui/ev_open_by_id_test.dart`: opens before the answer, then one request;
   404; offline then Try again.
-- **Commit:** app `e300b41`.
+- **Commit:** app `94f2ffe`.
 
 ### 5. Reopening an event paints the whole page at once; a double tap opens it once (app)
 
@@ -107,7 +107,7 @@ commit per fix. Nothing is merged or pushed.
 - **Tests:** `ev_open_by_id_test.dart`: reopened while offline shows the whole page and no
   error; double tap opens once; the copy is not shown to another account. Event tests reset
   the copies and the double-tap timer between tests.
-- **Commit:** app `ffbf974`.
+- **Commit:** app `92c2451`.
 
 ### 6. Back on the Events tab after a while: it loads again (app)
 
@@ -120,7 +120,7 @@ commit per fix. Nothing is merged or pushed.
   answer comes. Other tabs can use the same hook; none do yet.
 - **Tests:** `event_flow_e2e_test.dart`: shown again soon, no request; shown again after the
   window, one request.
-- **Commit:** app `d98df62`.
+- **Commit:** app `335b631`.
 
 ### 7. Home's event card: its event asked for once, not twice (app)
 
@@ -133,7 +133,7 @@ commit per fix. Nothing is merged or pushed.
   detail is already in or on its way. Pull to refresh still asks again.
 - **Tests:** `home_feed_flow_test.dart`: the feed then picks the same event, one request. It
   fails on the old code with 2.
-- **Commit:** app `1cba6c3`.
+- **Commit:** app `f793fad`.
 
 ### 8. Auction polling pauses while the page is out of sight (app) — F8
 
@@ -148,7 +148,7 @@ commit per fix. Nothing is merged or pushed.
 - **Tests:** `test/new_ui/ev_detail_polling_test.dart` (4): on screen every 12 s; covered then
   back; background then back; a slow answer doesn't stack. The last three fail on the old
   code.
-- **Commit:** app `cc53edc`.
+- **Commit:** app `0f80d3c`.
 
 ### 9. The event detail: the bill's pieces and artists together, and each check asked once (backend) — F4
 
@@ -226,18 +226,18 @@ App (`studio3`, `fix/event-page`):
 
 | Commit | What |
 |---|---|
-| `803ced6` | Keep idle API connections for 60 s (B54) |
-| `c059ceb` | Events tab: open on one browse request, not two (B54) |
-| `de24e40` | Tests: wait for publish to finish (the flaky e2e test) |
-| `97327c4` | Docs: speed report (B54) |
-| `c9ffc33` | Renew the access token just before it runs out (fix 2) |
-| `92eeffb` | Events tab: pull to refresh is one request (fix 3) |
-| `e300b41` | Event page: open from an id at once and load it once (fix 4) |
-| `ffbf974` | Event page: reopening paints the last copy; a double tap opens it once (fix 5) |
-| `d98df62` | Events tab: load again when shown after 5 minutes away (fix 6) |
-| `1cba6c3` | Home: don't fetch the event card's event twice (fix 7) |
-| `cc53edc` | Event page: pause the auction polling while out of sight (fix 8) |
-| `222d68d` | Tests: a Discover test reads the page's `eventId` (follows fix 4) |
+| `db9d124` | Keep idle API connections for 60 s (B54) |
+| `143354b` | Events tab: open on one browse request, not two (B54) |
+| `bf07f1c` | Tests: wait for publish to finish (the flaky e2e test) |
+| `cb5751a` | Docs: speed report (B54) |
+| `a73cdfc` | Renew the access token just before it runs out (fix 2) |
+| `d51aee8` | Events tab: pull to refresh is one request (fix 3) |
+| `94f2ffe` | Event page: open from an id at once and load it once (fix 4) |
+| `92c2451` | Event page: reopening paints the last copy; a double tap opens it once (fix 5) |
+| `335b631` | Events tab: load again when shown after 5 minutes away (fix 6) |
+| `f793fad` | Home: don't fetch the event card's event twice (fix 7) |
+| `0f80d3c` | Event page: pause the auction polling while out of sight (fix 8) |
+| `c2b7530` | Tests: a Discover test reads the page's `eventId` (follows fix 4) |
 
 Backend (`Studio3_backend`, `fix/event-page`):
 
