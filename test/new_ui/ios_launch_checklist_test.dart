@@ -76,7 +76,7 @@ void main() {
 
     test('declares what the app collects, linked, never for tracking, for its own features', () {
       const collected = [
-        'Name', 'EmailAddress', 'PhoneNumber', 'UserID', 'PhysicalAddress', 'PreciseLocation',
+        'Name', 'EmailAddress', 'PhoneNumber', 'UserID', 'DeviceID', 'PhysicalAddress', 'PreciseLocation',
         'PhotosorVideos', 'EmailsOrTextMessages', 'OtherUserContent', 'PurchaseHistory', 'PaymentInfo',
       ];
       final entries = RegExp(r'<dict>\s*<key>NSPrivacyCollectedDataType</key>(.*?)</dict>', dotAll: true)
