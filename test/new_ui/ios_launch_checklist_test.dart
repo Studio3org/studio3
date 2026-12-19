@@ -257,12 +257,13 @@ void main() {
     });
 
     test('names the app\'s real menu items', () {
-      for (final label in ['Settings → Help', 'Forgot password?', 'Report', 'Block', 'Settings → Blocked accounts', 'Settings → Deactivate or delete account']) {
+      for (final label in ['Settings → Help', 'Forgot password?', 'Report', 'Block', 'Settings → Blocked accounts', 'Settings → Account → Deactivate or delete account']) {
         expect(page, contains(label), reason: label);
       }
       final settings = File('lib/screens/profile_settings_page.dart').readAsStringSync();
       expect(settings, contains("label: 'Help'"));
-      expect(settings, contains("label: 'Deactivate or delete account'"));
+      final account = File('lib/screens/account_settings_page.dart').readAsStringSync();
+      expect(account, contains("label: 'Deactivate or delete account'"));
     });
 
     test('the deploy copies match', () {

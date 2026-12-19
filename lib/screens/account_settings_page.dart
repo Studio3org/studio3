@@ -7,11 +7,16 @@ import '../services/auth_session.dart';
 import '../services/user_service.dart';
 import '../widgets/settings_tile.dart';
 import '../widgets/studio/studio.dart';
+import 'delete_account_page.dart';
 
 /// Account (`SettingsAccount`, Flow 12): Name, Email, Phone (Add when there is none), Password
 /// (Change), and Log out of all devices (asks first); under them "Changing your email sends a
 /// code to the new address first." Email and password open the existing pages; name and phone
 /// change in a sheet.
+///
+/// Under them, "Account ownership and control": Deactivate or delete account (`SettingsDelete`,
+/// Apple guideline 5.1.1(v)), kept with the account's details as Instagram does, not next to
+/// Log out on Settings. Path: Settings → Account → Deactivate or delete account.
 ///
 /// Log out of all devices signs every other device out and keeps this phone signed in (B34): the
 /// page stays and toasts the server's message. A password change by
@@ -187,6 +192,12 @@ class _AccountSettingsPageState extends State<AccountSettingsPage> {
           Text(
             'Changing your email sends a code to the new address first.',
             style: StudioType.caption12(height: 1.5, color: c.textSecondary),
+          ),
+          const SettingsSectionLabel('Account ownership and control', top: 26),
+          SettingsRow(
+            label: 'Deactivate or delete account',
+            subtitle: 'Take a break, or delete your account and data',
+            onTap: () => openDeleteAccount(context),
           ),
         ],
       ),

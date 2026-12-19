@@ -193,7 +193,7 @@ void main() {
           'Purchases', 'Payment and shipping',
           'Notifications', 'Privacy', 'Appearance',
           'Help', 'Terms and policies',
-          'Log out', 'Deactivate or delete account',
+          'Log out',
         ]);
         final account = tester.widget<Text>(find.text('Account').first);
         expect((account.style!.fontSize, account.style!.color), (16, c.textPrimary));
@@ -201,7 +201,7 @@ void main() {
         expect(find.text('On'), findsOneWidget);
         expect(find.text('Orders, auction wins and tickets'), findsOneWidget);
         expect(tester.widget<Text>(find.text('Finish setup')).style!.color, c.alert);
-        expect(tester.widget<Text>(find.text('Deactivate or delete account')).style!.color, c.alert);
+        expect(find.text('Deactivate or delete account'), findsNothing, reason: 'it lives on Account');
         expect(tester.widget<Text>(find.text('Log out')).style!.color, c.textPrimary);
         final version = tester.widget<Text>(find.text('Studio 3 · $kAppVersion'));
         expect(version.style!.fontFamily, contains('Mono'));
@@ -263,8 +263,12 @@ void main() {
           ('Phone', 'Add'),
           ('Password', 'Change'),
           ('Log out of all devices', null),
+          ('Deactivate or delete account', null),
         ]);
-        expect(rows.last.chevron, isFalse);
+        expect(rows[4].chevron, isFalse);
+        expect(find.text('ACCOUNT OWNERSHIP AND CONTROL'), findsOneWidget);
+        expect(rows.last.subtitle, 'Take a break, or delete your account and data');
+        expect(rows.last.chevron, isTrue);
         final note = tester.widget<Text>(find.text('Changing your email sends a code to the new address first.'));
         expect((note.style!.fontSize, note.style!.color), (12, c.textSecondary));
       });

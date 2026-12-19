@@ -73,7 +73,7 @@ USER CONTENT AND SAFETY
 Everyone agrees to the Terms of Use when signing up: zero tolerance for objectionable content or abusive users. Pieces, posts, comments and profiles have Report and Block in their menu. Reports are reviewed within 24 hours; blocking hides that person's content at once.
 
 ACCOUNT DELETION
-Profile, then Settings (the gear), then Delete account. It removes the profile, pieces, Scenes and messages; sale records are kept as the law requires.
+Profile, then Settings (the gear), then Account, then Deactivate or delete account. It removes the profile, pieces, Scenes and messages; sale records are kept as the law requires.
 
 PERMISSIONS
 Camera: scanning the code beside a piece at an event, and tickets at the door. Photos: choosing work to post, saving QR codes. Location (only while using the app, never in the background): nearby sellers, filling in an address, tagging a post with your city. Calendar: adding an event you're going to. Notifications: messages, bids, sales, orders and tickets. The app keeps working if any of these is declined.
@@ -95,7 +95,7 @@ Checked 18 Nov 2026, so the notes can be kept true when the app changes.
 | Check in guests: scan, type a code, or by hand; offline scanning | `lib/screens/host/host_manage_page.dart`, `host_scanner_page.dart`, `host_guest_list_page.dart`, `lib/services/offline_check_in.dart` |
 | Report and Block on pieces, posts, comments, profiles; "within 24 hours" | `lib/widgets/content_actions_sheet.dart`, `piece_detail/piece_more_sheet.dart`, `profile_page.dart`, `terms_page.dart` |
 | Terms agreement with zero-tolerance line at sign-up | `AuthTermsCheckbox` in `lib/widgets/auth_ui.dart` |
-| Delete account in Settings; what it removes | `lib/screens/profile_settings_page.dart`, `delete_account_page.dart` |
+| Delete account in Settings → Account; what it removes | `lib/screens/account_settings_page.dart`, `delete_account_page.dart` |
 | Guests browse without an account ("Look around first"); account-only actions ask to log in (updated 19 Dec, commit `35db474`) | `kAccountRequired` in `lib/utils/app_routes.dart`, `lib/screens/login_page.dart`, `lib/utils/require_login.dart` |
 | No third-party sign-in (so Sign in with Apple isn't required, Guideline 4.8) | `pubspec.yaml`: no Google, Facebook or Apple sign-in packages; email and code only |
 | Permission uses (camera only scans; location only while open) | `ios/Runner/Info.plist` usage texts; camera in `scan_qr_page.dart`, `host_scanner_page.dart`; location in `nearby_sellers_row.dart`, `address_form_page.dart`, `choose_location_sheet.dart` |

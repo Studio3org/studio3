@@ -272,6 +272,8 @@ void main() {
     await tester.pumpWidget(_app());
     await _settle(tester);
 
+    // Settings → Account → Deactivate or delete account (with the account, as Instagram has it).
+    await _tap(tester, _row('Account'));
     await _tap(tester, _row('Deactivate or delete account'));
     expect(find.byType(DeleteAccountPage), findsOneWidget);
     // The server's check (B34), not the app's own reading of orders.
