@@ -43,7 +43,7 @@ void main() {
       for (final key in [
         'NSPhotoLibraryUsageDescription', // picking photos and videos to post
         'NSPhotoLibraryAddUsageDescription', // Save Image
-        'NSCameraUsageDescription', // taking a photo, scanning a code
+        'NSCameraUsageDescription', // scanning piece codes and tickets (photos come from the library)
         'NSLocationWhenInUseUsageDescription', // addresses, nearby sellers
         'NSCalendarsWriteOnlyAccessUsageDescription', // adding an event
       ]) {
