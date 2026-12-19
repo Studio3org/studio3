@@ -227,6 +227,26 @@ class Studio3App extends StatelessWidget {
               if (kDebugMode)
                 StudioGalleryPage.routeName: (context) => const StudioGalleryPage(),
             },
+            // A signed-out launch is sign-in alone, with no feed built under it: otherwise it
+            // has a back arrow instead of "Look around first", and that hidden feed's gate
+            // reacts to the log-in too. Other launches are as Flutter builds them by default.
+            onGenerateInitialRoutes: (initial) => [
+              if (initial != '/login')
+                MaterialPageRoute<void>(
+                  settings: const RouteSettings(name: '/'),
+                  builder: (_) => const AuthGate(child: MainShell()),
+                ),
+              if (initial == '/login')
+                MaterialPageRoute<void>(
+                  settings: const RouteSettings(name: '/login'),
+                  builder: (_) => const LoginPage(),
+                ),
+              if (initial == '/onboarding')
+                MaterialPageRoute<void>(
+                  settings: const RouteSettings(name: '/onboarding'),
+                  builder: (_) => const OnboardingPage(),
+                ),
+            ],
           ),
         );
       },
@@ -294,6 +314,12 @@ class _AuthGateState extends State<AuthGate> {
   void _checkAuth() {
     if (!mounted) return;
     final session = AuthSession.instance;
+    // A guest's feed, hidden under sign-in (the launch builds '/' beneath '/login', and a guest
+    // opens sign-in over the feed): a log-in or sign-up there replaces it with a fresh shell,
+    // whose own gate shows the Terms pop-up or onboarding. Reacting here too would do it twice.
+    if (session.isLoggedIn && !_wasLoggedIn && !(ModalRoute.of(context)?.isCurrent ?? true)) {
+      return;
+    }
     if (session.isLoggedIn && !_deviceRegistered) {
       _deviceRegistered = true;
       // Permission first, registration second — on iOS, asking APNs for a token before
@@ -316,9 +342,9 @@ class _AuthGateState extends State<AuthGate> {
       _chatWarmDebounce?.cancel();
       ChatService.instance.resetWarmUp();
       ChatSocketService.instance.disconnect();
-      // An account is required, so signed out always means sign-in. Without that rule,
-      // starting signed out is a guest browsing, and only a session that ends while the app
-      // is open (logout, revoked refresh token, account deletion) goes back to sign-in.
+      // Starting signed out is a guest browsing ([kAccountRequired] is off), and only a
+      // session that ends while the app is open (logout, revoked refresh token, account
+      // deletion) goes back to sign-in.
       if (kAccountRequired || _wasLoggedIn) {
         _wasLoggedIn = false;
         Navigator.pushNamedAndRemoveUntil(context, '/login', (_) => false);

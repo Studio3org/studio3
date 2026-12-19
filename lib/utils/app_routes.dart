@@ -1,11 +1,11 @@
 import '../services/auth_session.dart';
 
 /// Resolves the initial route after app startup or auth.
-/// An account is required before anything else (`HandoffAccount`, `NoteSignInFirst`): no
-/// browsing signed out, and no "Look around first". The canvas archived the guest boards
-/// (`SignIn1Sheet`, `ProfileSignedOut`, `SignIn5Done`). Set false to let guests browse again
-/// (App Store guideline 5.1.1(v)) if review asks for it; the guest paths are still in place.
-const bool kAccountRequired = true;
+/// Whether an account is required before anything else. False: App Review rejected the
+/// sign-in wall under guideline 5.1.1(v) (9 Oct 2026), so a signed-out launch opens sign-in
+/// with "Look around first", guests browse everything public, and account-only actions ask
+/// them to log in ([requireLogin]). True brings the wall back (`HandoffAccount`).
+const bool kAccountRequired = false;
 
 String resolveInitialRoute() {
   final session = AuthSession.instance;

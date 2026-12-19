@@ -143,14 +143,14 @@ void main() {
     AuthSession.instance.accessToken = wasToken;
   });
 
-  test('an account is required: signed out starts on sign-in', () {
+  test('guests may browse (5.1.1(v)): signed out still starts on sign-in, with a way past it', () {
     AuthSession.instance.user = null;
     AuthSession.instance.accessToken = null;
-    expect(kAccountRequired, isTrue);
+    expect(kAccountRequired, isFalse);
     expect(resolveInitialRoute(), '/login');
   });
 
-  testWidgets('signed out, the home route sends people to sign-in instead of the feed', (tester) async {
+  testWidgets('signed out, the home route shows the feed to a guest', (tester) async {
     AuthSession.instance.user = null;
     AuthSession.instance.accessToken = null;
     await tester.pumpWidget(
@@ -164,8 +164,8 @@ void main() {
     for (var i = 0; i < 4; i++) {
       await tester.pump(const Duration(milliseconds: 300));
     }
-    expect(find.text('sign in'), findsOneWidget);
-    expect(find.text('home feed'), findsNothing);
+    expect(find.text('home feed'), findsOneWidget);
+    expect(find.text('sign in'), findsNothing);
   });
 
   group('Welcome back', () {

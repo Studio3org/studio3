@@ -27,9 +27,9 @@ import 'golden_harness.dart';
 /// login prompt → login, in light and dark, through the real screens and services against a
 /// fake server.
 ///
-/// An account is required today (`kAccountRequired`, 17.1), so a signed-out launch is the
-/// sign-in wall: that is the live flow. The guest path (browse the feed, an account-only action
-/// asks to sign in, log in) is kept behind the switch, so it runs here too.
+/// Guests browse (`kAccountRequired` is off since App Review's 5.1.1(v) rejection): a signed-out
+/// launch is sign-in with "Look around first", the feed loads with no account, an account-only
+/// action asks to sign in, and logging in opens the feed as the account.
 
 const _user = {
   'id': 'u1',
@@ -125,6 +125,10 @@ Widget _app({required bool dark, required String initialRoute, Widget? guestHome
   theme: dark ? AppTheme.dark : AppTheme.light,
   navigatorObservers: [routeObserver],
   initialRoute: initialRoute,
+  // As in main.dart: a signed-out launch is sign-in alone, with no feed built under it.
+  onGenerateInitialRoutes: initialRoute == '/login'
+      ? (_) => [MaterialPageRoute<void>(settings: const RouteSettings(name: '/login'), builder: (_) => const LoginPage())]
+      : null,
   routes: {
     '/': (_) => AuthGate(child: HomePage(store: HomeFeedStore())),
     // With the switch off, a guest's '/' is this feed (AuthGate lets it through); named without a
@@ -218,33 +222,43 @@ void main() {
   for (final dark in [false, true]) {
     final theme = dark ? 'dark' : 'light';
 
-    testWidgets('signed out ($theme): the launch is sign-in, the feed sends back to it, logging in opens the feed', (
+    testWidgets('signed out ($theme): sign-in, Look around first, the feed as a guest, the inbox asks to log in, the feed', (
       tester,
     ) async {
       setBoardViewport(tester);
-      expect(kAccountRequired, isTrue);
+      expect(kAccountRequired, isFalse, reason: 'App Review 5.1.1(v), 9 Oct 2026');
       final start = resolveInitialRoute();
       expect(start, '/login');
       await tester.pumpWidget(_app(dark: dark, initialRoute: start));
       await _settle(tester);
-      // Only sign-in is left: no feed under it, no back to one, no way to look around first.
+      // Sign-in alone, as the app launches it: nothing to go back to, and a way past it.
       expect(find.byType(LoginPage), findsOneWidget);
       expect(find.byType(HomePage, skipOffstage: false), findsNothing);
       expect(Navigator.of(tester.element(find.byType(LoginPage))).canPop(), isFalse);
-      expect(find.text('Look around first'), findsNothing);
+      expect(find.text('Look around first'), findsOneWidget);
 
-      // A link straight to the feed while signed out lands on sign-in again.
-      Navigator.of(tester.element(find.byType(LoginPage))).pushNamed('/');
+      await tester.tap(find.text('Look around first'));
       await _settle(tester);
-      expect(find.byType(LoginPage), findsOneWidget);
-      expect(find.byType(HomePage, skipOffstage: false), findsNothing);
+      expect(find.byType(LoginPage, skipOffstage: false), findsNothing);
+      expect(find.byType(HomePage), findsOneWidget);
+      expect(find.byType(FeedPieceCard, skipOffstage: false), findsWidgets);
+      expect(_server.feedAuth().every((a) => a == null), isTrue, reason: 'browsed with no account');
+      expect(AuthSession.instance.isLoggedIn, isFalse);
+
+      await tester.tap(_inbox);
+      await _settle(tester);
+      expect(find.text('Sign in to see your inbox'), findsOneWidget);
+      await tester.tap(_button('Log in'));
+      await _settle(tester);
+      // Opened over the guest's feed, sign-in has a back arrow and no second way past it.
+      expect(find.text('Look around first'), findsNothing);
 
       await _logIn(tester);
       await _expectSignedInFeed(tester);
       await tester.pump(const Duration(seconds: 11)); // the image cache's clean-up timer
     });
 
-    testWidgets('guest path behind the switch ($theme): browse the feed, the inbox asks to sign in, Log in, the feed', (
+    testWidgets('guest prompt ($theme): browse the feed, the inbox asks to sign in, Log in, the feed', (
       tester,
     ) async {
       setBoardViewport(tester);
@@ -278,7 +292,7 @@ void main() {
       await tester.pump(const Duration(seconds: 11));
     });
 
-    testWidgets('guest path behind the switch ($theme): an email in the prompt opens sign-up with it', (tester) async {
+    testWidgets('guest prompt ($theme): an email in the prompt opens sign-up with it', (tester) async {
       setBoardViewport(tester);
       await tester.pumpWidget(
         _app(

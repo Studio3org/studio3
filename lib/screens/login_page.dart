@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../services/auth_service.dart';
 import '../services/auth_session.dart';
+import '../utils/app_routes.dart';
 import '../utils/auth_validators.dart';
 import '../widgets/auth_ui.dart';
 import '../widgets/studio/studio.dart';
@@ -12,8 +13,9 @@ import 'signup_page.dart';
 /// bottom an "Email or username" field (placeholder you@email.com) and Continue, grey until it
 /// holds an email or a username. The board says Email; a username works too, as it did before
 /// the new sign-in and as the server's password log-in still allows (Play review, 2 Dec 2026).
-/// An account is required, so there is no "Look around first" and no legal line; the Terms
-/// agreement happens in profile setup.
+/// Below Continue, "Look around first" lets a guest browse without an account (App Store
+/// guideline 5.1.1(v), rejection of 9 Oct 2026), unless [kAccountRequired]. The Terms agreement
+/// happens in profile setup, before the account is created.
 ///
 /// Continue checks the email (BACKEND_CHANGES B30): a new one goes to the code and profile steps,
 /// a known one to Welcome back. When the server can't say (one without the check, or it
@@ -85,11 +87,19 @@ class _LoginPageState extends State<LoginPage> {
     }
   }
 
+  /// Guests browse everything public (App Store guideline 5.1.1(v)); an account-only action
+  /// asks them to log in then ([requireLogin]).
+  void _lookAround() {
+    FocusManager.instance.primaryFocus?.unfocus();
+    Navigator.of(context).pushNamedAndRemoveUntil('/', (_) => false);
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = context.studio;
+    final canPop = Navigator.of(context).canPop();
     return SignInLaunchScaffold(
-      showBackButton: Navigator.of(context).canPop(),
+      showBackButton: canPop,
       form: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -107,6 +117,12 @@ class _LoginPageState extends State<LoginPage> {
           ),
           const SizedBox(height: 14),
           AuthPrimaryButton(label: 'Continue', enabled: _valid, loading: _checking, onPressed: _continue),
+          // Only as the first screen: opened from a guest's "Sign in to continue", back
+          // already returns to browsing.
+          if (!kAccountRequired && !canPop) ...[
+            const SizedBox(height: 4),
+            AuthGhostButton(label: 'Look around first', onPressed: _lookAround),
+          ],
         ],
       ),
     );
