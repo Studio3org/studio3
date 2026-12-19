@@ -20,6 +20,7 @@ import '../studio/studio_icon.dart';
 import '../studio/studio_sheet.dart';
 import '../studio/studio_tap_area.dart';
 import '../studio/studio_toast.dart';
+import '../../utils/refused_text.dart';
 
 /// Comment list + add-comment bottom sheet for a piece or Scene (`SceneComments`).
 ///
@@ -285,7 +286,8 @@ class _PieceCommentSheetState extends State<PieceCommentSheet> {
         _comments.removeWhere((c) => c.id == tempId);
         _textController.text = body;
       });
-      showStudioToast(context, 'Could not post comment', icon: null);
+      // Refused for its words (guideline 1.2): say so; the text is back in the field.
+      showStudioToast(context, sendFailureMessage(e, 'Could not post comment'), icon: null);
     } finally {
       if (mounted) setState(() => _sending = false);
     }
