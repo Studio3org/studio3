@@ -36,7 +36,7 @@ void main() {
       final version = RegExp(r'^version: (\d+\.\d+\.\d+)\+(\d+)$', multiLine: true)
           .firstMatch(File('pubspec.yaml').readAsStringSync());
       expect(version, isNotNull, reason: 'pubspec.yaml needs version: x.y.z+N');
-      expect(int.parse(version!.group(2)!), greaterThanOrEqualTo(6), reason: 'build 5 was the last upload');
+      expect(int.parse(version!.group(2)!), greaterThanOrEqualTo(14), reason: 'build 13 was the last upload');
     });
 
     test('says why for every permission the app asks for', () {
