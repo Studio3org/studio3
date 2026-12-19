@@ -48,6 +48,8 @@
 	<string>Studio3 adds events you are going to to your calendar.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Studio3 needs camera access so you can take a photo to post, and scan the code beside a piece at an event.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>Studio3 uses your location only while you are using the app, to fill in shipping addresses and show nearby sellers. It never uses your location in the background.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Studio3 uses your location to show shipping addresses and nearby sellers.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>

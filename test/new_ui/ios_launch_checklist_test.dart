@@ -50,6 +50,17 @@ void main() {
         expect(text(key), isNotEmpty, reason: '$key is missing or empty: iOS stops the app when it asks');
       }
     });
+
+    // ITMS-90683 on build 13: geolocator_apple's code calls requestAlwaysAuthorization (only
+    // when the When In Use text is missing, so the app never asks for it), and Apple's upload
+    // scan wants the Always text for any such call. The text must not claim background use.
+    test('has the Always location text Apple asks for, saying the app only uses it while open', () {
+      final always = text('NSLocationAlwaysAndWhenInUseUsageDescription');
+      expect(always, isNotEmpty, reason: 'Apple flags every upload without it (ITMS-90683)');
+      expect(always, contains('only while you are using the app'));
+      expect(text('NSLocationWhenInUseUsageDescription'), isNotEmpty,
+          reason: 'geolocator asks for When In Use only while this text is present');
+    });
   });
 
   // Launch checklist 1.3: the privacy manifest exists, says what the app collects (in step with
