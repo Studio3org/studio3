@@ -6,6 +6,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../services/api_exception.dart';
 import '../theme/auth_palette.dart';
+import '../screens/terms_page.dart';
 import '../utils/privacy_policy.dart';
 import 'studio/studio.dart';
 
@@ -708,7 +709,7 @@ class AuthTermsCheckbox extends StatelessWidget {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        MergeSemantics(child: Semantics(checked: value, label: 'I agree to the Terms of Service and Privacy Policy', child: SizedBox(
+        MergeSemantics(child: Semantics(checked: value, label: "I'm $kMinimumAge or older and agree to the Terms of Service and Privacy Policy", child: SizedBox(
           width: StudioSize.tapTarget,
           height: StudioSize.tapTarget,
           child: InkWell(
@@ -738,7 +739,9 @@ class AuthTermsCheckbox extends StatelessWidget {
               TextSpan(
                 style: base,
                 children: [
-                  const TextSpan(text: 'I agree to the '),
+                  // The declared age (guideline 1.2.1(a)): ticking this is the account's
+                  // statement that they are 18 or older, recorded with the terms version.
+                  const TextSpan(text: "I'm $kMinimumAge or older and agree to the "),
                   link('Terms of Service', () => Navigator.pushNamed(context, '/terms')),
                   const TextSpan(text: ' and '),
                   // The policy on the company site (App Store guideline 5.1.1(i)).

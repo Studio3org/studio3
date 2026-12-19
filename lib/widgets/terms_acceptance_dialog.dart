@@ -3,6 +3,7 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 
 import '../services/auth_service.dart';
+import '../screens/terms_page.dart';
 import '../services/user_service.dart';
 import '../theme/studio_colors.dart';
 import '../theme/studio_metrics.dart';
@@ -76,10 +77,11 @@ class _TermsAcceptanceDialogState extends State<_TermsAcceptanceDialog> {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(StudioRadius.button)),
       title: Text('Terms of Use', style: StudioType.header17(color: c.textPrimary)),
       content: Text(
-        'To keep using your Studio3 account, please review and agree to our '
-        'Terms of Use (EULA). Studio3 has zero tolerance for objectionable '
-        'content or abusive users — violating content is removed and the '
-        'accounts behind it are ejected.',
+        'Our Terms of Use (EULA) have changed. Studio3 is for people '
+        '$kMinimumAge and older: by tapping I agree you confirm that you are '
+        '$kMinimumAge or older and agree to the terms. Studio3 has zero '
+        'tolerance for objectionable content or abusive users — violating '
+        'content is removed and the accounts behind it are ejected.',
         style: StudioType.body14(height: 1.45, color: c.textBody),
       ),
       actionsOverflowButtonSpacing: 4,

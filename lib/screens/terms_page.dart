@@ -9,7 +9,14 @@ import '../widgets/studio/studio_top_bar.dart';
 /// `CURRENT_TERMS_VERSION` (src/shared/constants.py), which also serves the
 /// same wording at `/terms` — if either copy changes, update both and bump
 /// both versions so existing accounts are asked to agree again.
-const kTermsVersion = '2026-10-10';
+///
+/// 2026-12-19: Studio 3 is 18+ (App Store guideline 1.2.1(a)). Agreeing to this version is the
+/// account's declaration that they are 18 or older.
+const kTermsVersion = '2026-12-19';
+
+/// The minimum age to have an account. The sign-up checkbox, the terms prompt, this page, the
+/// privacy policy and the App Store age rating (18+) all say the same.
+const kMinimumAge = 18;
 
 /// Terms of Use / EULA (App Store guideline 1.2), bundled in-app so agreeing
 /// on the sign-up and login forms never depends on a network fetch.
@@ -19,11 +26,12 @@ class TermsPage extends StatelessWidget {
   static const _sections = <(String, String)>[
     (
       'Your account',
-      'You must be at least 13 years old (or the minimum age in your country) '
-          'to create an account. Keep your login details private; you are '
-          'responsible for activity on your account. You can browse Studio3 '
-          'without an account, and delete your account at any time from '
-          'Settings.',
+      'You must be $kMinimumAge or older to create an account. By agreeing to '
+          'these terms you confirm that you are $kMinimumAge or older; we close '
+          'accounts that belong to anyone younger. Keep your login details '
+          'private; you are responsible for activity on your account. You can '
+          'browse Studio3 without an account, and delete your account at any '
+          'time from Settings → Account.',
     ),
     (
       'Your content',
@@ -129,6 +137,12 @@ class TermsPage extends StatelessWidget {
                         ],
                       ),
                     ),
+                  const SizedBox(height: 10),
+                  Text(
+                    'Text is checked for slurs and threats before it is '
+                    'posted, and is refused if it contains them.',
+                    style: body,
+                  ),
                   const SizedBox(height: 10),
                   Text(
                     'Anyone who breaks these rules will have the content '
