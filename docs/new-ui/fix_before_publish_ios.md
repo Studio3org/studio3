@@ -1,8 +1,8 @@
 # Fix before publishing on iOS
 
 What still stops Studio 3 from passing App Store review, found by checking every item of
-`docs/new-ui/APPLE_LAUNCH_CHECKLIST.md` on 19 Dec 2026. Checked against `main` (`35db474`,
-build 13, in App Store Connect), the branch `fix/ios-launch`, the live server
+`docs/new-ui/APPLE_LAUNCH_CHECKLIST.md` on 19 Dec 2026. Checked against build 13 (`35db474`, in
+App Store Connect), then `main` (`75dcb02`, with the event page fixes) plus `fix/ios-launch`, the live server
 (`api.studio-3.co`) and the live sites. Numbers in brackets are checklist items.
 
 Already fixed on `fix/ios-launch` (not merged or pushed yet) is listed at the end.
@@ -110,17 +110,16 @@ OpenSSL's included (it now comes from `OpenSSL-Package` through Swift Package Ma
 
 ## C. Fixed on `fix/ios-launch` (19 Dec)
 
-Branch off `main`, one commit per fix.
+Branch off `main` (`75dcb02`), one commit per fix, not pushed yet. The full suite passes on it.
 
 | Commit | What |
 | --- | --- |
-| `706e07e` | ITMS-90683: added `NSLocationAlwaysAndWhenInUseUsageDescription`, saying the app uses location only while open. `geolocator_apple` calls `requestAlwaysAuthorization` only when the When In Use text is missing, so the app never asks for Always; Apple's scan flags the call anyway. Test fails without it. |
-| `acbda65` | Build number 14 (13 is in App Store Connect). |
-| `0a82ddb` | Camera text said "take a photo to post"; the app only scans codes with the camera. Text now says what it's used for (Guideline 5.1.1: purpose strings must be accurate). |
-| `68d3c95` | Review notes: guests can "Look around first", camera and location uses, notifications. 3,163 characters. |
-| `af0363c` | studio-3.co app links file: real Team ID (`5XVXDNBNKN`) in `app/public`, `app/dist`, `app/.dist`; every Vercel config serves it as JSON. Tests check both. |
-| `23428f0` | Privacy manifest declares Device ID (the push token, now that notifications are built). |
-| `5cf57d4` | Test only: the host publish test waits for publish to finish instead of 14 fixed rounds. It failed on `main` under load (2 runs in 3); cherry-picked from `fix/event-page` (`bf07f1c`), the same change, so both branches merge cleanly. |
+| `63630a2` | ITMS-90683: added `NSLocationAlwaysAndWhenInUseUsageDescription`, saying the app uses location only while open. `geolocator_apple` calls `requestAlwaysAuthorization` only when the When In Use text is missing, so the app never asks for Always; Apple's scan flags the call anyway. Test fails without it. |
+| `265c452` | Build number 14 (13 is in App Store Connect). |
+| `4ce1671` | Camera text said "take a photo to post"; the app only scans codes with the camera. Text now says what it's used for (Guideline 5.1.1: purpose strings must be accurate). |
+| `1dbdb98` | Review notes: guests can "Look around first", camera and location uses, notifications. 3,163 characters. |
+| `d8a4a1a` | studio-3.co app links file: real Team ID (`5XVXDNBNKN`) in `app/public`, `app/dist`, `app/.dist`; every Vercel config serves it as JSON. Tests check both. |
+| `8ea2deb` | Privacy manifest declares Device ID (the push token, now that notifications are built). |
 | (docs) | `APPLE_LAUNCH_CHECKLIST.md` updated to 19 Dec, and this file. |
 
 ## D. Checked and passing (no action)

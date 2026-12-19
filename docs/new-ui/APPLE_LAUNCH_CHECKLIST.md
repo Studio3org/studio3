@@ -5,8 +5,8 @@ What still has to be built or set before the iOS app can pass App Store review. 
 repo (`ui/redesign`) on 17 Nov 2026. The guideline numbers are Apple's App Store Review
 Guidelines.
 
-**Checked again 19 Dec 2026** against `main` (`35db474`, build 13, which is in App Store Connect)
-plus branch `fix/ios-launch`, and against the live sites and server. What is still open before
+**Checked again 19 Dec 2026** against build 13 (`35db474`, in App Store Connect), then `main`
+(`75dcb02`) plus branch `fix/ios-launch`, and against the live sites and server. What is still open before
 submitting is listed, with how to fix each, in `docs/new-ui/fix_before_publish_ios.md`.
 
 Tick a box when the item is done and checked. Items marked **(us)** are app code or repo
