@@ -1,14 +1,17 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_stripe/flutter_stripe.dart' show StripeException;
+import 'package:flutter_stripe/flutter_stripe.dart' show PlatformButtonType, StripeException;
 
 import '../models/collect_checkout.dart';
 import '../models/event_order.dart';
 import '../models/studio_event.dart';
 import '../services/api_exception.dart';
+import '../services/checkout_payment.dart';
 import '../services/event_service.dart';
 import '../services/user_service.dart';
 import '../utils/money_format.dart' show formatMoney;
+import '../widgets/checkout_pay_button.dart';
 import '../widgets/events/event_tab_widgets.dart' show eventCity;
 import '../widgets/events/event_tickets_sheet.dart';
 import '../widgets/events/event_detail_widgets.dart' show EventCover;
@@ -117,11 +120,15 @@ class _EventCheckoutPageState extends State<EventCheckoutPage> {
   bool _quoting = false;
   bool _paying = false;
   CollectPaymentMethod? _payment;
+  /// What this phone can pay with (Apple Pay or Google Pay first when it has them, then a
+  /// card); null while it's being asked. Empty when the build can't take payments.
+  List<CollectPaymentMethod>? _methods;
   String? _email;
 
   @override
   void initState() {
     super.initState();
+    _loadMethods();
     _email = widget.debugEmail ?? UserService.instance.peekMeCached()?.email;
     if (widget.debugQuote != null) {
       _quote = widget.debugQuote;
@@ -165,15 +172,36 @@ class _EventCheckoutPageState extends State<EventCheckoutPage> {
     _loadQuote();
   }
 
+  Future<void> _loadMethods() async {
+    final methods = await CheckoutPayment.instance.methods();
+    if (!mounted) return;
+    setState(() {
+      _methods = methods;
+      // Keep a choice this phone supports; otherwise start on the wallet (or the card).
+      if (methods.isNotEmpty && (_payment == null || !methods.contains(_payment))) {
+        _payment = methods.first;
+      }
+    });
+  }
+
   Future<void> _openPayment() async {
-    final result = await CollectPaymentSheet.show(context, initial: _payment);
+    final methods = _methods;
+    if (methods == null || methods.isEmpty) return;
+    final result = await CollectPaymentSheet.show(context, initial: _payment, methods: methods);
     if (result != null && mounted) setState(() => _payment = result);
   }
+
+  /// No Stripe key in a store build: say so on the Payment row rather than at the last step.
+  bool get _paymentsUnavailable => _methods != null && _methods!.isEmpty && !kDebugMode;
 
   Future<void> _pay() async {
     setState(() => _paying = true);
     try {
-      final order = await EventService.instance.placeOrder(widget.event.id, _choice.counts);
+      final order = await EventService.instance.placeOrder(
+        widget.event.id,
+        _choice.counts,
+        method: _payment ?? CollectPaymentMethod.card,
+      );
       // Free or a development server (`status: paid`), or a server that doesn't say: done.
       if (order.status == null || order.isPaid || order.id.isEmpty) {
         if (mounted) {
@@ -197,9 +225,13 @@ class _EventCheckoutPageState extends State<EventCheckoutPage> {
       setState(() => _paying = false);
       showStudioToast(context, eventOrderStoppedMessage(settled.status), icon: null);
       _loadQuote();
-    } on StripeException {
-      // Closed the payment sheet: nothing was charged.
-      if (mounted) setState(() => _paying = false);
+    } on StripeException catch (e) {
+      if (!mounted) return;
+      setState(() => _paying = false);
+      // Closed the sheet: nothing was charged. Declined: say why, they can try again.
+      if (!CheckoutPayment.isCanceled(e)) {
+        showStudioToast(context, CheckoutPayment.failureMessage(e), icon: null);
+      }
     } on ApiException catch (e) {
       if (!mounted) return;
       setState(() => _paying = false);
@@ -296,9 +328,11 @@ class _EventCheckoutPageState extends State<EventCheckoutPage> {
                       ),
                       CheckoutNavRow(
                         label: 'Payment',
-                        value: _payment?.label,
-                        placeholder: 'Add a payment method',
-                        onTap: _paying ? null : _openPayment,
+                        value: _paymentsUnavailable ? null : _payment?.label,
+                        placeholder: _paymentsUnavailable
+                            ? "Payments aren't available in this version"
+                            : 'Add a payment method',
+                        onTap: _paying || _paymentsUnavailable ? null : _openPayment,
                       ),
                     ],
                   ),
@@ -317,12 +351,14 @@ class _EventCheckoutPageState extends State<EventCheckoutPage> {
                   _RefundLine(policy: quote!.refundPolicy!.trim()),
                   const SizedBox(height: 10),
                 ],
-                StudioButton(
+                CheckoutPayButton(
                   label: quote == null
                       ? 'Confirm and pay'
                       : 'Confirm and pay ${eventCheckoutMoney(quote.totalCents)}',
+                  method: _payment,
+                  walletType: PlatformButtonType.book,
                   loading: _paying || _quoting,
-                  onPressed: quote == null || _paying ? null : _pay,
+                  onPressed: quote == null || _paying || _paymentsUnavailable ? null : _pay,
                 ),
               ],
             ),

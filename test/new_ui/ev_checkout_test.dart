@@ -119,7 +119,8 @@ void main() {
       expect(find.text('Dec on Dragon, Dallas'), findsOneWidget);
       expect(find.text('1 General Admission, 1 VIP'), findsOneWidget);
       expect(find.text('jordan@email.com'), findsOneWidget);
-      expect(find.text('Add a payment method'), findsOneWidget);
+      // Payment starts on what this phone can pay with (a card here: no wallet in a test).
+      expect(find.text('Credit / Debit card'), findsOneWidget);
 
       expect(_summaryLine('General Admission × 1', 'Free'), findsOneWidget);
       expect(_summaryLine('VIP × 1', r'$25.00'), findsOneWidget);

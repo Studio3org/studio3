@@ -45,6 +45,9 @@ class DeepLinkService {
   }
 
   void _handle(BuildContext context, Uri uri) {
+    // Stripe coming back after a bank check (3-D Secure) or Link: Stripe's SDK handles it,
+    // and the checkout it came from is still on screen.
+    if (uri.scheme == 'studio3' && uri.host == 'stripe-redirect') return;
     var segments = uri.scheme == 'studio3'
         ? [uri.host, ...uri.pathSegments]
         : uri.pathSegments;

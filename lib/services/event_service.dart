@@ -1,8 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter_stripe/flutter_stripe.dart';
 
+import '../models/collect_checkout.dart';
 import '../models/event_check_in.dart';
 import '../models/event_order.dart';
 import '../models/event_qr_code.dart';
@@ -10,8 +10,8 @@ import '../models/studio_event.dart';
 import 'api_client.dart';
 import 'api_exception.dart';
 import 'auth_session.dart';
-import 'stripe_setup.dart';
 import 'cache_service.dart';
+import 'checkout_payment.dart';
 import 'connectivity_service.dart';
 
 /// Events: browsing them, and hosting one.
@@ -291,10 +291,20 @@ class EventService {
     return EventOrderQuote.fromJson(_api.extractData(json) as Map<String, dynamic>);
   }
 
-  /// Places the order and pays for it with Stripe's payment sheet. Throws [ApiException] when
-  /// a type sold out or went over its limit in the meantime (409), and
-  /// [StripeException] when the buyer closes the payment sheet.
-  Future<EventOrder> placeOrder(String eventId, Map<EventTicketType, int> counts) async {
+  /// Places the order and pays for it with [method] (Apple Pay, Google Pay or a card, all
+  /// through Stripe; `CheckoutPayment`). The server prices the order and makes the
+  /// PaymentIntent; the tickets are issued once Stripe's webhook confirms. Throws
+  /// [ApiException] when a type sold out or went over its limit in the meantime (409), and
+  /// [StripeException] when the buyer closes the sheet or the payment is declined.
+  Future<EventOrder> placeOrder(
+    String eventId,
+    Map<EventTicketType, int> counts, {
+    CollectPaymentMethod method = CollectPaymentMethod.card,
+  }) async {
+    final payments = CheckoutPayment.instance;
+    if (!payments.available && !kDebugMode) {
+      throw ApiException("Payments aren't available in this version of the app.");
+    }
     final json = await _api.post(
       '/api/events/$eventId/orders',
       body: {'items': _items(counts)},
@@ -303,17 +313,13 @@ class EventService {
     final order = EventOrder.fromJson(_api.extractData(json) as Map<String, dynamic>);
     final secret = order.clientSecret;
     if (secret == null) return order;
-    if (!StripeSetup.ready) {
-      if (kDebugMode) return order;
-      throw ApiException('Card payments are not set up in this build yet.');
-    }
-    await Stripe.instance.initPaymentSheet(
-      paymentSheetParameters: SetupPaymentSheetParameters(
-        paymentIntentClientSecret: secret,
-        merchantDisplayName: 'Studio 3',
-      ),
+    // A debug build without a Stripe key against a server with one: nothing to pay with.
+    if (!payments.available) return order;
+    await payments.pay(
+      clientSecret: secret,
+      method: method,
+      amountCents: order.totalCents ?? 0,
     );
-    await Stripe.instance.presentPaymentSheet();
     return order;
   }
 

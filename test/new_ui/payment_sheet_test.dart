@@ -10,12 +10,18 @@ import 'package:studio3/widgets/studio/studio_sheet.dart';
 
 import 'golden_harness.dart';
 
-/// Payment picker (no board; docs/new-ui/NEW_UI_EXECUTION_PLAN.md, Phase 7).
+/// Payment picker (no board; docs/new-ui/NEW_UI_EXECUTION_PLAN.md, Phase 7). It offers only
+/// the methods it's given: what this phone can pay with (`CheckoutPayment.methods`).
 Future<CollectPaymentMethod?> _open(
   WidgetTester tester, {
   bool dark = false,
   Size size = const Size(390, 844),
   Future<void> Function()? act,
+  List<CollectPaymentMethod> methods = const [
+    CollectPaymentMethod.applePay,
+    CollectPaymentMethod.card,
+  ],
+  CollectPaymentMethod? initial,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -31,7 +37,11 @@ Future<CollectPaymentMethod?> _open(
       home: Builder(
         builder: (context) => Scaffold(
           body: TextButton(
-            onPressed: () async => picked = await CollectPaymentSheet.show(context),
+            onPressed: () async => picked = await CollectPaymentSheet.show(
+              context,
+              initial: initial,
+              methods: methods,
+            ),
             child: const Text('open'),
           ),
         ),
@@ -47,15 +57,15 @@ Future<CollectPaymentMethod?> _open(
 void main() {
   setUpAll(loadStudioFonts);
 
-  testWidgets('board sheet, select rows (no radios, no icons), card chosen by default', (
+  testWidgets('board sheet, select rows (no radios, no icons), the first method chosen', (
     tester,
   ) async {
     await _open(tester);
     expect(find.byType(StudioSheetGrabber), findsOneWidget);
     expect(find.text('Payment'), findsOneWidget);
     final rows = tester.widgetList<StudioSelectRow>(find.byType(StudioSelectRow)).toList();
-    expect(rows.map((r) => r.title), ['GPay', 'Apple Pay', 'Credit / Debit card']);
-    expect(rows.last.selected, isTrue);
+    expect(rows.map((r) => r.title), ['Apple Pay', 'Credit / Debit card']);
+    expect(rows.first.selected, isTrue);
     expect(find.byType(Radio<CollectPaymentMethod>), findsNothing);
     expect(find.byType(Icon), findsNothing);
     expect(tester.getSize(find.widgetWithText(StudioButton, 'Save and next')).height, 54);
@@ -75,7 +85,11 @@ void main() {
           builder: (context) => Scaffold(
             body: TextButton(
               onPressed: () {
-                result = CollectPaymentSheet.show(context);
+                result = CollectPaymentSheet.show(
+                  context,
+                  initial: CollectPaymentMethod.card,
+                  methods: const [CollectPaymentMethod.applePay, CollectPaymentMethod.card],
+                );
                 result.then((v) => picked = v);
               },
               child: const Text('open'),
@@ -97,5 +111,30 @@ void main() {
     await _open(tester, dark: true, size: const Size(375, 667));
     expect(tester.takeException(), isNull);
     expect(tester.widget<Text>(find.text('Payment')).style!.color, StudioColors.dark.textPrimary);
+  });
+
+  testWidgets('Android with Google Pay: Google Pay and a card, never Apple Pay', (tester) async {
+    await _open(tester, methods: const [CollectPaymentMethod.gpay, CollectPaymentMethod.card]);
+    final rows = tester
+        .widgetList<StudioSelectRow>(find.byType(StudioSelectRow))
+        .map((r) => r.title);
+    expect(rows, ['Google Pay', 'Credit / Debit card']);
+    expect(find.text('Apple Pay'), findsNothing);
+  });
+
+  testWidgets('a phone without a wallet: only the card, chosen', (tester) async {
+    await _open(tester, methods: const [CollectPaymentMethod.card]);
+    final rows = tester.widgetList<StudioSelectRow>(find.byType(StudioSelectRow)).toList();
+    expect(rows.map((r) => r.title), ['Credit / Debit card']);
+    expect(rows.single.selected, isTrue);
+  });
+
+  testWidgets('a choice this phone cannot pay with falls back to the first method', (tester) async {
+    await _open(
+      tester,
+      methods: const [CollectPaymentMethod.card],
+      initial: CollectPaymentMethod.applePay,
+    );
+    expect(tester.widget<StudioSelectRow>(find.byType(StudioSelectRow)).selected, isTrue);
   });
 }

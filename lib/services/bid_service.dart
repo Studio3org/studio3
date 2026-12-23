@@ -75,7 +75,8 @@ class BidService {
         setupIntentClientSecret: secret,
         customerId: data['customerId'] as String?,
         customerEphemeralKeySecret: data['ephemeralKeySecret'] as String?,
-        merchantDisplayName: 'Studio 3',
+        merchantDisplayName: StripeSetup.merchantName,
+        returnURL: StripeSetup.returnUrl,
         applePay: StripeSetup.applePay,
         googlePay: StripeSetup.googlePay,
       ),
@@ -188,7 +189,10 @@ class BidService {
     await Stripe.instance.initPaymentSheet(
       paymentSheetParameters: SetupPaymentSheetParameters(
         paymentIntentClientSecret: secret,
-        merchantDisplayName: 'Studio 3',
+        merchantDisplayName: StripeSetup.merchantName,
+        returnURL: StripeSetup.returnUrl,
+        applePay: StripeSetup.applePay,
+        googlePay: StripeSetup.googlePay,
       ),
     );
     await Stripe.instance.presentPaymentSheet();

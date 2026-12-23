@@ -9,18 +9,28 @@ import '../studio/studio_icon.dart';
 import '../studio/studio_select_row.dart';
 import '../studio/studio_sheet.dart';
 
-/// Payment method picker (GPay / Apple Pay / Credit-Debit). No board of its own: a board
-/// sheet with Back + "Payment", the methods as select rows (left line, no radios, no
-/// icons, as the checkout options), and the 54 button.
+/// Payment method picker. No board of its own: a board sheet with Back + "Payment", the
+/// methods as select rows (left line, no radios, no icons, as the checkout options), and the
+/// 54 button. Only [methods] are offered: the ones this phone can pay with
+/// (`CheckoutPayment.methods`: Apple Pay on iPhone, Google Pay on Android, and a card).
 class CollectPaymentSheet extends StatefulWidget {
-  const CollectPaymentSheet({super.key, this.initial});
+  const CollectPaymentSheet({
+    super.key,
+    this.initial,
+    this.methods = const [CollectPaymentMethod.card],
+  });
 
   final CollectPaymentMethod? initial;
+  final List<CollectPaymentMethod> methods;
 
-  static Future<CollectPaymentMethod?> show(BuildContext context, {CollectPaymentMethod? initial}) {
+  static Future<CollectPaymentMethod?> show(
+    BuildContext context, {
+    CollectPaymentMethod? initial,
+    List<CollectPaymentMethod> methods = const [CollectPaymentMethod.card],
+  }) {
     return showStudioSheet<CollectPaymentMethod>(
       context: context,
-      builder: (context) => CollectPaymentSheet(initial: initial),
+      builder: (context) => CollectPaymentSheet(initial: initial, methods: methods),
     );
   }
 
@@ -34,7 +44,11 @@ class _CollectPaymentSheetState extends State<CollectPaymentSheet> {
   @override
   void initState() {
     super.initState();
-    _selected = widget.initial ?? CollectPaymentMethod.card;
+    final methods = widget.methods;
+    final initial = widget.initial;
+    _selected = initial != null && methods.contains(initial)
+        ? initial
+        : (methods.isEmpty ? CollectPaymentMethod.card : methods.first);
   }
 
   void _save() => Navigator.pop(context, _selected);
@@ -42,7 +56,7 @@ class _CollectPaymentSheetState extends State<CollectPaymentSheet> {
   @override
   Widget build(BuildContext context) {
     final c = context.studio;
-    const methods = CollectPaymentMethod.values;
+    final methods = widget.methods;
     return StudioSheet(
       horizontalPadding: 24,
       gap: 12,
@@ -89,6 +103,14 @@ class _CollectPaymentSheetState extends State<CollectPaymentSheet> {
                 verticalPadding: 16,
                 ruleInset: 16,
                 divider: i < methods.length - 1,
+                // Google's brand guidelines want its acceptance mark beside the option.
+                trailing: methods[i] == CollectPaymentMethod.gpay
+                    ? Image.asset(
+                        'assets/payments/google_pay_mark.png',
+                        height: 24,
+                        semanticLabel: 'Google Pay',
+                      )
+                    : null,
                 onTap: () => setState(() => _selected = methods[i]),
               ),
           ],

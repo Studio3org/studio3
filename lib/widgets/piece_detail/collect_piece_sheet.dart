@@ -1,17 +1,21 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_stripe/flutter_stripe.dart' show StripeException;
 
 import '../../models/auction.dart';
 import '../../models/collect_checkout.dart';
 import '../../models/feed_preview_item.dart';
+import '../../models/order.dart';
 import '../../services/api_exception.dart';
 import '../../services/bid_service.dart';
+import '../../services/checkout_payment.dart';
 import '../../services/order_service.dart';
 import '../../utils/money_format.dart' show formatMoney, formatMoneyAmount;
 import '../../theme/studio_colors.dart';
 import '../../theme/studio_metrics.dart';
 import '../../theme/studio_type.dart';
+import '../checkout_pay_button.dart';
 import '../home_feed/home_feed_widgets.dart';
 import '../studio/studio_button.dart';
 import '../studio/studio_icon.dart';
@@ -96,6 +100,9 @@ class CollectPieceSheet extends StatefulWidget {
 class _CollectPieceSheetState extends State<CollectPieceSheet> {
   late CollectShippingSelection? _shipping = widget.initialShipping;
   late CollectPaymentMethod? _payment = widget.initialPayment;
+  /// What this phone can pay with (Apple Pay or Google Pay first when it has them, then a
+  /// card); null while it's being asked. Empty when the build can't take payments.
+  List<CollectPaymentMethod>? _methods;
   bool _collecting = false;
   late SavedCard? _card = widget.debugCard;
 
@@ -105,6 +112,7 @@ class _CollectPieceSheetState extends State<CollectPieceSheet> {
   @override
   void initState() {
     super.initState();
+    if (_auction == null) _loadMethods();
     if (_auction != null && _card == null) {
       BidService.instance.cards().then((cards) {
         if (mounted && cards.isNotEmpty) setState(() => _card = cards.first);
@@ -157,10 +165,35 @@ class _CollectPieceSheetState extends State<CollectPieceSheet> {
     setState(() => _shipping = selection);
   }
 
+  Future<void> _loadMethods() async {
+    final methods = await CheckoutPayment.instance.methods();
+    if (!mounted) return;
+    setState(() {
+      _methods = methods;
+      // Keep a choice this phone supports; otherwise start on the wallet (or the card).
+      if (methods.isNotEmpty && (_payment == null || !methods.contains(_payment))) {
+        _payment = methods.first;
+      }
+    });
+  }
+
+  /// No Stripe key in a store build: say so on the Payment row rather than at the last step.
+  bool get _paymentsUnavailable => _methods != null && _methods!.isEmpty && !kDebugMode;
+
   Future<void> _openPayment() async {
-    final result = await CollectPaymentSheet.show(context, initial: _payment);
+    final methods = _methods;
+    if (methods == null || methods.isEmpty) return;
+    final result = await CollectPaymentSheet.show(context, initial: _payment, methods: methods);
     if (!mounted || result == null) return;
     setState(() => _payment = result);
+  }
+
+  /// Closed the sheet: nothing was charged, they can try again. Declined: say why.
+  void _paymentStopped(StripeException e) {
+    if (!mounted) return;
+    setState(() => _collecting = false);
+    if (CheckoutPayment.isCanceled(e)) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(CheckoutPayment.failureMessage(e))));
   }
 
   /// `BidCheckout`: confirm shipping, pay the rest, then the collect confirmation.
@@ -181,6 +214,8 @@ class _CollectPieceSheetState extends State<CollectPieceSheet> {
       if (!mounted) return;
       Navigator.pop(context);
       await CollectOrderConfirmationSheet.show(context, order: order, item: item);
+    } on StripeException catch (e) {
+      _paymentStopped(e);
     } on ApiException catch (e) {
       if (!mounted) return;
       setState(() => _collecting = false);
@@ -194,11 +229,19 @@ class _CollectPieceSheetState extends State<CollectPieceSheet> {
     }
   }
 
+  /// Fixed price: the server prices and reserves the piece (`collect`), makes the
+  /// PaymentIntent, the buyer pays it with the method they chose (Apple Pay, Google Pay or a
+  /// card, all through Stripe), and the app waits for Stripe's webhook to mark the order paid
+  /// before showing the confirmation. The app never marks anything paid itself.
   Future<void> _onCollect() async {
     final shipping = _shipping;
     if (shipping == null || _collecting) return;
+    final payments = CheckoutPayment.instance;
     setState(() => _collecting = true);
     try {
+      if (!payments.available && !kDebugMode) {
+        throw ApiException("Payments aren't available in this version of the app.");
+      }
       final fields = shipping.orderFields;
       final order = await OrderService.instance.collect(
         item.id,
@@ -207,34 +250,31 @@ class _CollectPieceSheetState extends State<CollectPieceSheet> {
         shippingMethod: fields['shippingMethod'] as String?,
       );
 
-      // Real Stripe PaymentIntent flow is not wired yet. Debug/profile may
-      // use the server's auto-pay confirm; release builds skip confirm unless
-      // explicitly enabled via --dart-define=ALLOW_DEV_CHECKOUT=true.
-      const allowDevCheckout = bool.fromEnvironment('ALLOW_DEV_CHECKOUT', defaultValue: false);
-      final canConfirm = kDebugMode || allowDevCheckout;
-
-      if (!canConfirm) {
-        if (!mounted) return;
-        setState(() => _collecting = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Payments are not live yet. Checkout confirm is disabled in this build.'),
-          ),
+      final Order done;
+      if (!payments.available) {
+        // Debug build without a Stripe key: the server's development confirm (a server with
+        // Stripe only reports the status; it never marks the order paid from here).
+        done = await OrderService.instance.confirm(order.id);
+      } else {
+        final intent = await OrderService.instance.createPaymentIntent(order.id);
+        await payments.pay(
+          clientSecret: intent.clientSecret,
+          method: _payment ?? CollectPaymentMethod.card,
+          amountCents: intent.amountCents,
         );
-        return;
+        // Stripe accepted the payment; the order turns paid when its webhook lands.
+        await OrderService.instance.waitForPayment(order.id);
+        done = await OrderService.instance.getOrder(order.id);
       }
-
-      final confirmed = await OrderService.instance.confirm(order.id);
       if (!mounted) return;
       Navigator.pop(context);
-      await CollectOrderConfirmationSheet.show(context, order: confirmed, item: item);
+      await CollectOrderConfirmationSheet.show(context, order: done, item: item);
+    } on StripeException catch (e) {
+      _paymentStopped(e);
     } on ApiException catch (e) {
       if (!mounted) return;
       setState(() => _collecting = false);
-      final message = e.statusCode == 501
-          ? 'Card payments are not set up yet (Stripe pending).'
-          : e.message;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
     } catch (_) {
       if (!mounted) return;
       setState(() => _collecting = false);
@@ -304,9 +344,13 @@ class _CollectPieceSheetState extends State<CollectPieceSheet> {
                       ),
                       CheckoutNavRow(
                         label: 'Payment',
-                        value: _auction != null ? _card?.label : _payment?.label,
-                        placeholder: 'Add a payment method',
-                        onTap: _auction != null ? null : _openPayment,
+                        value: _auction != null
+                            ? _card?.label
+                            : (_paymentsUnavailable ? null : _payment?.label),
+                        placeholder: _paymentsUnavailable
+                            ? "Payments aren't available in this version"
+                            : 'Add a payment method',
+                        onTap: _auction != null || _paymentsUnavailable ? null : _openPayment,
                       ),
                     ],
                   ),
@@ -337,18 +381,21 @@ class _CollectPieceSheetState extends State<CollectPieceSheet> {
               children: [
                 const _SalesFinalLine(),
                 const SizedBox(height: 8 + 4),
-                StudioButton(
-                  label: _auction != null ? 'Pay and collect' : 'Collect this piece',
-                  height: StudioSize.buttonPrimaryTall,
-                  loading: _collecting,
-                  // Enabled once shipping is set, as before: payment is not charged yet
-                  // (Stripe pending), so it is not required (section 0.3).
-                  onPressed: shipping == null
-                      ? null
-                      : _auction != null
-                      ? _onPayAndCollect
-                      : _onCollect,
-                ),
+                if (_auction != null)
+                  StudioButton(
+                    label: 'Pay and collect',
+                    height: StudioSize.buttonPrimaryTall,
+                    loading: _collecting,
+                    onPressed: shipping == null ? null : _onPayAndCollect,
+                  )
+                else
+                  // Apple Pay or Google Pay chosen: the wallet's own button.
+                  CheckoutPayButton(
+                    label: 'Collect this piece',
+                    method: _payment,
+                    loading: _collecting,
+                    onPressed: shipping == null || _paymentsUnavailable ? null : _onCollect,
+                  ),
               ],
             ),
           ),

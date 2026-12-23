@@ -2,18 +2,21 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:studio3/models/auth_user.dart';
+import 'package:studio3/models/collect_checkout.dart';
 import 'package:studio3/models/feed_preview_item.dart';
 import 'package:studio3/screens/address_form_page.dart';
 import 'package:studio3/screens/available_piece_detail_page.dart';
 import 'package:studio3/services/api_client.dart';
 import 'package:studio3/services/auth_session.dart';
 import 'package:studio3/services/cache_service.dart';
+import 'package:studio3/services/checkout_payment.dart';
 import 'package:studio3/services/engagement_store.dart';
 import 'package:studio3/theme/app_theme.dart';
 import 'package:studio3/widgets/piece_detail/collect_order_confirmation_sheet.dart';
@@ -23,14 +26,17 @@ import 'package:studio3/widgets/piece_detail/collect_shipping_method_sheet.dart'
 import 'package:studio3/widgets/piece_detail/collect_shipping_sheet.dart';
 import 'package:studio3/widgets/studio/studio.dart';
 
+import 'fake_stripe.dart';
 import 'golden_harness.dart';
 
 /// Flow regression 19.2, piece page → collect → address → shipping → payment → confirmation
 /// (docs/new-ui/NEW_UI_EXECUTION_PLAN.md), in light and dark: the real piece page and checkout
 /// sheets against a fake server, signed in as jordanlee with no saved address yet.
 ///
-/// Payment is not charged in the app yet (Stripe pending, plan 0.3): the method is picked and
-/// shown, and a debug build confirms the order with the server's test-mode confirm, as before.
+/// Payment goes through Stripe (docs/PAYMENTS_PLAN_2026-12-23.md): on an iPhone with Apple Pay
+/// the wallet is offered first, the server makes the PaymentIntent, Apple Pay confirms it
+/// (a stand-in here), and checkout waits for the server to report the order paid. The app
+/// never calls the development confirm when Stripe is set up.
 
 Map<String, dynamic> _pieceJson() => {
   'id': 'p1',
@@ -104,6 +110,18 @@ class _Fake implements HttpClientAdapter {
         }
       case 'POST /api/orders/o1/confirm':
         json = {'success': true, 'data': _orderJson('paid')};
+      case 'POST /api/orders/o1/create-payment-intent':
+        json = {
+          'success': true,
+          'data': {'clientSecret': 'pi_1_secret_x', 'paymentIntentId': 'pi_1', 'amountCents': 410875},
+        };
+      case 'GET /api/orders/o1/payment-status':
+        json = {
+          'success': true,
+          'data': {'orderId': 'o1', 'status': 'paid', 'paid': true},
+        };
+      case 'GET /api/orders/o1':
+        json = {'success': true, 'data': {..._orderJson('paid'), 'devMode': false}};
       default:
         if (options.method == 'GET') {
           json = {
@@ -129,6 +147,7 @@ class _Fake implements HttpClientAdapter {
 }
 
 late _Fake _server;
+late FakeStripe _stripe;
 
 const _item = FeedPreviewItem(
   id: 'p1',
@@ -211,6 +230,10 @@ void main() {
   setUp(() {
     _server = _Fake();
     ApiClient.instance.debugUseAdapter(_server);
+    // An iPhone with Apple Pay set up, paying through a stand-in for Stripe.
+    _stripe = FakeStripe();
+    CheckoutPayment.debugDriver = _stripe;
+    CheckoutPayment.debugPlatform = TargetPlatform.iOS;
     AuthSession.instance.accessToken = 'token';
     AuthSession.instance.user = const AuthUser(
       username: 'jordanlee',
@@ -220,6 +243,8 @@ void main() {
     );
   });
   tearDown(() async {
+    CheckoutPayment.debugDriver = null;
+    CheckoutPayment.debugPlatform = null;
     AuthSession.instance.accessToken = null;
     AuthSession.instance.user = null;
     EngagementStore.instance.clear();
@@ -229,8 +254,8 @@ void main() {
   for (final dark in [false, true]) {
     final theme = dark ? 'dark' : 'light';
 
-    testWidgets('collect ($theme): checkout, a new address, express shipping, Apple Pay, a refused '
-        'collect, then the confirmation and Purchases', (tester) async {
+    testWidgets('collect ($theme): checkout, a new address, express shipping, Apple Pay through '
+        'Stripe, a refused collect, then the confirmation and Purchases', (tester) async {
       setBoardViewport(tester, height: 1000);
       await tester.pumpWidget(_app(dark: dark));
       await _settle(tester);
@@ -240,7 +265,8 @@ void main() {
       expect(find.byType(CollectPieceSheet), findsOneWidget);
       expect(find.text('Checkout'), findsOneWidget);
       expect(find.text('Add a delivery address'), findsOneWidget);
-      expect(find.text('Add a payment method'), findsOneWidget);
+      // This iPhone has Apple Pay: it's offered first.
+      expect(find.text('Apple Pay'), findsOneWidget);
       expect(_summary(tester, 'Artwork'), r'$3,500.00');
       expect(_summary(tester, 'Total'), '–');
       expect(find.text('Shipping and tax are added once you enter an address.'), findsOneWidget);
@@ -292,38 +318,46 @@ void main() {
       expect(_summary(tester, 'Shipping'), r'$320.00');
       expect(_summary(tester, 'Sales tax'), r'$288.75');
       expect(_summary(tester, 'Total'), r'$4,108.75');
-      expect(_buttonWidget(tester, 'Collect this piece').onPressed, isNotNull);
 
-      // Payment: Apple Pay.
-      await _tap(tester, find.text('Add a payment method'));
+      // Payment: only what this iPhone can pay with, Apple Pay chosen.
+      await _tap(tester, find.text('Apple Pay').first);
       expect(find.byType(CollectPaymentSheet), findsOneWidget);
-      await _tap(tester, find.text('Apple Pay'));
+      final rows = tester.widgetList<StudioSelectRow>(find.byType(StudioSelectRow)).map((r) => r.title);
+      expect(rows, ['Apple Pay', 'Credit / Debit card']);
+      expect(find.text('Google Pay'), findsNothing);
       await _tap(tester, _button('Save and next'));
-      expect(find.text('Apple Pay'), findsOneWidget);
+      // With Apple Pay chosen, the pay button is Apple Pay's own.
+      expect(_buttonWidget(tester, 'Apple Pay').onPressed, isNotNull);
 
       // A collect the server refuses says why and keeps checkout, ready to try again.
       _server.failCollect = 1;
-      await _tap(tester, _button('Collect this piece'));
+      await _tap(tester, _button('Apple Pay').last);
       expect(find.text('Someone is checking out this piece right now.'), findsOneWidget);
       expect(find.byType(CollectPieceSheet), findsOneWidget);
-      expect(_server.to('POST', '/api/orders/o1/confirm'), isEmpty);
-      expect(_buttonWidget(tester, 'Collect this piece').onPressed, isNotNull);
+      expect(_stripe.payments, isEmpty);
       await tester.pump(const Duration(seconds: 5));
 
-      // Then it goes: the order with the address and method, then the confirm.
-      await _tap(tester, _button('Collect this piece'));
+      // Then it goes: the order, the server's PaymentIntent, Apple Pay, and checkout waits for
+      // the server to say paid. The app never marks it paid itself.
+      await _tap(tester, _button('Apple Pay').last);
       final collects = _server.to('POST', '/api/pieces/p1/collect').toList();
       expect(collects, hasLength(2));
       expect(collects.last.body, {'addressId': 'a1', 'shippingMethod': 'express'});
       expect(collects.last.auth, 'Bearer token');
-      expect(_server.to('POST', '/api/orders/o1/confirm'), hasLength(1));
+      expect(_server.to('POST', '/api/orders/o1/create-payment-intent'), hasLength(1));
+      expect(_stripe.payments, hasLength(1));
+      expect(_stripe.payments.single.method, CollectPaymentMethod.applePay);
+      expect(_stripe.payments.single.clientSecret, 'pi_1_secret_x');
+      expect(_stripe.payments.single.amountCents, 410875, reason: "the server's amount");
+      expect(_server.to('GET', '/api/orders/o1/payment-status'), isNotEmpty);
+      expect(_server.to('POST', '/api/orders/o1/confirm'), isEmpty);
 
       // The confirmation.
       expect(find.byType(CollectPieceSheet), findsNothing);
       expect(find.byType(CollectOrderConfirmationSheet), findsOneWidget);
       expect(find.text('Bodies in Color is yours'), findsOneWidget);
       expect(find.text('By Amara Osei.'), findsOneWidget);
-      expect(find.text('Test mode — no real payment was captured.'), findsOneWidget);
+      expect(find.text('Test mode — no real payment was captured.'), findsNothing);
       await _tap(tester, _button('View your orders'));
       expect(find.byType(CollectOrderConfirmationSheet), findsNothing);
       expect(find.text('Purchases page'), findsOneWidget);

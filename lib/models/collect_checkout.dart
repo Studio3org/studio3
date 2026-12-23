@@ -66,17 +66,23 @@ class CollectShippingSelection {
       };
 }
 
+/// How the buyer pays. Every one goes through Stripe: [applePay] on iPhone, [gpay] (Google Pay)
+/// on Android, [card] anywhere (Stripe's card form). Only the ones the phone supports are
+/// offered: `CheckoutPayment.methods`.
 enum CollectPaymentMethod { gpay, applePay, card }
 
 extension CollectPaymentMethodX on CollectPaymentMethod {
   String get label {
     switch (this) {
       case CollectPaymentMethod.gpay:
-        return 'GPay';
+        return 'Google Pay';
       case CollectPaymentMethod.applePay:
         return 'Apple Pay';
       case CollectPaymentMethod.card:
         return 'Credit / Debit card';
     }
   }
+
+  /// Apple Pay or Google Pay: paid with the wallet's own button and sheet.
+  bool get isWallet => this != CollectPaymentMethod.card;
 }

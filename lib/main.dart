@@ -152,6 +152,7 @@ class Studio3App extends StatelessWidget {
           value: ThemeService.instance.overlay,
           child: MaterialApp(
             title: 'Studio 3 Discover',
+            debugShowCheckedModeBanner: false,
             theme: AppTheme.light,
             darkTheme: AppTheme.dark,
             themeMode: ThemeService.instance.mode,

@@ -125,6 +125,10 @@
         <!-- The event page's venue map (testing fix #29). Filled from MAPS_API_KEY in
              android/local.properties by app/build.gradle.kts; empty means no map (the app
              checks, through MainActivity's studio3/maps channel, and shows the address). -->
+        <!-- Google Pay through Stripe (GOOGLE_PAY_ENABLED in .env turns it on in checkout). -->
+        <meta-data
+            android:name="com.google.android.gms.wallet.api.enabled"
+            android:value="true" />
         <meta-data
             android:name="com.google.android.geo.API_KEY"
             android:value="${mapsApiKey}"/>

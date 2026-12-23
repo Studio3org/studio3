@@ -18,5 +18,12 @@
 		<string>applinks:api.studio-3.co</string>
 		<string>applinks:studio-3.co</string>
 	</array>
+	<!-- Apple Pay. Must match STRIPE_MERCHANT_IDENTIFIER in .env, the merchant id enabled on
+	     the com.studio3.discover App ID, and the Apple Pay certificate in Stripe
+	     (docs/PAYMENTS_PLAN_2026-12-23.md). -->
+	<key>com.apple.developer.in-app-payments</key>
+	<array>
+		<string>merchant.co.studio-3</string>
+	</array>
 </dict>
 </plist>

@@ -118,15 +118,18 @@ void main() {
     expect(tester.widget<Text>(find.text(r'$3,500')).style!.fontSize, 14);
     expect(find.text(r'$3,500.00'), findsOneWidget); // Artwork, with cents
 
-    for (final placeholder in ['Add a delivery address', 'Add a payment method']) {
-      final text = tester.widget<Text>(find.text(placeholder));
-      expect(text.style!.fontSize, 15);
-      expect(text.style!.color, c.textPlaceholder);
-    }
+    final placeholder = tester.widget<Text>(find.text('Add a delivery address'));
+    expect(placeholder.style!.fontSize, 15);
+    expect(placeholder.style!.color, c.textPlaceholder);
+    // Payment starts on what this phone can pay with (a card here: no wallet in a test).
+    expect(find.text('Credit / Debit card'), findsOneWidget);
 
     expect(find.text('Order summary'), findsOneWidget);
     expect(find.text('Artwork'), findsOneWidget);
-    expect(find.text('Sales tax'), findsOneWidget); // fixed price too, never "Tax" (`BuyCheckoutEmpty`)
+    expect(
+      find.text('Sales tax'),
+      findsOneWidget,
+    ); // fixed price too, never "Tax" (`BuyCheckoutEmpty`)
     expect(find.text('Tax'), findsNothing);
     // Shipping, Sales tax and Total wait for an address, in Mono.
     final dashes = tester.widgetList<Text>(find.text('–')).toList();
@@ -162,11 +165,11 @@ void main() {
     expect(_collect(tester).onPressed, isNotNull);
   });
 
-  testWidgets('as before, Collect enables once shipping is set, even without payment', (
+  testWidgets('Collect enables once shipping is set: a payment method is chosen already', (
     tester,
   ) async {
     await _open(tester, shipping: _shipping);
-    expect(find.text('Add a payment method'), findsOneWidget);
+    expect(find.text('Credit / Debit card'), findsOneWidget);
     expect(_collect(tester).onPressed, isNotNull);
   });
 
