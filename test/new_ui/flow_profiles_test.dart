@@ -604,9 +604,11 @@ void main() {
       ));
       expect(picture.width / picture.height, closeTo(167 / 223, 0.001));
 
-      // Pieces is empty for them: nothing, not an empty message.
+      // Pieces is empty for them: it says so, as Instagram does (23 Dec 2026), with no
+      // button to post (it isn't your profile).
       await _tap(tester, find.descendant(of: tabs, matching: find.text('Pieces')));
-      expect(find.text('No pieces yet'), findsNothing);
+      expect(find.text('No pieces yet'), findsOneWidget);
+      expect(find.text('Post a piece'), findsNothing);
       await _tap(tester, find.descendant(of: tabs, matching: find.text('Collection')));
       await _tap(tester, find.bySemanticsLabel('Night Walks, by Amara Osei'));
       expect(find.byType(PieceDetailPage), findsOneWidget);

@@ -81,6 +81,11 @@ class _ProfilePageState extends State<ProfilePage>
   bool _collectionLoaded = false;
   bool _seriesLoaded = false;
 
+  /// Tabs (and `series`) that have come back from the server at least once. Unlike the
+  /// flags above it isn't cleared by a refresh, so an empty tab keeps its empty state while
+  /// it reloads instead of flashing the skeleton.
+  final Set<String> _loadedOnce = {};
+
   /// Set once someone picks a tab, so a reload never moves them (a collector with no pieces
   /// opens on Collection, `ProfileCollector`).
   bool _tabPicked = false;
@@ -384,6 +389,7 @@ class _ProfilePageState extends State<ProfilePage>
         setState(() {
           _pieces = pieces;
           _piecesLoaded = true;
+          _loadedOnce.add('pieces');
           _tabContentLoading = false;
         });
       } else if (tab == 'scenes') {
@@ -399,6 +405,7 @@ class _ProfilePageState extends State<ProfilePage>
         setState(() {
           _scenes = scenes;
           _scenesLoaded = true;
+          _loadedOnce.add('scenes');
           _tabContentLoading = false;
         });
       } else if (tab == 'collection') {
@@ -410,6 +417,7 @@ class _ProfilePageState extends State<ProfilePage>
         setState(() {
           _collection = collection;
           _collectionLoaded = true;
+          _loadedOnce.add('collection');
           _tabContentLoading = false;
         });
       } else {
@@ -436,8 +444,12 @@ class _ProfilePageState extends State<ProfilePage>
       setState(() {
         _series = series.map(ProfileSeriesData.fromSeries).toList();
         _seriesLoaded = true;
+        _loadedOnce.add('series');
       });
-    } catch (_) {}
+    } catch (_) {
+      // No shelf, but Pieces can still say it's empty.
+      if (mounted) setState(() => _loadedOnce.add('series'));
+    }
   }
 
   /// See all on the Series shelf: every series on this profile (+ New series on your own).
@@ -982,6 +994,9 @@ class _ProfilePageState extends State<ProfilePage>
                             : _collection.where((p) => !p.hidden).toList(),
                         onUnhideCollectionPiece: _showsHiddenCollection ? _unhide : null,
                         loading: _tabContentLoading,
+                        loadedOnce: _tab == 'pieces'
+                            ? _loadedOnce.containsAll(const ['pieces', 'series'])
+                            : _loadedOnce.contains(_tab),
                         isOwnProfile: isOwnProfile && !widget.viewerMode,
                         onDeletePiece: _deletePiece,
                         onDeleteScene: _deleteScene,

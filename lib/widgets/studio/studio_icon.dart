@@ -82,6 +82,9 @@ abstract final class StudioIcons {
   static const String videoOff = '$_dir/video-camera-off.svg';
   static const String image = '$_dir/media-image.svg';
 
+  /// A profile's empty Collection: a stack of pictures.
+  static const String collection = '$_dir/media-image-list.svg';
+
   /// A picture that didn't load.
   static const String imageOff = '$_dir/media-image-xmark.svg';
 
