@@ -17,7 +17,8 @@ and, in the backend repo (default: ../Studio3_backend next to this repo):
   src/modules/wallet/assets/icon{,@2x,@3x}.png       Apple Wallet: lock screen and notifications
   src/modules/wallet/assets/google_logo.png          Google Wallet: the round logo
   src/modules/wallet/assets/google_wide_logo.png     Google Wallet: the card's wide logo
-  src/modules/brand/assets/email_wordmark.png        the header of every email
+  src/modules/brand/assets/email_wordmark{,_dark}.png  the header of every email (light and
+                                                     dark mail apps)
 """
 import io
 import os
@@ -25,7 +26,7 @@ import sys
 
 from fontTools.ttLib import TTFont
 from fontTools.varLib.instancer import instantiateVariableFont
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 FONT = os.path.join(ROOT, 'assets', 'fonts', 'Outfit-VariableFont_wght.ttf')
@@ -115,12 +116,23 @@ def wallet():
 
 
 def email():
-    # Shown 22 px tall (the ink of the 27 px Home wordmark is about that); drawn at 3x. On white,
-    # since email bodies are white and some clients drop transparency.
-    mark = wordmark(66, INK)
-    canvas = Image.new('RGBA', mark.size, (255, 255, 255, 255))
-    save(place(canvas, mark), os.path.join(BACKEND, 'src', 'modules', 'brand', 'assets', 'email_wordmark.png'),
-         mode='RGB')
+    # Shown 22 px tall (the ink of the 27 px Home wordmark is about that); drawn at 3x, on clear
+    # so a dark-mode mail app shows no white box. The same email is read on light and on dark:
+    # - email_wordmark.png, what every app shows: ink with a thin ivory edge, plain ink on a
+    #   light page and still readable on a dark one (Gmail can't swap images);
+    # - email_wordmark_dark.png: ivory, swapped in by apps that follow dark mode (Apple Mail,
+    #   Outlook; email_service.with_brand_header).
+    pad = 3  # room for the edge
+    ink = wordmark(66, INK)
+    alpha = Image.new('L', (ink.width + pad * 2, ink.height + pad * 2), 0)
+    alpha.paste(ink.getchannel('A'), (pad, pad))
+    edge = Image.new('RGBA', alpha.size, (*IVORY, 0))
+    edge.putalpha(alpha.filter(ImageFilter.MaxFilter(pad * 2 + 1)))
+    light = place(edge, ink)
+    dark = place(Image.new('RGBA', light.size, (*IVORY, 0)), wordmark(66, IVORY))
+    folder = os.path.join(BACKEND, 'src', 'modules', 'brand', 'assets')
+    save(light, os.path.join(folder, 'email_wordmark.png'))
+    save(dark, os.path.join(folder, 'email_wordmark_dark.png'))
 
 
 if __name__ == '__main__':
