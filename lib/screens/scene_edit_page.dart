@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import '../models/post_image_transform.dart';
 import '../theme/home_feed_tokens.dart';
 import '../utils/crop_cover_math.dart';
+import '../widgets/loading/skeleton_primitives.dart';
 import '../widgets/post_crop_preview.dart';
 import '../theme/app_fonts.dart';
 import '../widgets/studio/studio_icon.dart';
@@ -515,7 +516,7 @@ class _SceneEditPageState extends State<SceneEditPage> {
         height: double.infinity,
       );
     }
-    return const ColoredBox(color: HomeFeedTokens.skeletonBase);
+    return ColoredBox(color: SkeletonColors.base(context, HomeFeedTokens.skeletonBase));
   }
 
   Widget _sizeBar() {

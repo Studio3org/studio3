@@ -40,12 +40,29 @@ import 'package:shimmer/shimmer.dart';
 
 import '../../theme/studio_colors.dart';
 
+/// Skeleton colours in dark mode, shared by every skeleton: a fill just above the page
+/// (#111111) and a sweep a step lighter, so loading blocks read as shapes without glowing.
+/// Before 23 Dec 2026 some skeletons kept their light-mode beige in dark mode and the rest
+/// used Line / Line Strong, both of which looked whitish on the dark page.
+abstract final class SkeletonColors {
+  static const Color darkBase = Color(0xFF1B1B1B);
+  static const Color darkHighlight = Color(0xFF262626);
+
+  static bool isDark(BuildContext context) => Theme.of(context).brightness == Brightness.dark;
+
+  /// [light] in light mode, [darkBase] in dark mode.
+  static Color base(BuildContext context, Color light) => isDark(context) ? darkBase : light;
+
+  /// [light] in light mode, [darkHighlight] in dark mode.
+  static Color highlight(BuildContext context, Color light) => isDark(context) ? darkHighlight : light;
+}
+
 /// Shared shimmer sweep for every skeleton in the app.
 ///
 /// [highlight] must read as visibly lighter than [base], otherwise the
 /// sweep fades toward the page background and stops looking like motion.
-/// Both follow the theme unless given: Line, swept with Surface (light) or Line
-/// Strong (dark).
+/// Both follow the theme unless given: Line swept with Surface in light mode, the
+/// [SkeletonColors] dark pair in dark mode.
 class SkeletonShimmer extends StatelessWidget {
   const SkeletonShimmer({
     super.key,
@@ -63,11 +80,10 @@ class SkeletonShimmer extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.studio;
-    final dark = Theme.of(context).brightness == Brightness.dark;
     return ExcludeSemantics(
       child: Shimmer.fromColors(
-        baseColor: base ?? c.line,
-        highlightColor: highlight ?? (dark ? c.lineStrong : c.surface),
+        baseColor: base ?? SkeletonColors.base(context, c.line),
+        highlightColor: highlight ?? SkeletonColors.highlight(context, c.surface),
         period: period,
         direction: ShimmerDirection.ltr,
         child: child,
