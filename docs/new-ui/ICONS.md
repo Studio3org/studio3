@@ -71,6 +71,7 @@ Chosen from Iconoir in the same style.
 | ![video-camera-off](../../assets/icons/video-camera-off.svg) | `video-camera-off` | `videoOff` | A video that could not be read (Scene video edit) |
 | ![media-image](../../assets/icons/media-image.svg) | `media-image` | `image` | The saved-to-collection toast with no image |
 | ![media-image-xmark](../../assets/icons/media-image-xmark.svg) | `media-image-xmark` | `imageOff` | An image that failed to load |
+| ![media-image-list](../../assets/icons/media-image-list.svg) | `media-image-list` | `collection` | A profile's empty Collection (Pieces uses `image`, Scenes `scene`) |
 | ![play-solid](../../assets/icons/play-solid.svg) | `play-solid` | `play` | Play on a video tile or player (on media, solid like the platform players) |
 | ![sound-off](../../assets/icons/sound-off.svg) | `sound-off` | `soundOff` | Video muted |
 | ![upload](../../assets/icons/upload.svg) | `upload` | `publish` | A draft still publishing (profile grid) |

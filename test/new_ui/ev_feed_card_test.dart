@@ -85,6 +85,14 @@ void main() {
     expect(feedEventSlot(const []), -1);
   });
 
+  test('by when it was posted: at its row, still never beside a series row', () {
+    expect(feedEventSlot([false, false, false], start: 0), 0);
+    expect(feedEventSlot([false, false, false], start: 3), 3);
+    expect(feedEventSlot([false, false, false], start: 9), 3);
+    expect(feedEventSlot([true, false, false], start: 0), 2);
+    expect(feedEventSlot([false, true, false], start: 1), 3);
+  });
+
   for (final dark in [false, true]) {
     final theme = dark ? 'dark' : 'light';
 

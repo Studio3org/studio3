@@ -40,6 +40,7 @@ class StudioEvent {
     this.address,
     this.city,
     this.featured = false,
+    this.publishedAt,
     this.latitude,
     this.longitude,
     this.isFree = true,
@@ -108,6 +109,10 @@ class StudioEvent {
 
   /// The team's pick for the Events tab's Featured slot (B23).
   final bool featured;
+
+  /// When it went up (published, or made). The home feed places the event card among the
+  /// posts by this, newest first (23 Dec 2026). Null from a server before that.
+  final DateTime? publishedAt;
   final double? latitude;
   final double? longitude;
   final bool isFree;
@@ -394,6 +399,7 @@ class StudioEvent {
   }
 
   StudioEvent copyWith({
+    DateTime? publishedAt,
     bool? saved,
     int? saveCount,
     String? status,
@@ -426,6 +432,7 @@ class StudioEvent {
         address: address,
         city: city,
         featured: featured,
+        publishedAt: publishedAt ?? this.publishedAt,
         latitude: latitude,
         longitude: longitude,
         isFree: isFree,
@@ -474,6 +481,7 @@ class StudioEvent {
         'title': title,
         'startsAt': startsAt.toUtc().toIso8601String(),
         'endsAt': endsAt.toUtc().toIso8601String(),
+        if (publishedAt != null) 'publishedAt': publishedAt!.toUtc().toIso8601String(),
         'status': status,
         if (category != null) 'category': category,
         if (coverMediaUrl != null) 'coverMediaUrl': coverMediaUrl,
@@ -523,6 +531,7 @@ class StudioEvent {
       address: json['address'] as String?,
       city: json['city'] as String?,
       featured: json['featured'] as bool? ?? false,
+      publishedAt: _date(json['publishedAt']),
       latitude: (json['latitude'] as num?)?.toDouble(),
       longitude: (json['longitude'] as num?)?.toDouble(),
       isFree: json['isFree'] as bool? ?? true,

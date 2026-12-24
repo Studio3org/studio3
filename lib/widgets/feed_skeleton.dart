@@ -14,14 +14,18 @@ import 'loading/skeleton_primitives.dart';
 /// reads as a bright highlight crossing the placeholder shape, not a dimmer
 /// version of the same faint tint (which just fades toward the page
 /// background and stops looking like a shimmer at all).
+///
+/// The colours given are the light-mode ones; in dark mode every skeleton uses the
+/// [SkeletonColors] dark pair instead.
 Widget _shimmer(
+  BuildContext context,
   Widget child, {
   required Color baseColor,
   required Color highlightColor,
 }) {
   return Shimmer.fromColors(
-    baseColor: baseColor,
-    highlightColor: highlightColor,
+    baseColor: SkeletonColors.base(context, baseColor),
+    highlightColor: SkeletonColors.highlight(context, highlightColor),
     period: const Duration(milliseconds: 1400),
     child: child,
   );
@@ -51,6 +55,7 @@ class FeedGridSkeleton extends StatelessWidget {
         color == null ? HomeFeedTokens.skeletonHighlight : Colors.white;
 
     return _shimmer(
+      context,
       GridView.builder(
         shrinkWrap: true,
         physics: const NeverScrollableScrollPhysics(),
@@ -141,7 +146,7 @@ class FeedListSkeleton extends StatelessWidget {
       itemBuilder: (_, _) => card(),
     );
     if (MediaQuery.disableAnimationsOf(context)) return list;
-    return _shimmer(list, baseColor: fill, highlightColor: c.card);
+    return _shimmer(context, list, baseColor: fill, highlightColor: c.card);
   }
 }
 
@@ -195,7 +200,7 @@ class ExploreFeedSkeleton extends StatelessWidget {
       ),
     );
     if (MediaQuery.disableAnimationsOf(context)) return grid;
-    return _shimmer(grid, baseColor: fill, highlightColor: c.card);
+    return _shimmer(context, grid, baseColor: fill, highlightColor: c.card);
   }
 }
 
@@ -218,6 +223,7 @@ class ProfileGridSkeleton extends StatelessWidget {
     }
 
     return _shimmer(
+      context,
       Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -262,6 +268,7 @@ class ReelSkeleton extends StatelessWidget {
     const fill = Color(0x14FFFFFF);
     const highlight = Color(0x33FFFFFF);
     return _shimmer(
+      context,
       const DecoratedBox(decoration: BoxDecoration(color: fill)),
       baseColor: fill,
       highlightColor: highlight,
@@ -327,6 +334,7 @@ class ListRowSkeleton extends StatelessWidget {
     }
 
     return _shimmer(
+      context,
       Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -399,6 +407,7 @@ class FlatListRowSkeleton extends StatelessWidget {
     }
 
     return _shimmer(
+      context,
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         child: Column(

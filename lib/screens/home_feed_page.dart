@@ -357,7 +357,11 @@ class _HomePageState extends State<HomePage>
     _lineupFor = id;
     try {
       final full = await EventService.instance.getById(id);
-      if (mounted && _feedEvent?.id == full.id) setState(() => _feedEvent = full);
+      if (mounted && _feedEvent?.id == full.id) {
+        // A detail without the time it went up (an older cached copy) keeps the card's, so
+        // the card doesn't move.
+        setState(() => _feedEvent = full.copyWith(publishedAt: full.publishedAt ?? _feedEvent?.publishedAt));
+      }
     } catch (_) {
       // The card shows without the artists.
     }
@@ -425,6 +429,26 @@ class _HomePageState extends State<HomePage>
     if (widget.visible?.value == false) return;
     final offset = _scrollController.hasClients ? _scrollController.offset : 0.0;
     if (offset < _loadMoreThreshold) _refreshShown();
+  }
+
+  /// The row the event card falls at by when it was posted: above the first post older than
+  /// it, so a new event is on top like any new post (23 Dec 2026). Null (after the third row)
+  /// when the server doesn't say when it went up.
+  int? _eventStart(StudioEvent event, List<FeedItem> items, List<int?> rowItem) {
+    final posted = event.publishedAt;
+    if (posted == null) return null;
+    var timed = false;
+    for (final (row, index) in rowItem.indexed) {
+      if (index == null) continue;
+      final item = items[index];
+      final at = item.piece?.createdAt ?? item.post?.createdAt;
+      if (at == null) continue;
+      timed = true;
+      // Above that post (feedEventSlot then keeps it off a series row's side).
+      if (at.isBefore(posted)) return row;
+    }
+    // Older than every post: after them. No post says when it went up: the usual place.
+    return timed ? rowItem.length : null;
   }
 
   void _onStoreChanged() {
@@ -719,7 +743,12 @@ class _HomePageState extends State<HomePage>
 
     // One event card per load, on All only, never next to a series row (`NoteMain`).
     final event = _showAvailable ? null : _feedEvent;
-    final at = event == null ? -1 : feedEventSlot([for (final r in rows) r is FeedSeriesRow]);
+    final at = event == null
+        ? -1
+        : feedEventSlot(
+            [for (final r in rows) r is FeedSeriesRow],
+            start: _eventStart(event, items, rowItem),
+          );
     if (event != null && at >= 0) {
       rowItem.insert(at, null);
       rows.insert(
