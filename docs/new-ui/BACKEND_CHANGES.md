@@ -919,6 +919,18 @@ published event's date is locked; Manage event offers the guest list instead of 
 
 ## B29. Home feed: photos and series on feed pieces, a real For You, an Available filter — Done 2026-11-07 (not committed yet)
 
+> **Changed 2026-12-23 (the user's call): For You is newest first, not ranked.** The ranking
+> below (followed, then taste, then the rest, newest only within each) put a new post under
+> week-old ones and the viewer's own below everyone's. Now:
+> - `GET /api/feed/for-you` is every live piece and Scene newest first, on the shared
+>   `(createdAt, id)` cursor (`_paginated_response`, as Following and Explore). A cursor from
+>   the ranked feed (`r<rank>|…`) drops its rank and goes on. The ranking helpers
+>   (`Signals`, `piece_rank`, `post_rank`, `order_ranked`…) are gone.
+> - Event cards carry `publishedAt` (published, or made). The feed's event card goes by it
+>   among the posts (a new event on top), not after the third item; without it, after the
+>   third as before. The app places the card the same way (`feedEventSlot(start:)`).
+> - `?available=1` and the event card on the first page are unchanged.
+
 **Why.** `Main` / `NoteMain`: a piece with 2+ photos shows dots and swipes; a series row appears
 between pieces; the feed is personalised. Today `GET /api/feed/for-you` is the Explore feed
 newest first (`"stub": True`), with `images: []` and no `series`; the app's Available tab

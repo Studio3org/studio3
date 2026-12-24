@@ -682,6 +682,36 @@ void main() {
     await tester.pump(const Duration(seconds: 11));
   });
 
+  // Newest first, events too (23 Dec 2026): the card goes by when the event went up.
+  for (final (label, hoursAgo, after) in [('new: on top', 0.0, null), ('older: among the posts by time', 3.5, 'a3')]) {
+    testWidgets('the event card by when it was posted, $label', (tester) async {
+      setBoardViewport(tester, height: 4000);
+      final now = DateTime.now().toUtc();
+      String ago(double hours) => now.subtract(Duration(minutes: (hours * 60).round())).toIso8601String();
+      _server.pages[''] = {
+        'items': [
+          for (var i = 1; i <= 6; i++) {..._piece('a$i'), 'createdAt': ago(i.toDouble())},
+          {'type': 'event', 'event': {..._event('ev9', 'Open Studio Night'), 'publishedAt': ago(hoursAgo)}},
+        ],
+        'nextCursor': null,
+      };
+      final store = HomeFeedStore();
+      await tester.pumpWidget(_home(store));
+      await _settle(tester);
+
+      double top(String id) => tester.getTopLeft(find.byWidgetPredicate((w) => w is FeedPieceCard && w.item.id == id)).dy;
+      final event = tester.getTopLeft(find.byType(FeedEventCard)).dy;
+      if (after == null) {
+        expect(event, lessThan(top('a1')));
+      } else {
+        expect(event, greaterThan(top(after)));
+        expect(event, lessThan(top('a4')));
+      }
+      store.dispose();
+      await tester.pump(const Duration(seconds: 11));
+    });
+  }
+
   testWidgets('Home opened after the feed has loaded shows its event card at once', (tester) async {
     setBoardViewport(tester, height: 4000);
     _server.pages[''] = {

@@ -23,13 +23,14 @@ StudioEvent? pickFeedEvent(EventBrowse browse, DateTime now) {
   return rest.isEmpty ? null : rest.first;
 }
 
-/// Where the event card goes in a feed of [rows] (true = a series row): after the third row,
+/// Where the event card goes in a feed of [rows] (true = a series row): at [start] (the row it
+/// falls at by when it was posted, newest first; after the third row when that isn't known),
 /// moved down until neither neighbour is a series row (`NoteMain`). -1 for an empty feed or no
 /// such place.
-int feedEventSlot(List<bool> rows) {
+int feedEventSlot(List<bool> rows, {int? start}) {
   if (rows.isEmpty) return -1;
   bool series(int i) => i >= 0 && i < rows.length && rows[i];
-  var at = rows.length < 3 ? rows.length : 3;
+  var at = (start ?? 3).clamp(0, rows.length);
   while (at <= rows.length && (series(at - 1) || series(at))) {
     at++;
   }
