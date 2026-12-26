@@ -1,7 +1,10 @@
 import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_stripe/flutter_stripe.dart';
 
 import '../models/collect_checkout.dart';
@@ -65,6 +68,20 @@ class CheckoutPayButton extends StatelessWidget {
       );
     }
     final dark = Theme.of(context).brightness == Brightness.dark;
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      return SizedBox(
+        height: StudioSize.buttonPrimaryTall,
+        width: double.infinity,
+        child: _GooglePayNativeButton(
+          type: walletType,
+          // Google: dark button on light backgrounds, light button on dark ones.
+          appearance: dark ? PlatformButtonStyle.white : PlatformButtonStyle.black,
+          // Pill, as in all of Google's button samples.
+          borderRadius: StudioSize.buttonPrimaryTall ~/ 2,
+          onPressed: onPressed,
+        ),
+      );
+    }
     return SizedBox(
       height: StudioSize.buttonPrimaryTall,
       width: double.infinity,
@@ -75,6 +92,74 @@ class CheckoutPayButton extends StatelessWidget {
         constraints: const BoxConstraints.tightFor(height: StudioSize.buttonPrimaryTall),
         onPressed: onPressed,
       ),
+    );
+  }
+}
+
+/// Google's own PayButton (Stripe's native `flutter.stripe/google_pay_button` view), shown
+/// with full hybrid composition. Stripe's `GooglePayButton` embeds it as a texture, and the
+/// PayButton is built twice and fades in, so the texture could freeze mid-fade: a doubled,
+/// smeared "Pay" that Google's review rejected under its brand guidelines. Drawn directly,
+/// the button is always Google's current frame.
+class _GooglePayNativeButton extends StatefulWidget {
+  const _GooglePayNativeButton({
+    required this.type,
+    required this.appearance,
+    required this.borderRadius,
+    required this.onPressed,
+  });
+
+  static const _viewType = 'flutter.stripe/google_pay_button';
+
+  final PlatformButtonType type;
+  final PlatformButtonStyle appearance;
+  final int borderRadius;
+  final VoidCallback onPressed;
+
+  @override
+  State<_GooglePayNativeButton> createState() => _GooglePayNativeButtonState();
+}
+
+class _GooglePayNativeButtonState extends State<_GooglePayNativeButton> {
+  MethodChannel? _channel;
+
+  @override
+  void dispose() {
+    _channel?.setMethodCallHandler(null);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final params = <String, dynamic>{
+      'buttonType': 'pay',
+      'type': widget.type.id.toDouble(),
+      'appearance': widget.appearance.id.toDouble(),
+      'borderRadius': widget.borderRadius.toDouble(),
+    };
+    return PlatformViewLink(
+      viewType: _GooglePayNativeButton._viewType,
+      surfaceFactory: (context, controller) => AndroidViewSurface(
+        controller: controller as AndroidViewController,
+        hitTestBehavior: PlatformViewHitTestBehavior.opaque,
+        gestureRecognizers: const <Factory<OneSequenceGestureRecognizer>>{},
+      ),
+      onCreatePlatformView: (p) {
+        _channel = MethodChannel('${_GooglePayNativeButton._viewType}/${p.id}')
+          ..setMethodCallHandler((call) async {
+            if (call.method == 'onPressed') widget.onPressed();
+          });
+        return PlatformViewsService.initExpensiveAndroidView(
+          id: p.id,
+          viewType: _GooglePayNativeButton._viewType,
+          layoutDirection: TextDirection.ltr,
+          creationParams: params,
+          creationParamsCodec: const StandardMessageCodec(),
+          onFocus: () => p.onFocusChanged(true),
+        )
+          ..addOnPlatformViewCreatedListener(p.onPlatformViewCreated)
+          ..create();
+      },
     );
   }
 }

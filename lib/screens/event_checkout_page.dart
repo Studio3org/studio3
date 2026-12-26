@@ -349,7 +349,8 @@ class _EventCheckoutPageState extends State<EventCheckoutPage> {
               children: [
                 if (quote?.refundPolicy?.trim().isNotEmpty == true) ...[
                   _RefundLine(policy: quote!.refundPolicy!.trim()),
-                  const SizedBox(height: 10),
+                  // Google Pay: at least 8 dp clear around the button.
+                  const SizedBox(height: 12),
                 ],
                 CheckoutPayButton(
                   label: quote == null
