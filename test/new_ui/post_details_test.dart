@@ -804,7 +804,7 @@ void main() {
       shippingPacking: 'wood_crated',
       shippingMaterials: ['framed_glass', 'protruding'],
     );
-    const brush = PostMaterialOption(id: 'b', type: 'Brush', brand: 'Rosemary', kind: MaterialKind.tool);
+    const brush = PostMaterialOption(name: 'Round brush', group: 'Tools');
 
     Map<String, String> asMap(List<PostReviewRow> rows) => {for (final r in rows) r.label: r.value};
 
@@ -829,7 +829,7 @@ void main() {
         'Medium',
         'Series',
         'Style',
-        'Materials and tools',
+        'Materials',
         'Related Scenes',
         'Description',
         'Year created',
@@ -842,13 +842,13 @@ void main() {
       final map = asMap(rows);
       expect(map['Medium'], 'Oil, Acrylic');
       expect(map['Style'], 'Figurative, Portrait');
-      expect(map['Materials and tools'], 'Linen\nBrush · Rosemary');
+      expect(map['Materials'], 'Linen\nRound brush');
       expect(map['Related Scenes'], '2 Scenes');
       expect(map['Signed'], 'No');
       expect(map['Handling notes'], 'Handle by the edges.');
       expect(
         rows.where((r) => r.block).map((r) => r.label),
-        ['Materials and tools', 'Description', 'Handling notes', 'Provenance'],
+        ['Materials', 'Description', 'Handling notes', 'Provenance'],
       );
 
       expect(asMap(PostReviewRows.shipping(everything, forSale: true)), {

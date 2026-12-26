@@ -1,23 +1,25 @@
 import 'package:flutter/material.dart';
 
+import '../data/piece_terms.dart';
 import '../data/post_material_options.dart';
 import '../theme/studio_colors.dart';
 import '../theme/studio_metrics.dart';
 import '../theme/studio_type.dart';
+import '../widgets/studio/studio_button.dart';
 import '../widgets/studio/studio_icon.dart';
 
 import '../widgets/studio/studio_tap_area.dart';
 import 'add_materials_page.dart' show AddOwnMaterialRow, MaterialsTopBar;
 
 /// Materials search (`PostMaterialsSearch`): the focused field (Card, 1.5 Ink border,
-/// radius 12), suggestions as you type with the matched text in 500 and a Mono
-/// material / tool tag, then the typed text as your own material or tool (always offered
-/// unless it is exactly a listed type; the board shows one custom row only when nothing
-/// matches), and the note under it. Tapping a suggestion returns it.
+/// radius 12) over the server's list, A to Z, one name per row; typing filters it, with the
+/// matched text in 500. Then the typed text as the artist's own material (offered unless it is
+/// exactly a listed one), and the note under it. Tapping a row returns it. The list's groups
+/// and any brand stay out of sight (the lists doc).
 class PickMaterialsPage extends StatefulWidget {
   const PickMaterialsPage({super.key, required this.selected});
 
-  /// Already picked; shown as such in the suggestions.
+  /// Already picked; marked as such for screen readers.
   final List<PostMaterialOption> selected;
 
   @override
@@ -26,6 +28,24 @@ class PickMaterialsPage extends StatefulWidget {
 
 class _PickMaterialsPageState extends State<PickMaterialsPage> {
   final _controller = TextEditingController();
+  PieceTerms? _terms = PieceTermsService.instance.current;
+  bool _failed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (_terms == null) _load();
+  }
+
+  Future<void> _load() async {
+    setState(() => _failed = false);
+    try {
+      final terms = await PieceTermsService.instance.load();
+      if (mounted) setState(() => _terms = terms);
+    } catch (_) {
+      if (mounted) setState(() => _failed = true);
+    }
+  }
 
   @override
   void dispose() {
@@ -37,8 +57,9 @@ class _PickMaterialsPageState extends State<PickMaterialsPage> {
   Widget build(BuildContext context) {
     final c = context.studio;
     final query = _controller.text.trim();
-    final results = PostMaterialOptions.search(query);
-    final listed = results.any((m) => m.type.toLowerCase() == query.toLowerCase());
+    final terms = _terms;
+    final results = terms == null ? const <PostMaterialOption>[] : PostMaterialOptions.search(terms, query);
+    final listed = terms?.material(query) != null;
     return Scaffold(
       backgroundColor: c.background,
       body: SafeArea(
@@ -90,6 +111,24 @@ class _PickMaterialsPageState extends State<PickMaterialsPage> {
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
                 children: [
+                  if (terms == null && !_failed)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 24),
+                      child: Center(child: CircularProgressIndicator.adaptive()),
+                    ),
+                  if (_failed) ...[
+                    Text(
+                      "Couldn't load the list. Check your connection.",
+                      style: StudioType.body14(color: c.textSecondary),
+                    ),
+                    const SizedBox(height: 12),
+                    StudioButton(
+                      label: 'Try again',
+                      variant: StudioButtonVariant.outline,
+                      onPressed: _load,
+                    ),
+                    const SizedBox(height: 12),
+                  ],
                   for (final m in results)
                     _Suggestion(
                       material: m,
@@ -99,11 +138,10 @@ class _PickMaterialsPageState extends State<PickMaterialsPage> {
                     ),
                   if (query.isNotEmpty && !listed) ...[
                     if (results.isNotEmpty) const SizedBox(height: 8),
-                    for (final kind in MaterialKind.values)
-                      AddOwnMaterialRow(
-                        label: 'Add “$query” as a ${kind == MaterialKind.tool ? 'tool' : 'material'}',
-                        onTap: () => Navigator.pop(context, PostMaterialOption.custom(query, kind: kind)),
-                      ),
+                    AddOwnMaterialRow(
+                      label: 'Add “$query” as your own material',
+                      onTap: () => Navigator.pop(context, PostMaterialOption.custom(query)),
+                    ),
                   ],
                   if (query.isNotEmpty) ...[
                     const SizedBox(height: 18),
@@ -123,8 +161,7 @@ class _PickMaterialsPageState extends State<PickMaterialsPage> {
   }
 }
 
-/// Type 16 with the matched part in 500, brand 13 Graphite, a Mono 11 tag in a 1 px Line
-/// pill; 1 px Line under.
+/// The name 16 with the matched part in 500; 1 px Line under.
 class _Suggestion extends StatelessWidget {
   const _Suggestion({
     required this.material,
@@ -141,23 +178,23 @@ class _Suggestion extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.studio;
-    final type = material.type;
-    final at = type.toLowerCase().indexOf(query.toLowerCase());
+    final name = material.name;
+    final at = query.isEmpty ? -1 : name.toLowerCase().indexOf(query.toLowerCase());
     final base = StudioType.sans(16, color: c.textPrimary);
     final bold = base.copyWith(fontWeight: StudioType.medium);
-    final title = at < 0 || query.isEmpty
-        ? TextSpan(text: type)
+    final title = at < 0
+        ? TextSpan(text: name)
         : TextSpan(
             children: [
-              TextSpan(text: type.substring(0, at)),
-              TextSpan(text: type.substring(at, at + query.length), style: bold),
-              TextSpan(text: type.substring(at + query.length)),
+              TextSpan(text: name.substring(0, at)),
+              TextSpan(text: name.substring(at, at + query.length), style: bold),
+              TextSpan(text: name.substring(at + query.length)),
             ],
           );
     return Semantics(
       button: true,
       selected: picked,
-      label: material.name,
+      label: name,
       excludeSemantics: true,
       child: GestureDetector(
         onTap: onTap,
@@ -165,32 +202,7 @@ class _Suggestion extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 14),
           decoration: BoxDecoration(border: Border(bottom: BorderSide(color: c.line))),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text.rich(title, style: base),
-                    const SizedBox(height: 2),
-                    Text(material.brand, style: StudioType.label13(color: c.textSecondary)),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 12),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                decoration: BoxDecoration(
-                  border: Border.all(color: c.line),
-                  borderRadius: BorderRadius.circular(StudioRadius.round),
-                ),
-                child: Text(
-                  material.kind == MaterialKind.tool ? 'tool' : 'material',
-                  style: StudioType.mono(10, color: c.textSecondary),
-                ),
-              ),
-            ],
-          ),
+          child: Text.rich(title, style: base),
         ),
       ),
     );

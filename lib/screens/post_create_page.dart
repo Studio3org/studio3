@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
+import '../data/piece_terms.dart';
 import '../data/post_location_options.dart';
 import '../data/post_material_options.dart';
 import '../data/post_picker_options.dart';
@@ -294,10 +295,8 @@ class _PostCreatePageState extends State<PostCreatePage> {
       ..clear()
       ..addAll(piece.mediums.isNotEmpty ? piece.mediums : [?piece.medium?.trim()].where((m) => m.isNotEmpty));
     _styleIds.addAll(piece.styleTags);
-    _materials.addAll([
-      for (final name in piece.materials)
-        PostMaterialOptions.all.where((o) => o.name == name).firstOrNull ?? PostMaterialOption.custom(name),
-    ]);
+    final terms = PieceTermsService.instance.current;
+    _materials.addAll([for (final name in piece.materials) PostMaterialOptions.fromName(name, terms)]);
     final series = piece.series;
     if (series != null) {
       _seriesId = series.id;

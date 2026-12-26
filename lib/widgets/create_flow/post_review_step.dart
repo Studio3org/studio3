@@ -150,7 +150,7 @@ abstract final class PostReviewRows {
       if (_filled(series)) PostReviewRow('Series', series!),
       if (_filled(style)) PostReviewRow('Style', style!),
       if (materials.isNotEmpty)
-        PostReviewRow('Materials and tools', materials.map((m) => m.name).join('\n'), block: true),
+        PostReviewRow('Materials', materials.map((m) => m.name).join('\n'), block: true),
       if (relatedScenes > 0)
         PostReviewRow('Related Scenes', relatedScenes == 1 ? '1 Scene' : '$relatedScenes Scenes'),
       if (text.isNotEmpty) PostReviewRow('Description', text, block: true),

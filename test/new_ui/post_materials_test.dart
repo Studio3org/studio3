@@ -1,31 +1,27 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:studio3/data/piece_terms.dart';
 import 'package:studio3/data/post_material_options.dart';
 import 'package:studio3/screens/add_materials_page.dart';
+import 'package:studio3/services/api_client.dart';
 import 'package:studio3/screens/pick_materials_page.dart';
 import 'package:studio3/theme/app_theme.dart';
 import 'package:studio3/theme/studio_colors.dart';
 import 'package:studio3/widgets/studio/studio_button.dart';
 
 import 'golden_harness.dart';
+import 'piece_terms_fixture.dart';
 
 /// `PostMaterials`, `PostMaterialsSearch` (docs/new-ui/NEW_UI_EXECUTION_PLAN.md, Phase 8).
-PostMaterialOption _m(String id) => PostMaterialOptions.byId(id)!;
+/// Names only, from the server's list (the lists doc).
+PostMaterialOption _m(String name) => PostMaterialOptions.fromName(name, testPieceTerms);
 
-final _picked = [
-  _m('winsor_newton_oil_paint'),
-  _m('belle_arti_linen_canvas'),
-  _m('gamblin_cold_wax_medium'),
-  _m('liquitex_palette_knife'),
-];
-final _recent = [
-  _m('gamblin_gamsol'),
-  _m('princeton_filbert_brush'),
-  _m('liquitex_gesso'),
-];
+final _picked = [_m('Oil paint'), _m('Linen canvas'), _m('Cold wax'), _m('Palette knife')];
+final _recent = [_m('Round brush'), _m('Filbert brush'), _m('Gesso')];
 
 Widget _host(Widget Function(BuildContext) open, {bool dark = false, void Function(Object?)? onResult}) =>
     MaterialApp(
@@ -51,31 +47,50 @@ Widget _host(Widget Function(BuildContext) open, {bool dark = false, void Functi
     );
 
 void main() {
-  setUpAll(loadStudioFonts);
-  setUp(() => SharedPreferences.setMockInitialValues({}));
+  setUpAll(() async {
+    dotenv.loadFromString(envString: '', isOptional: true);
+    await loadStudioFonts();
+  });
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    PieceTermsService.instance.debugSet(testPieceTerms);
+  });
+  tearDown(() => PieceTermsService.instance.debugSet(null));
 
-  test('catalog: type + brand + kind, search by type then brand, own entries', () {
-    final oil = PostMaterialOptions.search('oil pa');
-    expect(oil.map((m) => m.name).take(4), [
-      'Oil paint · Winsor & Newton',
-      'Oil paint · Gamblin',
-      'Oil paint · Michael Harding',
-      'Oil paint · M. Graham',
-    ]);
-    expect(oil.any((m) => m.kind == MaterialKind.tool), isTrue); // brush set
-    expect(PostMaterialOptions.search('gamblin').first.brand, 'Gamblin');
-    final own = PostMaterialOption.custom(' Beeswax ');
-    expect((own.name, own.isCustom, PostMaterialOptions.byId(own.id)), ('Beeswax', true, own));
-    expect(own.kind, MaterialKind.material);
-    final tool = PostMaterialOption.custom('Old credit card', kind: MaterialKind.tool);
-    final back = PostMaterialOptions.byId(tool.id)!;
-    expect((back.name, back.kind, back.isCustom, back == tool), ('Old credit card', MaterialKind.tool, true, true));
-    expect(tool == PostMaterialOption.custom('Old credit card'), isFalse);
+  test('materials: names only, A to Z, filtered by what is typed; own ones by name', () {
+    expect(PostMaterialOptions.search(testPieceTerms, '').map((m) => m.name).take(3),
+        ['Acrylic paint', 'Beeswax', 'Cold wax']);
+    expect(PostMaterialOptions.search(testPieceTerms, 'oil').map((m) => m.name),
+        ['Oil paint', 'Oil pastel', 'Oil stick']);
+    expect(PostMaterialOptions.search(testPieceTerms, 'BRUSH').map((m) => m.name),
+        ['Filbert brush', 'Round brush']);
+    final listed = PostMaterialOptions.fromName('oil paint', testPieceTerms);
+    expect((listed.name, listed.group, listed.isCustom), ('Oil paint', 'Paint', false));
+    final own = PostMaterialOptions.fromName(' Hand-ground pigment ', testPieceTerms);
+    expect((own.name, own.group, own.isCustom), ('Hand-ground pigment', null, true));
+    expect(PostMaterialOption.custom('beeswax'), PostMaterialOption.custom('Beeswax'));
+    // Before the lists load, a saved name is just itself.
+    expect(PostMaterialOptions.fromName('Anything', null).isCustom, isFalse);
+  });
+
+  test('PieceTerms.fromJson: names as sent, materials A to Z, limits', () {
+    final terms = PieceTerms.fromJson({
+      'mediums': [{'name': 'Painting'}, {'name': 'Drawing'}],
+      'styles': [{'name': 'Abstract'}],
+      'materials': [{'name': 'Wire', 'group': 'Metal'}, {'name': 'acrylic ink', 'group': 'Ink'}],
+      'limits': {'mediums': 1, 'styles': 3, 'termLength': 60},
+    });
+    expect(terms.mediums, ['Painting', 'Drawing']);
+    expect(terms.materials.map((m) => m.name), ['acrylic ink', 'Wire']);
+    expect((terms.maxStyles, terms.termLength), (3, 60));
+    final back = PieceTerms.fromJson(terms.toJson());
+    expect(back.styles, ['Abstract']);
+    expect(back.materials.first.group, 'Ink');
   });
 
   for (final dark in [false, true]) {
     final c = dark ? StudioColors.dark : StudioColors.light;
-    testWidgets('list: heading, search, Recent chips, Materials / Tools groups (${dark ? 'dark' : 'light'})', (
+    testWidgets('list: heading, search, Recent chips, one group of names (${dark ? 'dark' : 'light'})', (
       tester,
     ) async {
       setBoardViewport(tester, height: 1000);
@@ -91,74 +106,93 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(tester.widget<Scaffold>(find.byType(Scaffold).last).backgroundColor, c.background);
-      expect(find.text('Materials and tools'), findsOneWidget);
+      expect(find.text('Materials and tools'), findsNothing);
+      expect(find.text('Materials'), findsNWidgets(2)); // the heading and the group
       expect(find.text("Credit where it's due. Brushes included."), findsOneWidget);
       expect(find.text('Search paints, surfaces, brushes…'), findsOneWidget);
       expect(find.text('Recent'), findsOneWidget);
-      expect(find.bySemanticsLabel('Add Gamsol · Gamblin'), findsOneWidget);
-      expect(find.text('Materials'), findsOneWidget);
-      expect(find.text('Tools'), findsOneWidget);
-      expect(find.text('3'), findsOneWidget);
-      expect(find.text('1'), findsOneWidget);
-
-      await tester.tap(find.bySemanticsLabel('Add Gesso · Liquitex'));
-      await tester.pump();
+      expect(find.bySemanticsLabel('Add Round brush'), findsOneWidget);
+      expect(find.text('Round brush'), findsOneWidget);
+      expect(find.text('Tools'), findsNothing);
+      expect(find.text('Paint'), findsNothing); // groups stay out of sight
+      expect(find.textContaining('·'), findsNothing); // no brands
       expect(find.text('4'), findsOneWidget);
-      expect(find.bySemanticsLabel('Add Gesso · Liquitex'), findsNothing);
-      await tester.tap(find.bySemanticsLabel('Remove Linen canvas · Belle Arti'));
+
+      await tester.tap(find.bySemanticsLabel('Add Gesso'));
+      await tester.pump();
+      expect(find.text('5'), findsOneWidget);
+      expect(find.bySemanticsLabel('Add Gesso'), findsNothing);
+      await tester.tap(find.bySemanticsLabel('Remove Linen canvas'));
       await tester.pump();
 
       await tester.tap(find.text('Done'));
       await tester.pumpAndSettle();
       final names = (result! as List<PostMaterialOption>).map((m) => m.name);
-      expect(names, contains('Gesso · Liquitex'));
-      expect(names, isNot(contains('Linen canvas · Belle Arti')));
+      expect(names, contains('Gesso'));
+      expect(names, isNot(contains('Linen canvas')));
       final prefs = await SharedPreferences.getInstance();
-      expect(prefs.getStringList('recent_materials'), contains('liquitex_gesso'));
+      expect(prefs.getStringList('recent_materials_v2'), contains('Gesso'));
     });
   }
 
-  testWidgets('search: bold match, material / tool tags, own entry as a material or a tool', (
+  testWidgets('search: the whole list A to Z, typing filters it, match in 500, own entry', (
     tester,
   ) async {
-    setBoardViewport(tester);
+    setBoardViewport(tester, height: 1400);
     Object? result;
     await tester.pumpWidget(
       _host((_) => const PickMaterialsPage(selected: []), onResult: (r) => result = r),
     );
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
+    expect(find.text('Acrylic paint'), findsOneWidget);
+    expect(find.text('Walnut ink'), findsOneWidget);
+
     await tester.enterText(find.byType(TextField), 'Oil pa');
     await tester.pump();
-
-    expect(find.text('material'), findsWidgets);
-    expect(find.text('tool'), findsOneWidget);
+    expect(find.text('material'), findsNothing);
+    expect(find.text('tool'), findsNothing);
+    final rows = tester
+        .widgetList<RichText>(find.byWidgetPredicate((w) => w is RichText && w.text.toPlainText().startsWith('Oil')))
+        .map((w) => w.text.toPlainText());
+    expect(rows, ['Oil paint', 'Oil pastel']);
     final title = tester.widget<RichText>(
       find.byWidgetPredicate((w) => w is RichText && w.text.toPlainText() == 'Oil paint').first,
     );
     final spans = (title.text as TextSpan).children!.first as TextSpan;
-    expect(
-      (spans.children![1] as TextSpan).style!.fontWeight,
-      FontWeight.w500,
-    );
-    expect(find.bySemanticsLabel('Add “Oil pa” as a material'), findsOneWidget);
+    expect((spans.children![1] as TextSpan).style!.fontWeight, FontWeight.w500);
+    expect(find.bySemanticsLabel('Add “Oil pa” as your own material'), findsOneWidget);
     expect(find.textContaining('Picking from the list'), findsOneWidget);
 
-    // An exact listed type offers no own entry.
-    await tester.enterText(find.byType(TextField), 'Gesso');
+    // An exact listed name offers no own entry.
+    await tester.enterText(find.byType(TextField), 'gesso');
     await tester.pump();
-    expect(find.textContaining('Add “Gesso”'), findsNothing);
+    expect(find.textContaining('as your own material'), findsNothing);
 
-    await tester.enterText(find.byType(TextField), 'Beeswax');
+    await tester.enterText(find.byType(TextField), 'Hand-ground pigment');
     await tester.pump();
-    expect(find.bySemanticsLabel('Add “Beeswax” as a material'), findsOneWidget);
-    await tester.tap(find.bySemanticsLabel('Add “Beeswax” as a tool'));
+    await tester.tap(find.bySemanticsLabel('Add “Hand-ground pigment” as your own material'));
     await tester.pumpAndSettle();
     final own = result! as PostMaterialOption;
-    expect((own.name, own.kind, own.isCustom), ('Beeswax', MaterialKind.tool, true));
+    expect((own.name, own.isCustom), ('Hand-ground pigment', true));
   });
 
-  testWidgets('add your own: name a material or a tool, it lands in its group', (tester) async {
+  testWidgets("search: the list can't load, then Try again", (tester) async {
+    PieceTermsService.instance.debugSet(null);
+    setBoardViewport(tester);
+    final server = TermsServer()..down = true;
+    ApiClient.instance.debugUseAdapter(server);
+    await tester.pumpWidget(_host((_) => const PickMaterialsPage(selected: [])));
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    expect(find.text("Couldn't load the list. Check your connection."), findsOneWidget);
+    server.down = false;
+    await tester.tap(find.text('Try again'));
+    await tester.pumpAndSettle();
+    expect(find.text('Oil paint'), findsOneWidget);
+  });
+
+  testWidgets('add your own material: by name, saved with the others', (tester) async {
     setBoardViewport(tester, height: 1000);
     Object? result;
     await tester.pumpWidget(
@@ -170,38 +204,25 @@ void main() {
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.bySemanticsLabel('Add your own material or tool'));
+    expect(find.bySemanticsLabel('Add your own material or tool'), findsNothing);
+    await tester.tap(find.bySemanticsLabel('Add your own material'));
     await tester.pumpAndSettle();
-    expect(find.text('Add your own'), findsOneWidget);
+    expect(find.text('Add your own material'), findsWidgets);
+    expect(find.byKey(const Key('material-kind-tool')), findsNothing);
     final add = find.widgetWithText(StudioButton, 'Add material');
     expect(tester.widget<StudioButton>(add).onPressed, isNull);
-    await tester.tap(find.byKey(const Key('material-kind-tool')));
     await tester.enterText(find.byType(TextField), '  Bone folder ');
     await tester.pump();
-    await tester.tap(find.widgetWithText(StudioButton, 'Add tool'));
+    await tester.tap(add);
     await tester.pumpAndSettle();
-    expect(find.text('Add your own'), findsNothing);
-    expect(find.text('Tools'), findsOneWidget);
     expect(find.text('Bone folder'), findsOneWidget);
-
-    await tester.tap(find.bySemanticsLabel('Add your own material or tool'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), 'Walnut ink');
-    await tester.pump();
-    await tester.tap(find.widgetWithText(StudioButton, 'Add material'));
-    await tester.pumpAndSettle();
-    expect(find.text('Materials'), findsOneWidget);
-    expect(find.text('Walnut ink'), findsOneWidget);
 
     await tester.tap(find.text('Done'));
     await tester.pumpAndSettle();
     final picked = result! as List<PostMaterialOption>;
-    expect(picked.map((m) => (m.name, m.kind)), [
-      ('Bone folder', MaterialKind.tool),
-      ('Walnut ink', MaterialKind.material),
-    ]);
+    expect(picked.map((m) => (m.name, m.isCustom)), [('Bone folder', true)]);
     final prefs = await SharedPreferences.getInstance();
-    expect(prefs.getStringList('recent_materials'), containsAll(['custom-tool:Bone folder', 'custom:Walnut ink']));
+    expect(prefs.getStringList('recent_materials_v2'), ['Bone folder']);
   });
 
   testWidgets('golden: PostMaterials', (tester) async {

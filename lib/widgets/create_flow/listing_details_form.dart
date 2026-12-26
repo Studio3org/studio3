@@ -24,7 +24,7 @@ const kFramingOptions = ['Unframed', 'Framed', 'Ready to hang'];
 ///
 /// Title and Description (underline 17), Dimensions W × H × D in Mono 18 with the unit, and
 /// for a sale Weight (Mono 18, lb) and the Framing row; then Location (with the privacy
-/// line), Medium, Style, Materials and tools, Series, and Additional details (Year created,
+/// line), Medium, Style, Materials, Series, and Additional details (Year created,
 /// Edition, Signed, Handling notes, and the existing provenance and AI disclosure).
 ///
 /// Required, each with a red dot while empty: title, width and height, location, medium;
@@ -361,7 +361,7 @@ class PieceDetailsStepState extends State<PieceDetailsStep> {
                       onTap: widget.onStyle,
                     ),
                     PostChevronRow(
-                      label: 'Materials and tools',
+                      label: 'Materials',
                       value: widget.materialsCount > 0 ? '${widget.materialsCount}' : null,
                       mono: true,
                       info: 'What you made it with, brushes included. Shown on the piece '
