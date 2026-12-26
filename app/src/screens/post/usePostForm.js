@@ -11,7 +11,7 @@ import {
 import { friendlyError } from '../../services/socialApi';
 import { aspectRatioFor, captureVideoPoster, renderMediaItem } from './mediaRenderer';
 import { useMediaEditor } from './useMediaEditor';
-import { LOCATION_OPTIONS, MATERIAL_OPTIONS } from './PostPickerOptions';
+import { LOCATION_OPTIONS } from './PostPickerOptions';
 
 export const PIECE_TABS = ['Availability', 'Details', 'Review'];
 export const SCENE_TABS = ['Details', 'Review'];
@@ -106,10 +106,11 @@ export function usePostForm(type) {
     mediaAspectRatio: images[0].mediaAspectRatio || '3:4',
     caption: caption.trim() || undefined,
     location: locationName || undefined,
-    medium: medium.trim() || undefined,
     dimensions: dimensionsStr || undefined,
-    // Names, not ids — what the app sends and what the piece page displays.
-    materials: materials.length > 0 ? materials.map((id) => nameOf(MATERIAL_OPTIONS, id)) : undefined,
+    // Names from the server's lists (or the artist's own material), as the app sends them.
+    medium: medium.trim() || undefined,
+    mediums: medium.trim() ? [medium.trim()] : undefined,
+    materials: materials.length > 0 ? materials : undefined,
     styleTags: styles.length > 0 ? styles : undefined,
     yearCreated: /^\d{4}$/.test(yearCreated.trim()) ? Number(yearCreated.trim()) : undefined,
     framingMounting: framing.trim() || undefined,

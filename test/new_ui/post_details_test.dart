@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
+import 'package:studio3/data/piece_terms.dart';
 import 'package:studio3/data/post_location_options.dart';
 import 'package:studio3/data/post_material_options.dart';
 import 'package:studio3/models/listing_details.dart';
@@ -22,6 +23,8 @@ import 'package:studio3/widgets/home_feed/home_feed_widgets.dart';
 import 'package:studio3/widgets/create_flow/post_flow_widgets.dart';
 import 'package:studio3/widgets/create_flow/post_result_views.dart';
 import 'package:studio3/widgets/create_flow/post_review_step.dart';
+import 'package:studio3/widgets/create_flow/term_request_link.dart';
+import 'package:studio3/widgets/post_create_option_sheet.dart';
 import 'package:studio3/widgets/create_flow/scene_details_step.dart';
 import 'package:studio3/widgets/studio/studio_button.dart';
 import 'package:studio3/widgets/studio/studio_field.dart';
@@ -32,6 +35,7 @@ import 'package:studio3/services/api_exception.dart';
 import 'package:studio3/utils/payout_setup.dart';
 
 import 'golden_harness.dart';
+import 'piece_terms_fixture.dart';
 
 /// Phase 8: `PostDetailsForSale` / `PostDetailsProgress` / `PostNFSDetails`, `PostReview` /
 /// `PostNFSReview`, `PostSuccess` / `PostNFSDone`, `PostError`, `ScenePhotoDetails` /
@@ -365,7 +369,7 @@ void main() {
     Widget page(
       PostPublisher publisher, {
       bool seller = true,
-      List<String> mediums = const ['oil'],
+      List<String> mediums = const ['Painting'],
       PayoutCheck payout = PayoutCheck.ready,
     }) {
       AuthSession.instance.sellerEnabled = seller;
@@ -450,7 +454,7 @@ void main() {
         '8 lb',
         'Unframed',
         'Dallas, TX',
-        'Oil',
+        'Painting',
       ]) {
         expect(find.text(v), findsOneWidget, reason: v);
       }
@@ -461,7 +465,7 @@ void main() {
       expect(calls, ['draft', 'live:p1']);
       expect(sent!.isForSale, isTrue);
       expect(sent!.imagePaths, hasLength(2));
-      expect(sent!.mediumIds, ['oil']);
+      expect(sent!.mediumIds, ['Painting']);
       expect(sent!.listingDetails!.priceCents, 360000);
 
       expect(find.byType(PostPublishedView), findsOneWidget);
@@ -475,8 +479,64 @@ void main() {
       expect(find.text('View piece'), findsOneWidget);
     });
 
+    // The lists doc: one medium and up to 3 styles from the server's lists, each with
+    // "Can't find it? Let us know." under it; no typing, no Other.
+    testWidgets('medium and style pick from the server lists, one medium, link under each', (tester) async {
+      setBoardViewport(tester, height: 1400);
+      PieceTermsService.instance.debugSet(testPieceTerms);
+      addTearDown(() => PieceTermsService.instance.debugSet(null));
+      await tester.pumpWidget(
+        page(
+          PostPublisher(
+            saveDraft: (_) async => _piece('draft'),
+            goLive: (_) async => _piece('live'),
+            postScene: (_) async => throw UnimplementedError(),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.enterText(find.byType(TextField).first, '3600');
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(find.text('Continue'));
+      await tester.pump();
+      expect(tester.widget<PostChevronRow>(_row('Medium')).value, 'Painting');
+
+      Future<void> open(String row) async {
+        await tester.ensureVisible(_row(row));
+        await tester.tap(_row(row));
+        await tester.pumpAndSettle();
+      }
+
+      Finder option(String name) => find.descendant(
+            of: find.byType(PostCreateOptionSheet),
+            matching: find.text(name),
+          );
+
+      await open('Medium');
+      expect(find.text('Pick one.'), findsOneWidget);
+      expect(find.text('Other'), findsNothing);
+      await tester.tap(option('Sculpture'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(StudioButton, 'Done'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<PostChevronRow>(_row('Medium')).value, 'Sculpture');
+
+      await open('Style');
+      expect(find.text('Pick up to 3.'), findsOneWidget);
+      for (final style in ['Abstract', 'Figurative', 'Realism']) {
+        await tester.tap(option(style));
+        await tester.pump();
+      }
+      await tester.scrollUntilVisible(find.text(TermRequestLink.label), 300,
+          scrollable: find.descendant(of: find.byType(PostCreateOptionSheet), matching: find.byType(Scrollable)).last);
+      expect(find.text(TermRequestLink.label), findsOneWidget);
+      await tester.tap(find.widgetWithText(StudioButton, 'Done'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<PostChevronRow>(_row('Style')).value, 'Abstract, Figurative, Realism');
+    });
+
     // Testing fix #4 (2 Dec 2026): the review shows everything filled in, not just the board's rows.
-    testWidgets('review shows every field filled in: description, additional details, every medium, shipping', (
+    testWidgets('review shows every field filled in: description, additional details, the medium, shipping', (
       tester,
     ) async {
       setBoardViewport(tester, height: 900);
@@ -487,7 +547,7 @@ void main() {
             goLive: (_) async => _piece('live'),
             postScene: (_) async => throw UnimplementedError(),
           ),
-          mediums: const ['oil', 'acrylic'],
+          mediums: const ['Mixed media'],
         ),
       );
       await tester.pump(const Duration(milliseconds: 400));
@@ -541,7 +601,7 @@ void main() {
         'Weight': '8 lb',
         'Framing': 'Unframed',
         'Location': 'Dallas, TX',
-        'Medium': 'Oil, Acrylic',
+        'Medium': 'Mixed media',
         'Description': 'Skin as light, painted over a winter.',
         'Year created': '2025',
         'Edition': '1 of 10',
@@ -551,7 +611,7 @@ void main() {
         'Made with AI tools': 'Yes',
       });
       expect(rows('Shipping'), {'Packed size': '30 × 42 × 6 in', 'Packing': 'The courier packs it'});
-      for (final v in ['Oil, Acrylic', 'Skin as light, painted over a winter.', 'From the artist.', '30 × 42 × 6 in']) {
+      for (final v in ['Mixed media', 'Skin as light, painted over a winter.', 'From the artist.', '30 × 42 × 6 in']) {
         await tester.ensureVisible(find.text(v));
         expect(find.text(v), findsOneWidget, reason: v);
       }
@@ -804,7 +864,7 @@ void main() {
       shippingPacking: 'wood_crated',
       shippingMaterials: ['framed_glass', 'protruding'],
     );
-    const brush = PostMaterialOption(id: 'b', type: 'Brush', brand: 'Rosemary', kind: MaterialKind.tool);
+    const brush = PostMaterialOption(name: 'Round brush', group: 'Tools');
 
     Map<String, String> asMap(List<PostReviewRow> rows) => {for (final r in rows) r.label: r.value};
 
@@ -814,8 +874,8 @@ void main() {
         forSale: true,
         description: 'Skin as light.',
         location: 'Dallas, TX',
-        medium: 'Oil, Acrylic',
-        style: 'Figurative, Portrait',
+        medium: 'Painting',
+        style: 'Figurative, Portraiture',
         materials: [PostMaterialOption.custom('Linen'), brush],
         series: 'Bodies in Color',
         relatedScenes: 2,
@@ -829,7 +889,7 @@ void main() {
         'Medium',
         'Series',
         'Style',
-        'Materials and tools',
+        'Materials',
         'Related Scenes',
         'Description',
         'Year created',
@@ -840,15 +900,15 @@ void main() {
         'Made with AI tools',
       ]);
       final map = asMap(rows);
-      expect(map['Medium'], 'Oil, Acrylic');
-      expect(map['Style'], 'Figurative, Portrait');
-      expect(map['Materials and tools'], 'Linen\nBrush · Rosemary');
+      expect(map['Medium'], 'Painting');
+      expect(map['Style'], 'Figurative, Portraiture');
+      expect(map['Materials'], 'Linen\nRound brush');
       expect(map['Related Scenes'], '2 Scenes');
       expect(map['Signed'], 'No');
       expect(map['Handling notes'], 'Handle by the edges.');
       expect(
         rows.where((r) => r.block).map((r) => r.label),
-        ['Materials and tools', 'Description', 'Handling notes', 'Provenance'],
+        ['Materials', 'Description', 'Handling notes', 'Provenance'],
       );
 
       expect(asMap(PostReviewRows.shipping(everything, forSale: true)), {

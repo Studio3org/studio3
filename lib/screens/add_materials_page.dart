@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../data/piece_terms.dart';
 import '../data/post_material_options.dart';
 import '../theme/studio_colors.dart';
 import '../theme/studio_metrics.dart';
@@ -10,20 +11,23 @@ import '../widgets/create_flow/post_flow_widgets.dart';
 import '../widgets/studio/studio_icon.dart';
 import 'pick_materials_page.dart';
 
-/// Materials and tools picked on this device most recently, for the Recent chips.
+/// Materials picked on this device most recently, by name, for the Recent chips. (Before the
+/// lists doc this kept catalog ids under `recent_materials`; those named brands, so they are
+/// left behind.)
 class RecentMaterialsStore {
   RecentMaterialsStore._();
   static final instance = RecentMaterialsStore._();
 
-  static const _key = 'recent_materials';
+  static const _key = 'recent_materials_v2';
   static const _max = 6;
 
   Future<List<PostMaterialOption>> load() async {
     try {
       final prefs = await SharedPreferences.getInstance();
+      final terms = PieceTermsService.instance.current;
       return [
-        for (final id in prefs.getStringList(_key) ?? const <String>[])
-          ?PostMaterialOptions.byId(id),
+        for (final name in prefs.getStringList(_key) ?? const <String>[])
+          PostMaterialOptions.fromName(name, terms),
       ];
     } catch (_) {
       return const [];
@@ -33,18 +37,19 @@ class RecentMaterialsStore {
   Future<void> remember(Iterable<PostMaterialOption> used) async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final ids = [
-        ...used.map((m) => m.id),
-        ...?prefs.getStringList(_key),
-      ];
-      await prefs.setStringList(_key, ids.toSet().take(_max).toList());
+      final names = <String>[];
+      for (final name in [...used.map((m) => m.name), ...?prefs.getStringList(_key)]) {
+        if (!names.any((n) => n.toLowerCase() == name.toLowerCase())) names.add(name);
+      }
+      await prefs.setStringList(_key, names.take(_max).toList());
     } catch (_) {}
   }
 }
 
-/// "Materials and tools" (`PostMaterials`): heading and subline, a search field that opens
-/// the search (`PostMaterialsSearch`), Recent chips that add in one tap, and what was
-/// picked grouped as Materials and Tools (Mono count) with × to remove. Done returns them.
+/// "Materials" (`PostMaterials`, renamed by the lists doc): heading and subline, a search field
+/// that opens the search (`PostMaterialsSearch`), Recent chips that add in one tap, and what
+/// was picked (Mono count) with × to remove. Done returns them. Names only: no brands, and the
+/// list's groups are never shown.
 class AddMaterialsPage extends StatefulWidget {
   const AddMaterialsPage({super.key, required this.initialMaterials, this.recent});
 
@@ -102,8 +107,6 @@ class _AddMaterialsPageState extends State<AddMaterialsPage> {
   @override
   Widget build(BuildContext context) {
     final c = context.studio;
-    final materials = _selected.where((m) => m.kind == MaterialKind.material).toList();
-    final tools = _selected.where((m) => m.kind == MaterialKind.tool).toList();
     final recent = _recent.where((m) => !_selected.contains(m)).toList();
     return Scaffold(
       backgroundColor: c.background,
@@ -117,7 +120,7 @@ class _AddMaterialsPageState extends State<AddMaterialsPage> {
                 padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
                 children: [
                   const PostHeading(
-                    title: 'Materials and tools',
+                    title: 'Materials',
                     subtitle: "Credit where it's due. Brushes included.",
                   ),
                   const SizedBox(height: 24),
@@ -153,7 +156,7 @@ class _AddMaterialsPageState extends State<AddMaterialsPage> {
                     ),
                   ),
                   const SizedBox(height: 4),
-                  AddOwnMaterialRow(label: 'Add your own material or tool', onTap: _addOwn),
+                  AddOwnMaterialRow(label: 'Add your own material', onTap: _addOwn),
                   if (recent.isNotEmpty) ...[
                     const SizedBox(height: 20),
                     Text(
@@ -169,19 +172,11 @@ class _AddMaterialsPageState extends State<AddMaterialsPage> {
                       ],
                     ),
                   ],
-                  if (materials.isNotEmpty) ...[
+                  if (_selected.isNotEmpty) ...[
                     const SizedBox(height: 24),
                     _Group(
                       title: 'Materials',
-                      items: materials,
-                      onRemove: (m) => setState(() => _selected.remove(m)),
-                    ),
-                  ],
-                  if (tools.isNotEmpty) ...[
-                    const SizedBox(height: 24),
-                    _Group(
-                      title: 'Tools',
-                      items: tools,
+                      items: _selected,
                       onRemove: (m) => setState(() => _selected.remove(m)),
                     ),
                   ],
@@ -236,8 +231,8 @@ class MaterialsTopBar extends StatelessWidget {
   }
 }
 
-/// A plus and 15 Ink text on a 48 row: types the name of a material or tool by hand
-/// (not on the boards; the user's call, 2026-11-11).
+/// A plus and 15 Ink text on a 48 row: types the name of a material by hand (not on the
+/// boards; the user's call, 2026-11-11).
 class AddOwnMaterialRow extends StatelessWidget {
   const AddOwnMaterialRow({super.key, required this.label, required this.onTap});
 
@@ -276,8 +271,8 @@ class AddOwnMaterialRow extends StatelessWidget {
   }
 }
 
-/// 34 pill, 1 px Line Strong, 12 sides: a plus, the type 13 and "· brand" in Tertiary, 6
-/// apart.
+/// 34 pill, 1 px Line Strong, 12 sides: a plus and the material's name 13, 6 apart
+/// ("+ Round brush").
 class _RecentChip extends StatelessWidget {
   const _RecentChip({required this.material, required this.onTap});
 
@@ -306,14 +301,7 @@ class _RecentChip extends StatelessWidget {
             children: [
               StudioIcon(StudioIcons.addBold, size: 16, color: c.textPrimary),
               const SizedBox(width: 6),
-              Text(material.type, style: StudioType.label13(color: c.textPrimary)),
-              if (material.brand.isNotEmpty) ...[
-                const SizedBox(width: 6),
-                Text(
-                  '· ${material.brand}',
-                  style: StudioType.label13(color: c.textTertiary),
-                ),
-              ],
+              Text(material.name, style: StudioType.label13(color: c.textPrimary)),
             ],
           ),
         ),
@@ -322,8 +310,8 @@ class _RecentChip extends StatelessWidget {
   }
 }
 
-/// 17/500 group title with a Mono count in a 1 px Line circle, then rows: type 16 over
-/// brand 13 Graphite, a 20 × in Tertiary, 1 px Line under each.
+/// 17/500 title with a Mono count in a 1 px Line circle, then rows: the name 16, a 20 × in
+/// Tertiary, 1 px Line under each.
 class _Group extends StatelessWidget {
   const _Group({required this.title, required this.items, required this.onRemove});
 
@@ -361,18 +349,7 @@ class _Group extends StatelessWidget {
             decoration: BoxDecoration(border: Border(bottom: BorderSide(color: c.line))),
             child: Row(
               children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(m.type, style: StudioType.sans(16, color: c.textPrimary)),
-                      if (m.brand.isNotEmpty) ...[
-                        const SizedBox(height: 2),
-                        Text(m.brand, style: StudioType.label13(color: c.textSecondary)),
-                      ],
-                    ],
-                  ),
-                ),
+                Expanded(child: Text(m.name, style: StudioType.sans(16, color: c.textPrimary))),
                 Semantics(
                   button: true,
                   label: 'Remove ${m.name}',

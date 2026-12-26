@@ -27,6 +27,7 @@ class PostCreateOptionSheet extends StatefulWidget {
     this.subtitle,
     this.maxSelections,
     this.closeOnSelection = false,
+    this.footer,
   });
 
   final String title;
@@ -39,6 +40,9 @@ class PostCreateOptionSheet extends StatefulWidget {
   final int? maxSelections;
   final bool closeOnSelection;
 
+  /// Under the list (Medium and Style: "Can't find it? Let us know.").
+  final Widget? footer;
+
   static Future<void> show(
     BuildContext context, {
     required String title,
@@ -50,6 +54,7 @@ class PostCreateOptionSheet extends StatefulWidget {
     String? subtitle,
     int? maxSelections,
     bool closeOnSelection = false,
+    Widget? footer,
   }) {
     return showStudioSheet<void>(
       context: context,
@@ -63,6 +68,7 @@ class PostCreateOptionSheet extends StatefulWidget {
         onSelectionChanged: onSelectionChanged,
         maxSelections: maxSelections,
         closeOnSelection: closeOnSelection,
+        footer: footer,
       ),
     );
   }
@@ -156,6 +162,7 @@ class _PostCreateOptionSheetState extends State<PostCreateOptionSheet> {
             divider: i < options.length - 1,
             onTap: () => _toggle(options[i]),
           ),
+        ?widget.footer,
       ],
     );
   }

@@ -101,8 +101,8 @@ class PieceTitleBlock extends StatelessWidget {
 }
 
 /// "Made with" (D7): 17/500 header, then one row per material name (15, 11 above and below,
-/// 1 px Line under). The piece stores names only, so the brand column and the MATERIALS /
-/// TOOLS labels stay off until the data carries them.
+/// 1 px Line under). Names only, as the materials list writes them: no brands and no
+/// material / tool labels (the lists doc).
 class PieceMadeWith extends StatelessWidget {
   const PieceMadeWith({super.key, required this.materials});
 

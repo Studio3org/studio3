@@ -1,11 +1,41 @@
 import React, { useState } from 'react';
-import { X, Search, Check } from 'lucide-react';
+import { X, Search, Check, Plus } from 'lucide-react';
+import { requestTerm } from '../../services/catalogApi';
 
-export function OptionPickerOverlay({ title, subtitle, searchHint, options, selectedIds = [], isMulti = false, maxSelections, onClose, onSave }) {
+/**
+ * A list to pick from. `ownLabel` (materials only) offers the typed text as the artist's own
+ * entry when it isn't exactly on the list; `footer` goes under the list (the "Let us know" link).
+ */
+export function OptionPickerOverlay({
+  title,
+  subtitle,
+  searchHint,
+  options,
+  selectedIds = [],
+  isMulti = false,
+  maxSelections,
+  ownLabel,
+  footer,
+  onClose,
+  onSave,
+}) {
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState(new Set(selectedIds));
+  // Own entries picked here or before (they aren't on the list, so they'd otherwise not show).
+  const [own, setOwn] = useState(() =>
+    selectedIds.filter((id) => !options.some((o) => o.id === id)).map((id) => ({ id, name: id })),
+  );
 
-  const filteredOptions = options.filter((opt) => opt.name.toLowerCase().includes(search.toLowerCase().trim()));
+  const query = search.trim();
+  const all = [...own, ...options];
+  const filteredOptions = all.filter((opt) => opt.name.toLowerCase().includes(query.toLowerCase()));
+  const offerOwn = Boolean(ownLabel) && query && !all.some((o) => o.name.toLowerCase() === query.toLowerCase());
+
+  const addOwn = () => {
+    setOwn((prev) => [{ id: query, name: query }, ...prev]);
+    setSelected((prev) => new Set([...prev, query]));
+    setSearch('');
+  };
 
   const handleToggle = (id) => {
     if (isMulti) {
@@ -91,7 +121,27 @@ export function OptionPickerOverlay({ title, subtitle, searchHint, options, sele
 
         {/* Options List */}
         <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 6, paddingRight: 4 }}>
-          {filteredOptions.length === 0 ? (
+          {offerOwn && (
+            <button
+              onClick={addOwn}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+                padding: '12px 14px',
+                borderRadius: 10,
+                border: '1px dashed var(--cream-divider)',
+                textAlign: 'left',
+                fontFamily: 'var(--font-inter)',
+                fontSize: 14,
+                color: 'var(--cream-text)',
+              }}
+            >
+              <Plus size={16} strokeWidth={2} />
+              {ownLabel(query)}
+            </button>
+          )}
+          {filteredOptions.length === 0 && !offerOwn ? (
             <div style={{ padding: 24, textAlign: 'center', fontFamily: 'var(--font-inter)', fontSize: 13, color: 'var(--cream-text-secondary)' }}>
               No options found
             </div>
@@ -122,6 +172,7 @@ export function OptionPickerOverlay({ title, subtitle, searchHint, options, sele
               );
             })
           )}
+          {footer}
         </div>
 
         {/* Confirm Button */}
@@ -143,6 +194,83 @@ export function OptionPickerOverlay({ title, subtitle, searchHint, options, sele
           </button>
         </div>
       </div>
+    </div>
+  );
+}
+
+/**
+ * "Can't find it? Let us know." under the Medium and Style lists: sends the missing term to the
+ * Studio 3 team. It doesn't add it to the list.
+ */
+export function TermRequestLink({ list, maxLength = 60 }) {
+  const [open, setOpen] = useState(false);
+  const [term, setTerm] = useState('');
+  const [state, setState] = useState({ sending: false, sent: false, error: '' });
+  const noun = { medium: 'medium', style: 'style', material: 'material' }[list] || 'term';
+  const text = { fontFamily: 'var(--font-inter)', fontSize: 13, color: 'var(--cream-text-secondary)' };
+
+  const send = async () => {
+    if (!term.trim() || state.sending) return;
+    setState({ sending: true, sent: false, error: '' });
+    try {
+      await requestTerm(list, term);
+      setState({ sending: false, sent: true, error: '' });
+    } catch (e) {
+      setState({ sending: false, sent: false, error: e?.message || "Couldn't send it. Try again." });
+    }
+  };
+
+  if (state.sent) return <p style={{ ...text, padding: '12px 2px' }}>Thanks. We'll take a look.</p>;
+  if (!open) {
+    return (
+      <button onClick={() => setOpen(true)} style={{ ...text, textDecoration: 'underline', textAlign: 'left', padding: '12px 2px' }}>
+        Can't find it? Let us know.
+      </button>
+    );
+  }
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: '12px 2px' }}>
+      <label htmlFor={`term-request-${list}`} style={text}>
+        Tell us the {noun} you couldn't find. We'll look at adding it to the list.
+      </label>
+      <div style={{ display: 'flex', gap: 8 }}>
+        <input
+          id={`term-request-${list}`}
+          type="text"
+          value={term}
+          maxLength={maxLength}
+          autoFocus
+          onChange={(e) => setTerm(e.target.value)}
+          onKeyDown={(e) => e.key === 'Enter' && send()}
+          style={{
+            flex: 1,
+            height: 36,
+            padding: '0 10px',
+            borderRadius: 8,
+            border: '1px solid rgba(35,31,27,0.2)',
+            background: 'var(--cream-bg-detail)',
+            fontFamily: 'var(--font-inter)',
+            fontSize: 14,
+            color: 'var(--cream-text)',
+          }}
+        />
+        <button
+          onClick={send}
+          disabled={!term.trim() || state.sending}
+          style={{
+            padding: '0 14px',
+            borderRadius: 8,
+            background: 'var(--cream-cta-fill)',
+            color: 'var(--cream-text-inverse)',
+            fontFamily: 'var(--font-inter)',
+            fontSize: 14,
+            opacity: !term.trim() || state.sending ? 0.5 : 1,
+          }}
+        >
+          {state.sending ? 'Sending…' : 'Send'}
+        </button>
+      </div>
+      {state.error && <p style={{ ...text, color: 'var(--cream-error, #b3261e)' }}>{state.error}</p>}
     </div>
   );
 }

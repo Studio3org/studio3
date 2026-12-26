@@ -6,6 +6,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:studio3/widgets/post_create_option_sheet.dart';
+import 'package:studio3/data/piece_terms.dart';
 import 'package:studio3/main.dart' show AuthGate;
 import 'package:studio3/models/auth_user.dart';
 import 'package:studio3/screens/edit_profile_page.dart';
@@ -20,6 +22,7 @@ import 'package:studio3/utils/app_routes.dart';
 import 'package:studio3/widgets/studio/studio.dart';
 
 import 'golden_harness.dart';
+import 'piece_terms_fixture.dart';
 
 /// Phase 13, 17.2 (docs/new-ui/NEW_UI_EXECUTION_PLAN.md): account required, Welcome back,
 /// password reset and Edit profile, against a fake server.
@@ -318,8 +321,10 @@ void main() {
       await tester.pump(const Duration(seconds: 3));
     });
 
-    testWidgets('Mediums (sellers only, B31): the posting list, up to 3 in the order picked', (tester) async {
+    testWidgets('Mediums (sellers only, B31): the server medium list, up to 3 in the order picked', (tester) async {
       setBoardViewport(tester, height: 1400);
+      PieceTermsService.instance.debugSet(testPieceTerms);
+      addTearDown(() => PieceTermsService.instance.debugSet(null));
       Future<void> open() async {
         await tester.pumpWidget(
           MaterialApp(
@@ -351,20 +356,24 @@ void main() {
       await tester.tap(find.text('Mediums'));
       await tester.pumpAndSettle();
       expect(find.text('Up to 3. The first is your main one.'), findsOneWidget);
-      await tester.tap(find.text('Mixed media'));
+      // 'Oil' was saved before the list; it stays on top so it can be kept or unticked.
+      Finder option(String name) =>
+          find.descendant(of: find.byType(PostCreateOptionSheet), matching: find.text(name));
+      expect(option('Oil'), findsOneWidget);
+      await tester.tap(option('Mixed media'));
       await tester.pump();
-      await tester.tap(find.text('Ink'));
+      await tester.tap(option('Drawing'));
       await tester.pump();
-      await tester.tap(find.text('Charcoal'));
+      await tester.tap(option('Sculpture'));
       await tester.pump();
       expect(find.text('You can pick up to 3'), findsOneWidget, reason: 'a fourth is refused');
       await tester.tap(_button('Done'));
       await tester.pumpAndSettle();
-      expect(find.text('Oil, Mixed media, Ink'), findsOneWidget);
+      expect(find.text('Oil, Mixed media, Drawing'), findsOneWidget);
 
       await tester.tap(find.text('Save'));
       await _settle(tester);
-      expect(_server.bodies('/api/user/me').last!['profileMediums'], ['Oil', 'Mixed media', 'Ink']);
+      expect(_server.bodies('/api/user/me').last!['profileMediums'], ['Oil', 'Mixed media', 'Drawing']);
       await tester.pump(const Duration(seconds: 3));
     });
 

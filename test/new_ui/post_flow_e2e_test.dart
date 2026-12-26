@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
+import 'package:studio3/data/piece_terms.dart';
 import 'package:studio3/data/post_location_options.dart';
 import 'package:studio3/models/auth_user.dart';
 import 'package:studio3/models/post_image_transform.dart';
@@ -22,6 +23,7 @@ import 'package:studio3/utils/post_image_renderer.dart';
 import 'package:studio3/widgets/create_flow/post_result_views.dart';
 
 import 'golden_harness.dart';
+import 'piece_terms_fixture.dart';
 
 /// End to end through the real posting code: `PostCreatePage` → `PostPublishService` →
 /// `MediaService` / `PieceService` / `PostService` → `ApiClient`, with a fake server in
@@ -172,6 +174,8 @@ void main() {
   setUp(() {
     _server = _FakeServer();
     ApiClient.instance.debugUseAdapter(_server);
+    // The medium / style / materials lists, as on a phone that has loaded them once.
+    PieceTermsService.instance.debugSet(testPieceTerms);
     wasSeller = AuthSession.instance.sellerEnabled;
     wasUser = AuthSession.instance.user;
     wasToken = AuthSession.instance.accessToken;
@@ -296,7 +300,7 @@ void _postFlows() {
           previewImageIndex: 1, // the photo on show is not the cover
           onClose: () {},
           debugLocation: _dallas,
-          debugMediumIds: const ['oil', 'charcoal'],
+          debugMediumIds: const ['Painting'],
         ),
       ),
     );
@@ -358,8 +362,8 @@ void _postFlows() {
     expect(created['mediaAspectRatio'], '3:4');
     expect(created['title'], 'Portrait Dream');
     expect(created['caption'], 'Late light in the studio.');
-    expect(created['medium'], 'oil');
-    expect(created['mediums'], ['oil', 'charcoal']);
+    expect(created['medium'], 'Painting');
+    expect(created['mediums'], ['Painting']);
     expect(created['dimensions'], '24x36x1.5 in');
     expect(created['framingMounting'], 'Unframed');
     expect(created['yearCreated'], 2025);
@@ -434,7 +438,7 @@ void _postFlows() {
           previewImageIndex: 0,
           onClose: () {},
           debugLocation: _dallas,
-          debugMediumIds: const ['oil'],
+          debugMediumIds: const ['Painting'],
         ),
       ),
     );
@@ -571,7 +575,7 @@ void _postFlows() {
           previewImageIndex: 0,
           onClose: () {},
           debugLocation: _dallas,
-          debugMediumIds: const ['oil'],
+          debugMediumIds: const ['Painting'],
         ),
       ),
     );

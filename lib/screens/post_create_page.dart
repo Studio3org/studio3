@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
+import '../data/piece_terms.dart';
 import '../data/post_location_options.dart';
 import '../data/post_material_options.dart';
 import '../data/post_picker_options.dart';
@@ -30,6 +31,7 @@ import '../widgets/create_flow/post_result_views.dart';
 import '../widgets/create_flow/post_review_step.dart';
 import '../widgets/create_flow/scene_details_step.dart';
 import '../widgets/create_flow/series_picker_sheet.dart';
+import '../widgets/create_flow/term_request_link.dart';
 import '../utils/system_share.dart';
 import '../widgets/post_create_option_sheet.dart';
 import '../widgets/post_crop_preview.dart';
@@ -247,6 +249,9 @@ class _PostCreatePageState extends State<PostCreatePage> {
     if (_isPiece && session.sellerEnabled && session.canListForSale != false) _mode = SaleMode.fixed;
     final piece = widget.editPiece;
     if (piece != null) _fillFrom(piece);
+    // The medium, style and materials lists, so the pickers open at once (a failure shows when
+    // one is opened).
+    if (_isPiece) PieceTermsService.instance.load().ignore();
     final linked = widget.initialLinkedPiece;
     if (linked != null) {
       _linkedPieces.add(SceneLinkedPiece(id: linked.pieceId, title: linked.pieceTitle, imageUrl: linked.pieceImageUrl));
@@ -290,14 +295,14 @@ class _PostCreatePageState extends State<PostCreatePage> {
       final city = place.split(',').first.trim();
       _location = PostLocationOption(id: place, name: city, subtitle: '', displayName: place);
     }
+    // One medium (the server names it as the list does, old pieces too).
+    final medium = [?piece.medium?.trim(), ...piece.mediums].where((m) => m.isNotEmpty).firstOrNull;
     _mediumIds
       ..clear()
-      ..addAll(piece.mediums.isNotEmpty ? piece.mediums : [?piece.medium?.trim()].where((m) => m.isNotEmpty));
+      ..addAll([?medium]);
     _styleIds.addAll(piece.styleTags);
-    _materials.addAll([
-      for (final name in piece.materials)
-        PostMaterialOptions.all.where((o) => o.name == name).firstOrNull ?? PostMaterialOption.custom(name),
-    ]);
+    final terms = PieceTermsService.instance.current;
+    _materials.addAll([for (final name in piece.materials) PostMaterialOptions.fromName(name, terms)]);
     final series = piece.series;
     if (series != null) {
       _seriesId = series.id;
@@ -349,32 +354,54 @@ class _PostCreatePageState extends State<PostCreatePage> {
     );
   }
 
-  /// Multi-select (`PostMedium`): the first picked is the one shown and filtered on.
-  void _openMediumPicker() {
-    PostCreateOptionSheet.show(
+  /// The lists from the server (`PieceTermsService`), or null with a toast when they can't
+  /// be had.
+  Future<PieceTerms?> _terms() async {
+    try {
+      return await PieceTermsService.instance.load();
+    } catch (_) {
+      if (mounted) showStudioToast(context, "Couldn't load the list. Check your connection.", icon: null);
+      return null;
+    }
+  }
+
+  static List<PostPickerOption> _options(List<String> names) =>
+      [for (final name in names) PostPickerOption(id: name, name: name)];
+
+  /// One medium from the list (the lists doc): no typing, no "Other"; "Can't find it? Let us
+  /// know." under the list tells the team.
+  Future<void> _openMediumPicker() async {
+    final terms = await _terms();
+    if (terms == null || !mounted) return;
+    await PostCreateOptionSheet.show(
       context,
       title: 'Medium',
       searchHint: 'Search mediums',
-      options: PostMediumOptions.all,
+      options: _options(terms.mediums),
       selectedIds: {..._mediumIds},
-      mode: PostPickerSelectionMode.multiCheckbox,
+      mode: PostPickerSelectionMode.singleRadio,
+      footer: const TermRequestLink(list: PieceTermList.medium),
       onSelectionChanged: (ids) => setState(() {
         _mediumIds
-          ..removeWhere((id) => !ids.contains(id))
-          ..addAll(ids.where((id) => !_mediumIds.contains(id)));
+          ..clear()
+          ..addAll(ids.take(1));
       }),
     );
   }
 
-  void _openStylePicker() {
-    PostCreateOptionSheet.show(
+  /// Up to 3 styles from the list, with the same link.
+  Future<void> _openStylePicker() async {
+    final terms = await _terms();
+    if (terms == null || !mounted) return;
+    await PostCreateOptionSheet.show(
       context,
       title: 'Style',
       searchHint: 'Search styles',
-      options: PostStyleOptions.all,
+      options: _options(terms.styles),
       selectedIds: {..._styleIds},
       mode: PostPickerSelectionMode.multiCheckbox,
-      maxSelections: PostStyleOptions.maxSelections,
+      maxSelections: terms.maxStyles,
+      footer: const TermRequestLink(list: PieceTermList.style),
       onSelectionChanged: (ids) => setState(() {
         _styleIds
           ..clear()
@@ -462,15 +489,10 @@ class _PostCreatePageState extends State<PostCreatePage> {
   int get _coverIndex =>
       _isPiece ? 0 : widget.previewImageIndex.clamp(0, widget.imagePaths.isEmpty ? 0 : widget.imagePaths.length - 1);
 
-  String? get _mediumLabel {
-    if (_mediumIds.isEmpty) return null;
-    return _mediumIds.map((id) => PostMediumOptions.byId(id)?.name ?? id).join(', ');
-  }
+  /// Medium and style are kept by name, as the lists write them.
+  String? get _mediumLabel => _mediumIds.firstOrNull;
 
-  String? get _styleLabel {
-    if (_styleIds.isEmpty) return null;
-    return _styleIds.map((id) => PostStyleOptions.byId(id)?.name ?? id).join(', ');
-  }
+  String? get _styleLabel => _styleIds.isEmpty ? null : _styleIds.join(', ');
 
   String get _titleText {
     final t = _titleController.text.trim();

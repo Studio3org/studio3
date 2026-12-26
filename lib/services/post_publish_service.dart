@@ -59,7 +59,8 @@ class PostDraft {
   final String title;
   final String description;
 
-  /// Every medium picked, in order; the first is the one shown and filtered on.
+  /// The medium picked, by its name on the list (the lists doc: one). A list so an old draft
+  /// still reads; only the first is sent.
   final List<String> mediumIds;
   final List<String> styleTags;
   final String? location;
@@ -131,7 +132,7 @@ class PostPublishService {
       if (caption.isNotEmpty) 'caption': caption,
       if (draft.mediumIds.isNotEmpty) ...{
         'medium': draft.mediumIds.first,
-        'mediums': draft.mediumIds,
+        'mediums': [draft.mediumIds.first],
       },
       if (details?.yearCreated != null) 'yearCreated': details!.yearCreated,
       if (details?.framingMounting?.trim().isNotEmpty == true)

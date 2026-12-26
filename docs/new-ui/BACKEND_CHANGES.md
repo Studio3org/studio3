@@ -82,6 +82,7 @@ app can ship before the backend.
 | [x] | B53 | Chats load in a few queries: Messages list, unread badge, opening a chat (built 2026-12-14, not committed) | `NotifMessages`, `Conversation` | `066_chat_messages_by_time` (index only) |
 | [x] | B54 | Speed: one slow query no longer holds up every request; event cards in 7 queries a list; JSON gzipped; warm connections; Events opens on one request; 160 px avatars (speed test 2026-12-18; committed on branch `fix/event-page`, `80df9ef`…`c490375`) | all screens, `EvTab` | none |
 | [x] | B55 | Event page fixes: an expired token is a 401 on open routes too; refresh keeps the session, sends the account only, hashes with SHA-256, one commit; the detail's bill and ticket types read once; a script to prune leaked sessions (2026-12-19; branch `fix/event-page`, `7124268`…`9514b40`) | `EvDetail`, `EvTab`, every signed-in screen | none |
+| [x] | B56 | Medium, style and materials lists on the server: one medium, up to 3 styles, any materials (names only, no brands); "Can't find it? Let us know." and own materials go to the team by email (lists doc; 2026-12-26, branch `feature/piece-term-lists` in both repos) | `PostMedium`, Style, `PostMaterials`, `EditProfile` Mediums | none |
 | [ ] | — | [Server bugs found while building auctions](#server-bugs-found-while-building-auctions) (6 besides B16) | Bidding | — |
 
 The server has to be redeployed for B3–B5 to be live.
@@ -1114,6 +1115,50 @@ stored on the server.
       Scene. A server without the drafts list still gives piece drafts
 
 **Deploy.** Migration `050_scene_extras`.
+
+---
+
+## B56. Medium, style and materials lists on the server — Done 2026-12-26 (branch `feature/piece-term-lists`)
+
+**Why.** The lists doc ("Studio 3 Discover: Medium, style and materials lists"). The lists live
+on the server, so a term can change without a new app version. The app shows each term exactly
+as the server writes it. Medium: pick 1. Style: pick up to 3. Neither allows typing or "Other".
+Both have "Can't find it? Let us know." under the list, which tells the team and doesn't add
+the term. Materials: pick any number, names only (no brands, no material / tool tags). The
+artist can add their own material; it saves to the piece and goes to the team for review.
+Groups are kept in the data and never shown.
+
+- [x] Lists: `src/modules/catalog/piece_terms.py` holds 21 mediums, 48 styles, and 186 materials
+      in 17 groups.
+- [x] API: `GET /api/catalog/piece-terms` is public, cached for an hour, and returns
+      `{mediums: [{name}], styles: [{name}], materials: [{name, group}] (A to Z), limits:
+      {mediums: 1, styles: 3, termLength: 60}}`.
+- [x] API: `POST /api/catalog/term-requests {list: medium|style|material, term}` needs sign-in.
+      It allows 10 an hour, refuses terms over 60 characters and objectionable text, emails the
+      team, and returns 202 "Thanks. We'll take a look."
+- [x] Pieces (create and edit):
+      - Medium, styles and materials are stored by **name**.
+      - `medium` must be on the list. `mediums` mirrors it as a one-item list.
+      - Up to 3 listed styles.
+      - Materials: any number, up to 60 characters each, with brands dropped ("Oil paint ·
+        Winsor & Newton" becomes "Oil paint"). Listed ones use the list's spelling.
+      - An old app's ids count as the new terms ("oil" → Painting, "expressionist" →
+        Expressionism).
+      - On an edit, the medium and styles a piece already has are accepted unchanged even when
+        no longer listed, so older pieces can still be saved.
+      - Own materials new to the piece are emailed to the team. Redis dedupes them; if Redis is
+        down, they all send.
+- [x] Reads: piece JSON, the QR label and the event lineup show old ids as their new names.
+      Explore's medium filter and event discovery match old pieces too. No data rewrite.
+- [x] Config: `TEAM_EMAIL` (default `support@studio-3.co`) sets where requests and own
+      materials go.
+- [x] Tests: `tests/unit/test_piece_terms.py` and `tests/unit/test_piece_details.py`, plus
+      updated `test_qr_label_fields_b51.py`, `tests/api/test_app_links.py` and
+      `tests/api/test_shipping_phase8.py`. The API tests were not run (they need the database).
+
+**Until live.** The app falls back to its saved copy of the lists. With no copy, the pickers say
+"Couldn't load the list. Check your connection." Against the old server, a piece saves with the
+names, which the old server accepts as free text.
 
 ---
 

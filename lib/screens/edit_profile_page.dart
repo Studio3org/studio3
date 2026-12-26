@@ -10,8 +10,10 @@ import '../services/auth_session.dart';
 import '../services/user_service.dart';
 import '../widgets/studio/studio.dart';
 import '../utils/profile_photo_upload.dart';
+import '../data/piece_terms.dart';
 import '../data/post_picker_options.dart';
 import '../widgets/choose_location_sheet.dart';
+import '../widgets/create_flow/term_request_link.dart';
 import '../widgets/post_create_option_sheet.dart';
 import '../widgets/profile_edit_header.dart';
 import '../widgets/studio_loading.dart';
@@ -140,31 +142,38 @@ class _EditProfilePageState extends State<EditProfilePage> {
     _mediums.join(','),
   ].join('|');
 
-  /// `EditProfile` Mediums: the posting medium list, up to 3, kept in the order picked.
-  void _pickMediums() {
-    String? idOf(String name) {
-      for (final option in PostMediumOptions.all) {
-        if (option.name.toLowerCase() == name.toLowerCase()) return option.id;
-      }
-      return null;
+  /// `EditProfile` Mediums: the medium list from the server (`PieceTermsService`, the same
+  /// one a piece is posted with), up to 3, kept in the order picked. A medium saved before the
+  /// list changed stays at the top, so it can be kept or unticked.
+  Future<void> _pickMediums() async {
+    final PieceTerms terms;
+    try {
+      terms = await PieceTermsService.instance.load();
+    } catch (_) {
+      if (mounted) showStudioToast(context, "Couldn't load the list. Check your connection.", icon: null);
+      return;
     }
-
-    PostCreateOptionSheet.show(
+    if (!mounted) return;
+    String? listed(String name) =>
+        terms.mediums.where((m) => m.toLowerCase() == name.trim().toLowerCase()).firstOrNull;
+    final names = [
+      for (final name in _mediums)
+        if (listed(name) == null) name,
+      ...terms.mediums,
+    ];
+    await PostCreateOptionSheet.show(
       context,
       title: 'Mediums',
       subtitle: 'Up to 3. The first is your main one.',
       searchHint: 'Search mediums',
-      options: PostMediumOptions.all,
-      selectedIds: {for (final name in _mediums) ?idOf(name)},
+      options: [for (final name in names) PostPickerOption(id: name, name: name)],
+      selectedIds: {for (final name in _mediums) listed(name) ?? name},
       mode: PostPickerSelectionMode.multiCheckbox,
       maxSelections: 3,
+      footer: const TermRequestLink(list: PieceTermList.medium),
       onSelectionChanged: (ids) => setState(() {
-        final kept = [for (final name in _mediums) if (ids.contains(idOf(name))) name];
-        final added = [
-          for (final id in ids)
-            if (!kept.any((name) => idOf(name) == id)) PostMediumOptions.byId(id)?.name ?? id,
-        ];
-        _mediums = [...kept, ...added].take(3).toList();
+        final kept = [for (final name in _mediums) if (ids.contains(listed(name) ?? name)) listed(name) ?? name];
+        _mediums = [...kept, ...ids.where((id) => !kept.contains(id))].take(3).toList();
       }),
     );
   }
