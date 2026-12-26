@@ -1,13 +1,17 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:studio3/data/piece_terms.dart';
 import 'package:studio3/data/post_location_options.dart';
 import 'package:studio3/data/post_picker_options.dart';
 import 'package:studio3/screens/post_page.dart' show PostPickerHeader;
 import 'package:studio3/theme/app_theme.dart';
+import 'package:studio3/services/api_client.dart';
 import 'package:studio3/theme/studio_colors.dart';
 import 'package:studio3/widgets/choose_location_sheet.dart';
+import 'package:studio3/widgets/create_flow/term_request_link.dart';
 import 'package:studio3/widgets/post_create_option_sheet.dart';
 import 'package:studio3/widgets/post_picker_search_field.dart';
 import 'package:studio3/widgets/studio/studio_button.dart';
@@ -16,6 +20,7 @@ import 'package:studio3/widgets/studio/studio_select_row.dart';
 import 'package:studio3/widgets/studio/studio_sheet.dart';
 
 import 'golden_harness.dart';
+import 'piece_terms_fixture.dart';
 
 /// `PostMedium`, `PostLocation` (docs/new-ui/NEW_UI_EXECUTION_PLAN.md, Phase 8).
 Widget _host(void Function(BuildContext) open, {bool dark = false}) => MaterialApp(
@@ -33,6 +38,12 @@ Widget _host(void Function(BuildContext) open, {bool dark = false}) => MaterialA
   ),
 );
 
+List<PostPickerOption> _options(List<String> names) =>
+    [for (final name in names) PostPickerOption(id: name, name: name)];
+
+final _mediums = _options(testPieceTerms.mediums);
+final _styles = _options(testPieceTerms.styles);
+
 Finder _row(String title) =>
     find.byWidgetPredicate((w) => w is StudioListRow && w.title == title);
 
@@ -44,16 +55,19 @@ const _dallas = PostLocationOption(
 );
 
 void main() {
-  setUpAll(loadStudioFonts);
+  setUpAll(() async {
+    dotenv.loadFromString(envString: '', isOptional: true);
+    await loadStudioFonts();
+  });
 
   for (final dark in [false, true]) {
     final c = dark ? StudioColors.dark : StudioColors.light;
     final theme = dark ? 'dark' : 'light';
 
-    testWidgets('medium: grabber, title, search, count, left-line rows, Done ($theme)', (
+    testWidgets('medium: one from the list, search, the Let us know link ($theme)', (
       tester,
     ) async {
-      setBoardViewport(tester);
+      setBoardViewport(tester, height: 1400);
       final picks = <Set<String>>[];
       await tester.pumpWidget(
         _host(
@@ -61,9 +75,10 @@ void main() {
             context,
             title: 'Medium',
             searchHint: 'Search mediums',
-            options: PostMediumOptions.all,
-            selectedIds: {'oil'},
-            mode: PostPickerSelectionMode.multiCheckbox,
+            options: _mediums,
+            selectedIds: {'Painting'},
+            mode: PostPickerSelectionMode.singleRadio,
+            footer: const TermRequestLink(list: PieceTermList.medium),
             onSelectionChanged: picks.add,
           ),
           dark: dark,
@@ -74,28 +89,29 @@ void main() {
 
       expect(find.byType(StudioSheetGrabber), findsOneWidget);
       expect(tester.widget<Text>(find.text('Medium')).style!.fontSize, 22);
-      expect(find.text('Pick all that apply. The first one shows on the piece.'), findsOneWidget);
+      expect(find.text('Pick one.'), findsOneWidget);
       expect(find.byType(PostPickerSearchField), findsOneWidget);
-      expect(find.text('1 selected'), findsOneWidget);
-      expect(tester.widget<StudioListRow>(_row('Oil')).selected, isTrue);
-      final acrylic = tester.widget<Text>(
-        find.descendant(of: _row('Acrylic'), matching: find.text('Acrylic')),
+      expect(find.textContaining('selected'), findsNothing);
+      expect(tester.widget<StudioListRow>(_row('Painting')).selected, isTrue);
+      final drawing = tester.widget<Text>(
+        find.descendant(of: _row('Drawing'), matching: find.text('Drawing')),
       );
-      expect(acrylic.style!.color, c.textBody);
-
-      await tester.tap(_row('Mixed media'));
-      await tester.pump(const Duration(milliseconds: 300));
-      expect(find.text('2 selected'), findsOneWidget);
-      expect(picks.last.toList(), ['oil', 'mixed_media']);
+      expect(drawing.style!.color, c.textBody);
+      expect(find.text('Other'), findsNothing);
+      await tester.scrollUntilVisible(find.text(TermRequestLink.label), 200,
+          scrollable: find.descendant(of: find.byType(PostCreateOptionSheet), matching: find.byType(Scrollable)).last);
+      expect(find.text(TermRequestLink.label), findsOneWidget);
+      expect(_row('Design objects'), findsOneWidget); // the link comes after the last medium
 
       await tester.enterText(find.byType(TextField), 'photo');
       await tester.pump();
       expect(_row('Photography'), findsOneWidget);
-      expect(_row('Oil'), findsNothing);
+      expect(_row('Painting'), findsNothing);
 
-      await tester.tap(find.widgetWithText(StudioButton, 'Done'));
+      await tester.tap(_row('Photography'));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(picks.last.toList(), ['Photography']);
       await tester.pumpAndSettle();
-      expect(find.byType(PostCreateOptionSheet), findsNothing);
     });
   }
 
@@ -107,8 +123,8 @@ void main() {
           context,
           title: 'Style',
           searchHint: 'Search styles',
-          options: PostStyleOptions.all,
-          selectedIds: PostStyleOptions.all.take(3).map((o) => o.id).toSet(),
+          options: _styles,
+          selectedIds: _styles.take(3).map((o) => o.id).toSet(),
           mode: PostPickerSelectionMode.multiCheckbox,
           maxSelections: 3,
           onSelectionChanged: (_) {},
@@ -119,7 +135,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Pick up to 3.'), findsOneWidget);
     expect(find.text('3 of 3 selected'), findsOneWidget);
-    await tester.tap(_row(PostStyleOptions.all[4].name));
+    await tester.tap(_row(_styles[4].name));
     await tester.pump();
     expect(find.text('You can pick up to 3'), findsOneWidget);
     await tester.pump(const Duration(seconds: 4));
@@ -291,6 +307,61 @@ void main() {
     });
   });
 
+  group("Can't find it? Let us know.", () {
+    late TermsServer server;
+    setUp(() {
+      server = TermsServer();
+      ApiClient.instance.debugUseAdapter(server);
+      PieceTermsService.instance.debugSet(testPieceTerms);
+    });
+    tearDown(() => PieceTermsService.instance.debugSet(null));
+
+    Future<void> openSheet(WidgetTester tester, PieceTermList list) async {
+      setBoardViewport(tester);
+      await tester.pumpWidget(
+        _host((context) => showModalBottomSheet<void>(
+              context: context,
+              builder: (_) => Material(child: TermRequestLink(list: list)),
+            )),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.bySemanticsLabel(TermRequestLink.label));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('sends the missing style to the team, then thanks', (tester) async {
+      await openSheet(tester, PieceTermList.style);
+      expect(find.text("What's missing?"), findsOneWidget);
+      expect(find.textContaining('the style you couldn'), findsOneWidget);
+      final send = find.widgetWithText(StudioButton, 'Send');
+      expect(tester.widget<StudioButton>(send).onPressed, isNull);
+      await tester.enterText(find.byKey(const Key('term-request-field')), '  Vaporwave ');
+      await tester.pump();
+      await tester.tap(send);
+      await tester.pumpAndSettle();
+      expect(server.requests, [
+        {'list': 'style', 'term': 'Vaporwave'},
+      ]);
+      expect(find.text("What's missing?"), findsNothing);
+      expect(find.text("Thanks. We'll take a look."), findsOneWidget);
+      await tester.pump(const Duration(seconds: 4));
+    });
+
+    testWidgets("a refusal stays open with the server's words", (tester) async {
+      server.refuse = 'Try a different word.';
+      await openSheet(tester, PieceTermList.medium);
+      expect(find.textContaining('the medium you couldn'), findsOneWidget);
+      await tester.enterText(find.byKey(const Key('term-request-field')), 'Bad word');
+      await tester.pump();
+      await tester.tap(find.widgetWithText(StudioButton, 'Send'));
+      await tester.pumpAndSettle();
+      expect(server.requests.single['list'], 'medium');
+      expect(find.text("What's missing?"), findsOneWidget);
+      expect(find.text('Try a different word.'), findsOneWidget);
+    });
+  });
+
   testWidgets('golden: PostMedium', (tester) async {
     setBoardViewport(tester);
     await tester.pumpWidget(
@@ -299,9 +370,10 @@ void main() {
           context,
           title: 'Medium',
           searchHint: 'Search mediums',
-          options: PostMediumOptions.all,
-          selectedIds: {'oil', 'mixed_media'},
-          mode: PostPickerSelectionMode.multiCheckbox,
+          options: _mediums,
+          selectedIds: {'Painting'},
+          mode: PostPickerSelectionMode.singleRadio,
+          footer: const TermRequestLink(list: PieceTermList.medium),
           onSelectionChanged: (_) {},
         ),
       ),

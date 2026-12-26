@@ -53,8 +53,8 @@ PieceSummary _piece({
   dimensions: '24x36 in',
   yearCreated: year,
   signed: signed,
-  medium: 'oil',
-  mediums: const ['oil'],
+  medium: 'Painting',
+  mediums: const ['Painting'],
   location: 'Dallas, TX, USA',
   series: const PieceSeriesInfo(id: 's1', name: 'Blue period'),
 );
@@ -73,7 +73,7 @@ PostDraft _draft({
   imagePaths: const ['a'],
   title: title,
   description: description,
-  mediumIds: const ['oil'],
+  mediumIds: const ['Painting'],
   isForSale: forSale,
   auction: auction,
   listingDetails: ListingDetails(
@@ -273,7 +273,7 @@ void main() {
       expect(draft.imagePaths, [_photo1]);
       expect(draft.isForSale, isFalse);
       expect(draft.selectedSeriesId, 's1');
-      expect(draft.mediumIds, ['oil']);
+      expect(draft.mediumIds, ['Painting']);
       expect(draft.location, 'Dallas, TX, USA');
       expect(draft.listingDetails?.dimensionsString, '24x36 in');
       expect(result, isTrue);
