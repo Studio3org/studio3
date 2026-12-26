@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { AUCTION_DURATIONS } from './usePostForm';
 import {
   LocationIcon,
@@ -10,9 +10,31 @@ import {
   AiToolsIcon,
   ChevronRightIcon,
 } from '../../components/icons/PostIcons';
-import { OptionPickerOverlay } from './PostOptionPickers';
+import { OptionPickerOverlay, TermRequestLink } from './PostOptionPickers';
 import { LinkedPiecePickerOverlay, SeriesPickerOverlay } from './PostRemotePickers';
-import { MEDIUM_OPTIONS, STYLE_OPTIONS, MATERIAL_OPTIONS, LOCATION_OPTIONS } from './PostPickerOptions';
+import { LOCATION_OPTIONS } from './PostPickerOptions';
+import { currentPieceTerms, loadPieceTerms } from '../../services/catalogApi';
+
+const asOptions = (names) => names.map((name) => ({ id: name, name }));
+
+/** The server's medium / style / materials lists (null while loading; `failed` when they can't be had). */
+function usePieceTerms(enabled) {
+  const [terms, setTerms] = useState(currentPieceTerms);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let live = true;
+    if (enabled && !terms) {
+      loadPieceTerms().then(
+        (t) => live && setTerms(t),
+        () => live && setFailed(true),
+      );
+    }
+    return () => {
+      live = false;
+    };
+  }, [enabled, terms]);
+  return { terms, failed };
+}
 
 export function TabBar({ form }) {
   return (
@@ -112,6 +134,7 @@ export function AvailabilityTab({ form }) {
 
 export function DetailsTab({ type, form }) {
   const [activePicker, setActivePicker] = useState(null);
+  const pieceTerms = usePieceTerms(type === 'piece');
   const [additionalOpen, setAdditionalOpen] = useState(false);
 
   // Helper for option labels
@@ -120,14 +143,12 @@ export function DetailsTab({ type, form }) {
     return loc ? loc.name : form.location || null;
   };
 
-  const getMediumName = () => {
-    const m = MEDIUM_OPTIONS.find((opt) => opt.id === form.medium);
-    return m ? m.name : form.medium || null;
-  };
+  // Medium, style and materials are kept by name, as the server's lists write them.
+  const getMediumName = () => form.medium || null;
 
   const getStyleTrailing = () => {
     if (!form.styles || form.styles.length === 0) return null;
-    return form.styles.map((id) => STYLE_OPTIONS.find((s) => s.id === id)?.name || id).join(', ');
+    return form.styles.join(', ');
   };
 
   const getMaterialsTrailing = () => {
@@ -343,40 +364,52 @@ export function DetailsTab({ type, form }) {
         />
       )}
 
-      {activePicker === 'medium' && (
+      {['medium', 'style', 'materials'].includes(activePicker) && !pieceTerms.terms && (
+        <div role="status" style={{ position: 'fixed', inset: 0, zIndex: 400, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <div onClick={() => setActivePicker(null)} style={{ position: 'absolute', inset: 0, background: 'rgba(35,31,27,0.5)' }} />
+          <p style={{ position: 'relative', padding: 20, borderRadius: 12, background: 'var(--cream-bg)', fontFamily: 'var(--font-inter)', fontSize: 14, color: 'var(--cream-text)' }}>
+            {pieceTerms.failed ? "Couldn't load the list. Check your connection." : 'Loading…'}
+          </p>
+        </div>
+      )}
+
+      {activePicker === 'medium' && pieceTerms.terms && (
         <OptionPickerOverlay
           title="Medium"
-          subtitle="Choose primary medium"
+          subtitle="Pick one."
           searchHint="Search mediums"
-          options={MEDIUM_OPTIONS}
+          options={asOptions(pieceTerms.terms.mediums)}
           selectedIds={form.medium ? [form.medium] : []}
+          footer={<TermRequestLink list="medium" maxLength={pieceTerms.terms.termLength} />}
           onClose={() => setActivePicker(null)}
           onSave={(ids) => form.setMedium(ids[0] || '')}
         />
       )}
 
-      {activePicker === 'style' && (
+      {activePicker === 'style' && pieceTerms.terms && (
         <OptionPickerOverlay
           title="Style"
-          subtitle="Select up to 3 styles"
+          subtitle={`Pick up to ${pieceTerms.terms.maxStyles}.`}
           searchHint="Search styles"
-          options={STYLE_OPTIONS}
+          options={asOptions(pieceTerms.terms.styles)}
           selectedIds={form.styles}
           isMulti
-          maxSelections={3}
+          maxSelections={pieceTerms.terms.maxStyles}
+          footer={<TermRequestLink list="style" maxLength={pieceTerms.terms.termLength} />}
           onClose={() => setActivePicker(null)}
           onSave={(ids) => form.setStyles(ids)}
         />
       )}
 
-      {activePicker === 'materials' && (
+      {activePicker === 'materials' && pieceTerms.terms && (
         <OptionPickerOverlay
           title="Materials"
-          subtitle="Choose materials used"
-          searchHint="Search materials"
-          options={MATERIAL_OPTIONS}
+          subtitle="Credit where it's due. Brushes included."
+          searchHint="Search paints, surfaces, brushes…"
+          options={asOptions(pieceTerms.terms.materials.map((m) => m.name))}
           selectedIds={form.materials}
           isMulti
+          ownLabel={(text) => `Add “${text}” as your own material`}
           onClose={() => setActivePicker(null)}
           onSave={(ids) => form.setMaterials(ids)}
         />
@@ -433,10 +466,10 @@ export function ReviewTab({ type, form }) {
       {type === 'piece' && <ReviewRow label="For sale" value={form.forSale ? `Yes (${form.listingType === 'auction' ? 'Auction' : 'Fixed price'})` : 'No'} />}
       {type === 'piece' && form.forSale && <ReviewRow label="Price" value={form.price ? `$${form.price}` : '—'} />}
       {type === 'piece' && form.medium && (
-        <ReviewRow label="Medium" value={MEDIUM_OPTIONS.find((m) => m.id === form.medium)?.name || form.medium} />
+        <ReviewRow label="Medium" value={form.medium} />
       )}
       {type === 'piece' && form.styles?.length > 0 && (
-        <ReviewRow label="Style" value={form.styles.map((id) => STYLE_OPTIONS.find((o) => o.id === id)?.name || id).join(', ')} />
+        <ReviewRow label="Style" value={form.styles.join(', ')} />
       )}
       {type === 'piece' && form.dimensionsStr && <ReviewRow label="Dimensions" value={form.dimensionsStr} />}
       {type === 'piece' && form.materials?.length > 0 && <ReviewRow label="Materials" value={`${form.materials.length} selected`} />}
