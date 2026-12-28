@@ -48,8 +48,37 @@ class HomeFeedStore extends ChangeNotifier {
 
   bool _initialized = false;
 
-  /// The event card the server put on the first page (BACKEND_CHANGES B27), if any.
-  StudioEvent? feedEvent;
+  /// Every event the server put in the feed (B27; every upcoming one since B57), each after
+  /// its post, in the pages loaded.
+  final List<FeedEventAnchor> feedEvents = [];
+
+  /// The first of them, if any.
+  StudioEvent? get feedEvent => feedEvents.isEmpty ? null : feedEvents.first.event;
+
+  /// Reloads the first page in the same order (B57): back from a piece, so what was just
+  /// looked at doesn't move. Null from a server without it.
+  String? refreshCursor;
+
+  void _takeFirstPage(FeedPage page) {
+    apiItems
+      ..clear()
+      ..addAll(page.items);
+    feedEvents
+      ..clear()
+      ..addAll(page.events);
+    nextCursor = page.nextCursor;
+    refreshCursor = page.refreshCursor;
+    _pages = 1;
+  }
+
+  /// A later page: its posts and events, leaving out any already shown (a ranked page can
+  /// repeat a post after a refresh merged a new first page in).
+  void _appendPage(FeedPage page) {
+    final shown = {for (final item in apiItems) '${item.type.name}:${item.id}'};
+    apiItems.addAll(page.items.where((item) => shown.add('${item.type.name}:${item.id}')));
+    final events = {for (final e in feedEvents) e.event.id};
+    feedEvents.addAll(page.events.where((e) => events.add(e.event.id)));
+  }
 
   // --- Available (BACKEND_CHANGES B29): its own pages from the server's filter --------------
 
@@ -123,11 +152,8 @@ class HomeFeedStore extends ChangeNotifier {
     _initialized = true;
     final cached = FeedService.instance.peekForYouCached();
     if (cached != null && cached.items.isNotEmpty) {
-      apiItems.addAll(cached.items);
-      nextCursor = cached.nextCursor;
-      feedEvent = cached.event;
+      _takeFirstPage(cached);
       loading = false;
-      _pages = 1;
     }
     ConnectivityService.instance.addReconnectHook(_onReconnected);
     BlockedAuthorsStore.instance.addListener(_onAuthorBlocked);
@@ -151,8 +177,33 @@ class HomeFeedStore extends ChangeNotifier {
     if (apiItems.length + availableApi.length != before) notifyListeners();
   }
 
-  /// Back online: fresh content, without dropping what was scrolled through.
-  Future<void> _onReconnected() => loadFeed(refresh: true, keepPlace: true);
+  /// Back online: the loaded posts brought up to date, without dropping what was scrolled
+  /// through.
+  Future<void> _onReconnected() => refreshInPlace();
+
+  /// The first page again in the same order (back from a piece, back online): likes, saves
+  /// and the like update, nothing moves. Without a [refreshCursor] (an older server), a
+  /// fresh first page as before.
+  Future<void> refreshInPlace() async {
+    final cursor = refreshCursor;
+    if (cursor == null || cursor.isEmpty) return loadFeed(refresh: true, keepPlace: true);
+    if (loading || loadingMore) return;
+    try {
+      final page = await FeedService.instance.getForYou(cursor: cursor);
+      final merged = mergeFreshFirstPage(apiItems, page.items, newOnTop: false);
+      apiItems
+        ..clear()
+        ..addAll(merged);
+      final fresh = {for (final e in page.events) e.event.id: e};
+      for (final (i, e) in feedEvents.indexed.toList()) {
+        final updated = fresh[e.event.id];
+        if (updated != null) feedEvents[i] = FeedEventAnchor(afterItemId: e.afterItemId, event: updated.event);
+      }
+      notifyListeners();
+    } catch (_) {
+      // What's on screen stays.
+    }
+  }
 
   Future<void> refresh() => loadFeed(refresh: true);
 
@@ -185,18 +236,13 @@ class HomeFeedStore extends ChangeNotifier {
               onBackgroundUpdate: _mergeBackgroundPage,
             );
       if (append) {
-        apiItems.addAll(page.items);
+        _appendPage(page);
         nextCursor = page.nextCursor;
         _pages++;
       } else if (keepPlace && _pages > 1) {
         _mergeFirstPage(page);
       } else {
-        apiItems
-          ..clear()
-          ..addAll(page.items);
-        feedEvent = page.event;
-        nextCursor = page.nextCursor;
-        _pages = 1;
+        _takeFirstPage(page);
       }
       loading = false;
       loadingMore = false;
@@ -226,24 +272,21 @@ class HomeFeedStore extends ChangeNotifier {
     if (_pages > 1) {
       _mergeFirstPage(page);
     } else {
-      apiItems
-        ..clear()
-        ..addAll(page.items);
-      feedEvent = page.event;
-      nextCursor = page.nextCursor;
-      _pages = 1;
+      _takeFirstPage(page);
     }
     showOfflineState = apiItems.isEmpty && !ConnectivityService.instance.isOnline;
     notifyListeners();
   }
 
   /// New posts on top, the loaded ones refreshed in place; the cursor still points past the
-  /// last page loaded, and the event card stays.
+  /// last page loaded, and the events stay (new ones join).
   void _mergeFirstPage(FeedPage page) {
     final merged = mergeFreshFirstPage(apiItems, page.items);
     apiItems
       ..clear()
       ..addAll(merged);
+    final events = {for (final e in feedEvents) e.event.id};
+    feedEvents.addAll(page.events.where((e) => events.add(e.event.id)));
   }
 }
 
@@ -260,7 +303,7 @@ class HomePage extends StatefulWidget {
   /// Whether Home is the tab on screen (the shell keeps every tab mounted). Null: always.
   final ValueListenable<bool>? visible;
 
-  /// For tests: the event card's event, instead of picking one from the Events tab data.
+  /// For tests: one event card after the third post, instead of the feed's events.
   @visibleForTesting
   final StudioEvent? debugFeedEvent;
 
@@ -303,14 +346,10 @@ class _HomePageState extends State<HomePage>
   final _refreshKey = GlobalKey<RefreshIndicatorState>();
   bool _showAvailable = false;
 
-  /// The one event card for this feed load (`NoteMain`): the server's pick on the first page
-  /// (B27), or, when the feed has none (an older server), one picked from the Events tab data;
-  /// again on pull to refresh.
-  StudioEvent? _feedEvent;
-
-  /// The id of the server's pick now shown, so a store update with the same pick doesn't
-  /// fetch it again.
-  String? _fromFeedId;
+  /// Event details already fetched (the feed's card has no lineup; the detail says whether
+  /// to show "Showing work"), by id; each event is asked for once, when its card is built.
+  final Map<String, StudioEvent> _eventDetails = {};
+  final Set<String> _eventsAsked = {};
 
   @override
   void initState() {
@@ -319,79 +358,22 @@ class _HomePageState extends State<HomePage>
     widget.store.addListener(_onStoreChanged);
     _scrollController.addListener(_onScroll);
     _scrollController.addListener(_onScrollHeader);
-    // The feed may bring its own event card, so the Events tab is asked only once it has
-    // answered (or there is something cached to go on).
-    if (widget.debugFeedEvent != null || !widget.store.loading) _startFeedEvent();
-    _initDone = true;
   }
 
-  bool _initDone = false;
-
-  bool _feedEventStarted = false;
-
-  void _startFeedEvent() {
-    _feedEventStarted = true;
-    _loadFeedEvent();
-  }
-
-  /// Takes the server's event card when the feed has one; true if it did.
-  bool _adoptFeedEvent({bool again = false}) {
-    if (widget.debugFeedEvent != null) return false;
-    final given = widget.store.feedEvent;
-    if (given == null) return false;
-    if (!again && given.id == _fromFeedId) return true;
-    _fromFeedId = given.id;
-    // The feed picked the event already on the card (taken from the Events tab while the feed
-    // loaded) and its detail is in or on its way: keep that, rather than ask for it again.
-    if (!again && _feedEvent?.id == given.id && _lineupFor == given.id) return true;
-    _feedEvent = given;
-    _loadEventLineup(given.id);
-    return true;
-  }
-
-  /// The event whose detail was last asked for, for [_adoptFeedEvent].
-  String? _lineupFor;
-
-  /// The card has no lineup; the detail says whether to show "Showing work".
-  Future<void> _loadEventLineup(String id) async {
-    _lineupFor = id;
-    try {
-      final full = await EventService.instance.getById(id);
-      if (mounted && _feedEvent?.id == full.id) {
-        // A detail without the time it went up (an older cached copy) keeps the card's, so
-        // the card doesn't move.
-        setState(() => _feedEvent = full.copyWith(publishedAt: full.publishedAt ?? _feedEvent?.publishedAt));
-      }
-    } catch (_) {
-      // The card shows without the artists.
+  /// The card's event with its lineup once the detail is in; asks for it the first time.
+  StudioEvent _eventWithLineup(StudioEvent event) {
+    final full = _eventDetails[event.id];
+    if (full != null) return full;
+    if (_eventsAsked.add(event.id)) {
+      EventService.instance.getById(event.id).then((detail) {
+        if (!mounted) return;
+        // A detail without the time it went up (an older cached copy) keeps the card's.
+        setState(() => _eventDetails[event.id] = detail.copyWith(publishedAt: detail.publishedAt ?? event.publishedAt));
+      }, onError: (Object _) {
+        // The card shows without the artists.
+      });
     }
-  }
-
-  Future<void> _loadFeedEvent() async {
-    final given = widget.debugFeedEvent;
-    if (given != null) {
-      _feedEvent = given;
-      return;
-    }
-    if (_adoptFeedEvent(again: true)) {
-      // From initState the first build shows it; setState isn't allowed there.
-      if (mounted && _initDone) setState(() {});
-      return;
-    }
-    try {
-      final browse = await EventService.instance.browseCached();
-      // The feed brought its own pick meanwhile.
-      if (_fromFeedId != null) return;
-      final picked = pickFeedEvent(browse, DateTime.now());
-      if (picked == null) {
-        if (mounted) setState(() => _feedEvent = null);
-        return;
-      }
-      if (mounted) setState(() => _feedEvent = picked);
-      await _loadEventLineup(picked.id);
-    } catch (_) {
-      // No card this time; the feed itself is unaffected.
-    }
+    return event;
   }
 
   Future<void> _refresh() async {
@@ -399,9 +381,9 @@ class _HomePageState extends State<HomePage>
       await widget.store.loadAvailable(refresh: true);
       return;
     }
+    _eventDetails.clear();
+    _eventsAsked.clear();
     await widget.store.refresh();
-    _fromFeedId = null;
-    await _loadFeedEvent();
   }
 
   @override
@@ -428,35 +410,14 @@ class _HomePageState extends State<HomePage>
     // The page closed was opened from another tab: Home isn't showing, so no refresh.
     if (widget.visible?.value == false) return;
     final offset = _scrollController.hasClients ? _scrollController.offset : 0.0;
-    if (offset < _loadMoreThreshold) _refreshShown();
-  }
-
-  /// The row the event card falls at by when it was posted: above the first post older than
-  /// it, so a new event is on top like any new post (23 Dec 2026). Null (after the third row)
-  /// when the server doesn't say when it went up.
-  int? _eventStart(StudioEvent event, List<FeedItem> items, List<int?> rowItem) {
-    final posted = event.publishedAt;
-    if (posted == null) return null;
-    var timed = false;
-    for (final (row, index) in rowItem.indexed) {
-      if (index == null) continue;
-      final item = items[index];
-      final at = item.piece?.createdAt ?? item.post?.createdAt;
-      if (at == null) continue;
-      timed = true;
-      // Above that post (feedEventSlot then keeps it off a series row's side).
-      if (at.isBefore(posted)) return row;
+    // The same order, brought up to date: what was just looked at stays where it was.
+    if (offset < _loadMoreThreshold) {
+      widget.store.refreshInPlace();
+      if (_showAvailable) widget.store.loadAvailable(refresh: true);
     }
-    // Older than every post: after them. No post says when it went up: the usual place.
-    return timed ? rowItem.length : null;
   }
 
   void _onStoreChanged() {
-    if (!_feedEventStarted && !widget.store.loading) {
-      _startFeedEvent();
-    } else {
-      _adoptFeedEvent();
-    }
     if (mounted) setState(() {});
   }
 
@@ -720,48 +681,69 @@ class _HomePageState extends State<HomePage>
     }
 
     final rows = <Widget>[];
-    // The feed position of each row's post (null for a series row or the event card), and
+    // The feed position of each row's post (null for a series row or an event card), and
     // each post's cover, for fetching the next ones ahead.
     final rowItem = <int?>[];
     final covers = [for (final item in items) item.imageUrls.isEmpty ? null : item.imageUrls.first];
-    final seenSeries = <String>{};
-    for (final (index, item) in items.indexed) {
-      final series = item.piece?.series;
-      if (series != null && series.previewPieces.isNotEmpty && seenSeries.add(series.id)) {
+
+    // Every event after the post the server put it after (B57: one after every fifth post);
+    // one whose post isn't shown here (a video Scene, a blocked artist) goes after the shown
+    // post before it. None on Available.
+    final debugEvent = widget.debugFeedEvent;
+    final anchors = _showAvailable
+        ? const <FeedEventAnchor>[]
+        : debugEvent != null
+            ? [if (items.isNotEmpty) FeedEventAnchor(afterItemId: items[items.length < 3 ? items.length - 1 : 2].id, event: debugEvent)]
+            : store.feedEvents;
+    final eventsAfter = feedEventsByPost(store.apiItems, items, anchors);
+
+    // The feed opens on a piece or a Scene (the user's call, 28 Dec 2026): a series shelf
+    // comes after the first post's card, not above it, and an event is never first. An event
+    // never sits next to a series shelf either (`NoteMain`): it waits for the next post.
+    final pending = <StudioEvent>[];
+    void flushEvents({bool force = false}) {
+      if (rows.isEmpty || (rows.last is FeedSeriesRow && !force)) return;
+      for (final event in pending) {
         rows.add(
-          FeedSeriesRow(
-            series: series,
-            artistName: item.authorName?.trim().isNotEmpty == true ? item.authorName!.trim() : 'Artist',
-            artistUsername: item.authorUsername,
+          FeedEventCard(
+            key: ValueKey('feed-event-${event.id}'),
+            event: _eventWithLineup(event),
+            onOpen: () => openEventDetail(context, event),
+            onGetTickets: () => openEventDetail(context, event, openTickets: true),
+            onArtist: (artist) => openUserProfile(context, artist.username),
           ),
         );
         rowItem.add(null);
       }
-      rows.add(FeedPieceCard(item: item, onTap: () => _openApiItem(item)));
-      rowItem.add(index);
+      pending.clear();
     }
 
-    // One event card per load, on All only, never next to a series row (`NoteMain`).
-    final event = _showAvailable ? null : _feedEvent;
-    final at = event == null
-        ? -1
-        : feedEventSlot(
-            [for (final r in rows) r is FeedSeriesRow],
-            start: _eventStart(event, items, rowItem),
-          );
-    if (event != null && at >= 0) {
-      rowItem.insert(at, null);
-      rows.insert(
-        at,
-        FeedEventCard(
-          key: const ValueKey('feed-event'),
-          event: event,
-          onOpen: () => openEventDetail(context, event),
-          onGetTickets: () => openEventDetail(context, event, openTickets: true),
-          onArtist: (artist) => openUserProfile(context, artist.username),
-        ),
-      );
+    final seenSeries = <String>{};
+    for (final (index, item) in items.indexed) {
+      final series = item.piece?.series;
+      final shelf = series != null && series.previewPieces.isNotEmpty && seenSeries.add(series.id)
+          ? FeedSeriesRow(
+              series: series,
+              artistName: item.authorName?.trim().isNotEmpty == true ? item.authorName!.trim() : 'Artist',
+              artistUsername: item.authorUsername,
+            )
+          : null;
+      if (shelf == null) flushEvents();
+      final shelfAbove = shelf != null && rows.isNotEmpty;
+      if (shelfAbove) {
+        rows.add(shelf);
+        rowItem.add(null);
+      }
+      rows.add(FeedPieceCard(item: item, onTap: () => _openApiItem(item)));
+      rowItem.add(index);
+      if (shelf != null && !shelfAbove) {
+        rows.add(shelf);
+        rowItem.add(null);
+      }
+      pending.addAll(eventsAfter[item.id] ?? const []);
     }
+    // The ones after the last post (next to a shelf only when a shelf ends the feed).
+    flushEvents(force: true);
 
     final failedMore = !fetching && _moreFailed;
     final cardWidth = MediaQuery.sizeOf(context).width - 2 * StudioSpace.marginFeed;
