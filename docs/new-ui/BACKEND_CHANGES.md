@@ -83,6 +83,7 @@ app can ship before the backend.
 | [x] | B54 | Speed: one slow query no longer holds up every request; event cards in 7 queries a list; JSON gzipped; warm connections; Events opens on one request; 160 px avatars (speed test 2026-12-18; committed on branch `fix/event-page`, `80df9ef`…`c490375`) | all screens, `EvTab` | none |
 | [x] | B55 | Event page fixes: an expired token is a 401 on open routes too; refresh keeps the session, sends the account only, hashes with SHA-256, one commit; the detail's bill and ticket types read once; a script to prune leaked sessions (2026-12-19; branch `fix/event-page`, `7124268`…`9514b40`) | `EvDetail`, `EvTab`, every signed-in screen | none |
 | [x] | B56 | Medium, style and materials lists on the server: one medium, up to 3 styles, any materials (names only, no brands); "Can't find it? Let us know." and own materials go to the team by email (lists doc; 2026-12-26, branch `feature/piece-term-lists` in both repos) | `PostMedium`, Style, `PostMaterials`, `EditProfile` Mediums | none |
+| [x] | B57 | Home feed and Explore ranked Instagram-style, different each visit; every upcoming event in the home feed after every fifth post; the feed opens on a piece or a Scene (2026-12-28, branch `feature/ranked-feed` in both repos, not committed) | `Main` (home feed), Explore | none (Redis only) |
 | [ ] | — | [Server bugs found while building auctions](#server-bugs-found-while-building-auctions) (6 besides B16) | Bidding | — |
 
 The server has to be redeployed for B3–B5 to be live.
@@ -1115,6 +1116,59 @@ stored on the server.
       Scene. A server without the drafts list still gives piece drafts
 
 **Deploy.** Migration `050_scene_extras`.
+
+---
+
+## B57. Home feed and Explore ranked, every event in the feed — Done 2026-12-28 (branch `feature/ranked-feed`, not committed)
+
+**Why.** The user's call (28 Dec 2026): make the home feed and Explore work like Instagram's
+and look different each time; show every event in the home feed, not one; series and events
+only from the 2nd place on, the 1st always a piece or a Scene. Their answers: your own new
+post stays first for an hour; every upcoming event, one after every 5 posts; noticeably
+different each visit; Explore becomes ranked discovery.
+
+- [x] Ranking (`src/modules/feeds/ranking.py`, pure): score = freshness × engagement ×
+      closeness × taste × seen × jitter.
+      - Freshness halves every 48 h on Home and every 7 days on Explore, with a floor.
+      - Engagement: likes + 2 × comments + 4 × saves on Home (5 × on Explore), log-scaled.
+      - Closeness on Home: following the artist, liking / saving / commenting on their work in
+        the last 120 days, a conversation with them. On Explore, followed artists are pushed
+        down and your own work is left out.
+      - Taste: the piece's medium and styles against those you like and save, plus the
+        mediums on your profile (old ids count as their list names).
+      - Seen: shown in the last 3 days → × 0.35.
+      - Jitter: a seeded random factor, capped, so close posts trade places on each visit
+        while clearly loved ones stay near the top.
+      - Mixing: the same artist not again within 2 posts (3 on Explore), no more than 3
+        pieces or Scenes in a row (4 on Explore), when there is a choice.
+      - Your own post from the last hour is first on Home.
+- [x] Paging (`src/modules/feeds/feed_rank.py`): the first page ranks the newest 500 posts
+      under a new seed. The order is kept in Redis for 2 hours and the cursor is
+      `R|<seed>|<offset>`, so a scroll keeps one order. Past the 500, older posts follow
+      newest first (an ordinary time cursor, the one older apps already send). Responses
+      carry `refreshCursor`, which reloads the first page in the same order. Without Redis
+      the order is rebuilt from the seed; "seen" is skipped. No migration.
+- [x] Events: `GET /api/feed/for-you?include=events` carries every upcoming public event
+      (up to 100): a followed host's first, then one near the viewer, then the soonest. One
+      goes after every 5th post, and any left over go after the last post; never first. The
+      Following feed's one event is never first either.
+- [x] Explore (`GET /api/feed/explore`): ranked the same way with the discovery weights;
+      `?medium=` ranks within a medium; Upcoming shows unchanged.
+- [x] Tests: `tests/unit/test_feed_ranking.py` (factors, order, variety, mixing, own pin,
+      event places, cursors, Redis down, a whole page flow, the tail by time, the same-order
+      refresh). Updated `tests/unit/test_event_discovery_unit.py`, `tests/api/test_feed_b29.py`
+      and `tests/api/test_event_discovery.py`. The API tests were not run (they need the
+      database).
+
+**App.** Keeps every event anchored to the post before it, so leaving out a video Scene or a
+blocked artist doesn't drop one. A series shelf on the first post goes after its card. Back
+from a piece, Home reloads with `refreshCursor`, so nothing moves; pull to refresh ranks anew.
+Event lineups load as each card comes on screen. The Events-tab fallback for servers before
+B27 is gone.
+
+**Until live.** Against the current server the feed stays newest first with its one event.
+The app now never shows that event first, and puts it after the first post when the server
+put it on top.
 
 ---
 

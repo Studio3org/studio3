@@ -59,7 +59,7 @@ class _Fake implements HttpClientAdapter {
   /// The cursors Available asked with ('' for the first).
   final availableRequests = <String>[];
 
-  /// What the Events tab returns (Home's own pick when the feed has no event card).
+  /// What the Events tab returns.
   Map<String, dynamic>? browse;
 
   @override
@@ -664,7 +664,8 @@ void main() {
     expect(store.feedEvent?.id, 'ev9');
     final card = tester.widget<FeedEventCard>(find.byType(FeedEventCard));
     expect(card.event.id, 'ev9');
-    // The detail fills in the lineup; the Events tab is never asked.
+    // The detail fills in the lineup once the card is built; the Events tab is never asked.
+    await _settle(tester);
     expect(_server.paths, contains('/api/events/ev9'));
     expect(_server.paths, isNot(contains('/api/events/browse')));
     // After the third piece.
@@ -682,35 +683,102 @@ void main() {
     await tester.pump(const Duration(seconds: 11));
   });
 
-  // Newest first, events too (23 Dec 2026): the card goes by when the event went up.
-  for (final (label, hoursAgo, after) in [('new: on top', 0.0, null), ('older: among the posts by time', 3.5, 'a3')]) {
-    testWidgets('the event card by when it was posted, $label', (tester) async {
-      setBoardViewport(tester, height: 4000);
-      final now = DateTime.now().toUtc();
-      String ago(double hours) => now.subtract(Duration(minutes: (hours * 60).round())).toIso8601String();
-      _server.pages[''] = {
-        'items': [
-          for (var i = 1; i <= 6; i++) {..._piece('a$i'), 'createdAt': ago(i.toDouble())},
-          {'type': 'event', 'event': {..._event('ev9', 'Open Studio Night'), 'publishedAt': ago(hoursAgo)}},
-        ],
-        'nextCursor': null,
-      };
-      final store = HomeFeedStore();
-      await tester.pumpWidget(_home(store));
-      await _settle(tester);
+  // Every event (28 Dec 2026), after the post the server put it after; never first.
+  testWidgets('every event the feed sends, each after its post; one sent first goes after the first post',
+      (tester) async {
+    setBoardViewport(tester, height: 12000);
+    _server.pages[''] = {
+      'items': [
+        {'type': 'event', 'event': _event('evA', 'Sent first')},
+        for (var i = 1; i <= 5; i++) _piece('a$i'),
+        {'type': 'event', 'event': _event('evB', 'After the fifth')},
+        _piece('a6'),
+        {'type': 'event', 'event': _event('evC', 'Left over')},
+        {'type': 'event', 'event': _event('evD', 'Left over too')},
+      ],
+      'nextCursor': null,
+    };
+    final store = HomeFeedStore();
+    await tester.pumpWidget(_home(store));
+    await _settle(tester);
 
-      double top(String id) => tester.getTopLeft(find.byWidgetPredicate((w) => w is FeedPieceCard && w.item.id == id)).dy;
-      final event = tester.getTopLeft(find.byType(FeedEventCard)).dy;
-      if (after == null) {
-        expect(event, lessThan(top('a1')));
-      } else {
-        expect(event, greaterThan(top(after)));
-        expect(event, lessThan(top('a4')));
-      }
-      store.dispose();
-      await tester.pump(const Duration(seconds: 11));
-    });
-  }
+    expect(store.feedEvents.map((e) => (e.afterItemId, e.event.id)), [
+      ('a1', 'evA'), ('a5', 'evB'), ('a6', 'evC'), ('a6', 'evD'),
+    ]);
+    double post(String id) =>
+        tester.getTopLeft(find.byWidgetPredicate((w) => w is FeedPieceCard && w.item.id == id)).dy;
+    double event(String id) => tester.getTopLeft(find.byKey(ValueKey('feed-event-$id'))).dy;
+    expect(find.byType(FeedEventCard), findsNWidgets(4));
+    expect(post('a1'), lessThan(event('evA')), reason: 'the feed opens on a piece');
+    expect(event('evA'), lessThan(post('a2')));
+    expect(event('evB'), greaterThan(post('a5')));
+    expect(event('evB'), lessThan(post('a6')));
+    expect(event('evC'), greaterThan(post('a6')));
+    expect(event('evD'), greaterThan(event('evC')));
+    store.dispose();
+    await tester.pump(const Duration(seconds: 11));
+  });
+
+  testWidgets("a series shelf never opens the feed: the first post's shelf comes after its card", (tester) async {
+    setBoardViewport(tester, height: 8000);
+    Map<String, dynamic> series(String id) => {
+      'id': id,
+      'name': 'Series $id',
+      'pieceIds': ['x', 'y', 'z'],
+      'previewPieces': [
+        {'id': 'x', 'title': 'X'},
+        {'id': 'y', 'title': 'Y'},
+      ],
+    };
+    _server.pages[''] = {
+      'items': [
+        {..._piece('a1'), 'series': series('s1')},
+        _piece('a2'),
+        {..._piece('a3'), 'series': series('s2')},
+      ],
+      'nextCursor': null,
+    };
+    final store = HomeFeedStore();
+    await tester.pumpWidget(_home(store));
+    await _settle(tester);
+
+    double post(String id) =>
+        tester.getTopLeft(find.byWidgetPredicate((w) => w is FeedPieceCard && w.item.id == id)).dy;
+    double shelf(String id) =>
+        tester.getTopLeft(find.byWidgetPredicate((w) => w is FeedSeriesRow && w.series.id == id)).dy;
+    expect(post('a1'), lessThan(shelf('s1')));
+    expect(shelf('s1'), lessThan(post('a2')));
+    // Further down, a shelf sits above its post as before.
+    expect(shelf('s2'), lessThan(post('a3')));
+    expect(shelf('s2'), greaterThan(post('a2')));
+    store.dispose();
+    await tester.pump(const Duration(seconds: 11));
+  });
+
+  test('back from a piece: the first page again in the same order, brought up to date', () async {
+    _server.pages[''] = {
+      'items': [for (var i = 1; i <= 3; i++) _piece('a$i')],
+      'nextCursor': null,
+      'refreshCursor': 'same-order',
+    };
+    _server.pages['same-order'] = {
+      'items': [
+        _piece('a3'),
+        {..._piece('a1'), 'title': 'Renamed'},
+        _piece('a2'),
+      ],
+      'nextCursor': null,
+      'refreshCursor': 'same-order',
+    };
+    final store = HomeFeedStore();
+    await store.loadFeed();
+    expect(store.refreshCursor, 'same-order');
+    await store.refreshInPlace();
+    expect(_server.feedRequests.last, 'same-order');
+    expect(store.apiItems.map((i) => i.id), ['a1', 'a2', 'a3'], reason: 'nothing moves');
+    expect(store.apiItems.first.title, 'Renamed');
+    store.dispose();
+  });
 
   testWidgets('Home opened after the feed has loaded shows its event card at once', (tester) async {
     setBoardViewport(tester, height: 4000);
@@ -734,62 +802,19 @@ void main() {
     await tester.pump(const Duration(seconds: 11));
   });
 
-  testWidgets('no event card in the feed (an older server): Home picks one from the Events tab', (tester) async {
+  testWidgets('no event in the feed: no card, and the Events tab is not asked', (tester) async {
     setBoardViewport(tester, height: 4000);
     _server.pages[''] = {
       'items': [for (var i = 1; i <= 6; i++) _piece('a$i')],
       'nextCursor': null,
-    };
-    _server.browse = {
-      'today': [],
-      'following': [],
-      'upcoming': [_event('ev7', 'Gallery Walk')],
-      'categories': [],
     };
     final store = HomeFeedStore();
     await tester.pumpWidget(_home(store));
     await _settle(tester);
 
     expect(store.feedEvent, isNull);
-    expect(_server.paths, contains('/api/events/browse'));
-    expect(tester.widget<FeedEventCard>(find.byType(FeedEventCard)).event.id, 'ev7');
-    store.dispose();
-    await tester.pump(const Duration(seconds: 11));
-  });
-
-  testWidgets("the feed then picks the event Home already took from the Events tab: it isn't asked for twice",
-      (tester) async {
-    setBoardViewport(tester, height: 4000);
-    // Opened with last time's feed, which had no event card: Home picks one from the Events tab.
-    _server.pages[''] = {
-      'items': [for (var i = 1; i <= 3; i++) _piece('a$i')],
-      'nextCursor': null,
-    };
-    _server.browse = {
-      'today': [],
-      'following': [],
-      'upcoming': [_event('ev9', 'Open Studio Night')],
-      'categories': [],
-    };
-    final store = HomeFeedStore()..ensureInitialized();
-    await tester.pumpWidget(const SizedBox());
-    await _settle(tester);
-    await tester.pumpWidget(_home(store));
-    await _settle(tester);
-    expect(tester.widget<FeedEventCard>(find.byType(FeedEventCard)).event.id, 'ev9');
-
-    // The fresh feed comes with its own pick, the same event.
-    _server.pages[''] = {
-      'items': [
-        for (var i = 1; i <= 3; i++) _piece('a$i'),
-        {'type': 'event', 'event': _event('ev9', 'Open Studio Night')},
-      ],
-      'nextCursor': null,
-    };
-    store.refresh();
-    await _settle(tester);
-    expect(store.feedEvent?.id, 'ev9');
-    expect(_server.paths.where((p) => p == '/api/events/ev9').length, 1);
+    expect(find.byType(FeedEventCard), findsNothing);
+    expect(_server.paths, isNot(contains('/api/events/browse')));
     store.dispose();
     await tester.pump(const Duration(seconds: 11));
   });

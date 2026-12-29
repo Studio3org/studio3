@@ -1,40 +1,57 @@
 import 'package:flutter/material.dart';
 
+import '../../models/feed_item.dart';
+import '../../models/feed_page.dart';
 import '../../models/studio_event.dart';
 import '../../utils/money_format.dart';
 import '../events/event_detail_widgets.dart' show EventCover;
 import '../events/event_tickets_sheet.dart' show eventStartLabel;
 import '../studio/studio.dart';
 
-/// The one event the home feed shows per load (`NoteMain`, `HandoffBrowse`): an event in the
-/// next two weeks, not cancelled or over — one from someone the viewer follows first, then the
-/// soonest. Null when there is none.
-StudioEvent? pickFeedEvent(EventBrowse browse, DateTime now) {
-  final until = now.add(const Duration(days: 14));
-  bool fits(StudioEvent e) => !e.isCancelled && e.endsAt.isAfter(now) && e.startsAt.isBefore(until);
-  int soonest(StudioEvent a, StudioEvent b) => a.startsAt.compareTo(b.startsAt);
-  final followed = browse.following.where(fits).toList()..sort(soonest);
-  if (followed.isNotEmpty) return followed.first;
-  final seen = <String>{};
-  final rest = [
-    for (final e in [...browse.today, ...browse.upcoming])
-      if (fits(e) && seen.add(e.id)) e,
-  ]..sort(soonest);
-  return rest.isEmpty ? null : rest.first;
-}
-
-/// Where the event card goes in a feed of [rows] (true = a series row): at [start] (the row it
-/// falls at by when it was posted, newest first; after the third row when that isn't known),
-/// moved down until neither neighbour is a series row (`NoteMain`). -1 for an empty feed or no
-/// such place.
-int feedEventSlot(List<bool> rows, {int? start}) {
-  if (rows.isEmpty) return -1;
-  bool series(int i) => i >= 0 && i < rows.length && rows[i];
-  var at = (start ?? 3).clamp(0, rows.length);
-  while (at <= rows.length && (series(at - 1) || series(at))) {
-    at++;
+/// The events to show after each post of [shown] (keyed by its id), from [anchors] made
+/// against every post loaded ([all]): an event whose post isn't shown (a video Scene left out
+/// of All, a blocked artist) goes after the shown post before it, or after the first shown
+/// post when none is before it. Order is kept.
+Map<String, List<StudioEvent>> feedEventsByPost(
+  List<FeedItem> all,
+  List<FeedItem> shown,
+  List<FeedEventAnchor> anchors,
+) {
+  if (anchors.isEmpty || shown.isEmpty) return const {};
+  final shownIds = {for (final item in shown) item.id};
+  final byItem = <String, List<StudioEvent>>{};
+  for (final a in anchors) {
+    (byItem[a.afterItemId] ??= []).add(a.event);
   }
-  return at > rows.length ? -1 : at;
+  final out = <String, List<StudioEvent>>{};
+  String? lastShown;
+  final carried = <StudioEvent>[];
+  final placed = <String>{};
+  void put(String id, List<StudioEvent> events) {
+    for (final e in events) {
+      if (placed.add(e.id)) (out[id] ??= []).add(e);
+    }
+  }
+
+  for (final item in all) {
+    final events = byItem.remove(item.id) ?? const <StudioEvent>[];
+    if (shownIds.contains(item.id)) {
+      lastShown = item.id;
+      if (carried.isNotEmpty) {
+        put(item.id, carried);
+        carried.clear();
+      }
+      put(item.id, events);
+    } else if (lastShown != null) {
+      put(lastShown, events);
+    } else {
+      carried.addAll(events);
+    }
+  }
+  // Anchored to a post no longer loaded at all: after the last shown post.
+  final rest = [...carried, for (final events in byItem.values) ...events];
+  if (rest.isNotEmpty) put(lastShown ?? shown.last.id, rest);
+  return out;
 }
 
 /// An event card in the home feed (`Main` event card; `EventNoArtists` without a lineup): an Ink

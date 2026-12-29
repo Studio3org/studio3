@@ -12,8 +12,9 @@ class FeedService {
 
   final _api = ApiClient.instance;
 
-  /// Asks the home feeds for their one event card (BACKEND_CHANGES B27). The server only
-  /// sends event items to an app that asks, since older apps would read one as a piece.
+  /// Asks the home feeds for their event cards (BACKEND_CHANGES B27, every upcoming event
+  /// since B57). The server only sends event items to an app that asks, since older apps
+  /// would read one as a piece.
   static const _withEvents = {'include': 'events'};
 
   Future<FeedPage> getFollowing({String? cursor, int? limit}) async {
@@ -169,18 +170,33 @@ class FeedService {
     final stub =
         data is Map<String, dynamic> ? data['stub'] as bool? ?? false : false;
 
-    // The feed's event card (B27) is not a piece or a scene: it comes out of the items.
-    StudioEvent? event;
+    // Events (B27, every one since B57) are not pieces or Scenes: they come out of the items,
+    // each anchored to the post before it. One the server put first (an older server) goes
+    // after the first post: the feed opens on a piece or a Scene.
     final raw = _api.extractList(json);
+    final events = <FeedEventAnchor>[];
+    final leading = <StudioEvent>[];
+    final parsed = <FeedItem>[];
     for (final item in raw) {
-      if (item['type'] == 'event' && item['event'] is Map<String, dynamic>) {
-        event ??= StudioEvent.fromJson(item['event'] as Map<String, dynamic>);
+      if (item['type'] == 'event') {
+        if (item['event'] is! Map<String, dynamic>) continue;
+        final event = StudioEvent.fromJson(item['event'] as Map<String, dynamic>);
+        if (events.any((e) => e.event.id == event.id) || leading.any((e) => e.id == event.id)) continue;
+        if (parsed.isEmpty) {
+          leading.add(event);
+        } else {
+          events.add(FeedEventAnchor(afterItemId: parsed.last.id, event: event));
+        }
+        continue;
+      }
+      parsed.add(FeedItem.fromJson(item));
+      if (leading.isNotEmpty) {
+        events.addAll([for (final e in leading) FeedEventAnchor(afterItemId: parsed.last.id, event: e)]);
+        leading.clear();
       }
     }
-    var items = raw
-        .where((item) => item['type'] != 'event')
-        .map(FeedItem.fromJson)
-        .toList(growable: false);
+    var items = List<FeedItem>.unmodifiable(parsed);
+    final refreshCursor = data is Map<String, dynamic> ? data['refreshCursor'] as String? : null;
 
     final shows = data is Map<String, dynamic> && data['upcomingShows'] is List
         ? [
@@ -202,8 +218,9 @@ class FeedService {
     return FeedPage(
       items: items,
       nextCursor: nextCursor,
+      refreshCursor: refreshCursor,
       stub: stub,
-      event: event,
+      events: events,
       upcomingShows: shows,
     );
   }

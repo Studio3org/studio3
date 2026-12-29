@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:studio3/models/feed_item.dart';
+import 'package:studio3/models/feed_page.dart';
 import 'package:studio3/models/studio_event.dart';
 import 'package:studio3/theme/app_theme.dart';
 import 'package:studio3/widgets/home_feed/feed_event_card.dart';
@@ -65,32 +67,27 @@ void main() {
     );
   });
 
-  test('which event: next two weeks, followed first, then the soonest', () {
-    final soon = _e('soon', start: DateTime(2037, 11, 20, 19));
-    final later = _e('later', start: DateTime(2037, 11, 25, 19));
-    final tooFar = _e('far', start: DateTime(2037, 12, 10, 19));
-    final cancelled = _e('x', start: DateTime(2037, 11, 19, 19), status: 'cancelled');
-    expect(pickFeedEvent(EventBrowse(upcoming: [later, tooFar, soon, cancelled]), _now)?.id, 'soon');
-    expect(pickFeedEvent(EventBrowse(upcoming: [soon], following: [later]), _now)?.id, 'later');
-    expect(pickFeedEvent(EventBrowse(upcoming: [tooFar, cancelled]), _now), isNull);
-    expect(pickFeedEvent(const EventBrowse(), _now), isNull);
-  });
-
-  test('where it goes: after the third row, never beside a series row', () {
-    expect(feedEventSlot([false, false, false, false, false]), 3);
-    expect(feedEventSlot([false, false, true, false, false]), 4);
-    expect(feedEventSlot([false, false, false, true, false, false]), 5);
-    expect(feedEventSlot([false, false]), 2);
-    expect(feedEventSlot([false, true]), -1);
-    expect(feedEventSlot(const []), -1);
-  });
-
-  test('by when it was posted: at its row, still never beside a series row', () {
-    expect(feedEventSlot([false, false, false], start: 0), 0);
-    expect(feedEventSlot([false, false, false], start: 3), 3);
-    expect(feedEventSlot([false, false, false], start: 9), 3);
-    expect(feedEventSlot([true, false, false], start: 0), 2);
-    expect(feedEventSlot([false, true, false], start: 1), 3);
+  test('each event goes after its post; one whose post is hidden goes after the shown post before it', () {
+    FeedItem post(String id) => FeedItem.fromJson({'type': 'piece', 'id': id, 'title': id});
+    final all = [for (final id in ['a', 'video', 'b', 'c']) post(id)];
+    final shown = [all[0], all[2], all[3]];
+    final e1 = _e('e1', start: _now);
+    final e2 = _e('e2', start: _now);
+    final e3 = _e('e3', start: _now);
+    final e4 = _e('e4', start: _now);
+    final placed = feedEventsByPost(all, shown, [
+      FeedEventAnchor(afterItemId: 'a', event: e1),
+      FeedEventAnchor(afterItemId: 'video', event: e2),
+      FeedEventAnchor(afterItemId: 'c', event: e3),
+      FeedEventAnchor(afterItemId: 'gone', event: e4),
+    ]);
+    expect({for (final MapEntry(:key, :value) in placed.entries) key: [for (final e in value) e.id]}, {
+      'a': ['e1', 'e2'],
+      'c': ['e3', 'e4'],
+    });
+    // Hidden posts first: their events after the first shown post. Nothing shown: no events.
+    expect(feedEventsByPost(all, [all[2]], [FeedEventAnchor(afterItemId: 'a', event: e1)]).keys, ['b']);
+    expect(feedEventsByPost(all, const [], [FeedEventAnchor(afterItemId: 'a', event: e1)]), isEmpty);
   });
 
   for (final dark in [false, true]) {
