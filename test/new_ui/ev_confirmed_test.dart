@@ -60,7 +60,14 @@ void main() {
 
   test('the stub lines', () {
     expect(eventTicketTypesLine(const EventTicketChoice({_ga: 1, _vip: 1})), 'GA · VIP');
-    expect(eventTicketTypesLine(const EventTicketChoice({_ga: 2})), 'GA');
+    expect(eventTicketTypesLine(const EventTicketChoice({_vip: 2})), 'VIP');
+    // `EvRSVPDone`: only free tickets read FREE, after the type.
+    expect(eventTicketTypesLine(const EventTicketChoice({_ga: 2})), 'GENERAL ADMISSION · FREE');
+    expect(
+      eventTicketTypesLine(const EventTicketChoice({_ga: 1, EventTicketType(id: 'k', name: 'Kids'): 1})),
+      'GA · Kids · FREE',
+    );
+    expect(eventTicketTypesLine(const EventTicketChoice({})), 'FREE');
     expect(eventTicketWhen(_event), 'SAT NOV 21 · 8:00 PM');
   });
 
@@ -94,9 +101,28 @@ void main() {
     await tester.pumpWidget(_app(paid: false));
     await tester.pumpAndSettle();
     expect(find.text('ADMIT 1'), findsOneWidget);
-    expect(find.text('GA'), findsOneWidget);
+    expect(find.text('GENERAL ADMISSION · FREE'), findsOneWidget);
     expect(find.text('Your place is saved in Your events.'), findsOneWidget);
     expect(_button('Your events'), findsOneWidget);
+  });
+
+  testWidgets('free spots that are real tickets (`EvRSVPDone`): saved here and emailed to you', (tester) async {
+    setBoardViewport(tester);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: EventConfirmedPage(
+          event: _event.copyWith(ticketCount: 2),
+          choice: const EventTicketChoice({_ga: 2}),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('ADMIT 2'), findsOneWidget);
+    expect(find.text('GENERAL ADMISSION · FREE'), findsOneWidget);
+    expect(find.text('Free. Your 2 spots are saved here and emailed to you.'), findsOneWidget);
+    expect(_button('View tickets'), findsOneWidget);
+    expect(_button('Add to calendar'), findsOneWidget);
   });
 
   testWidgets('the ticket shape: corners and notches cut inward', (tester) async {
