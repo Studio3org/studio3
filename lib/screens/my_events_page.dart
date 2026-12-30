@@ -121,7 +121,9 @@ class _MyEventsPageState extends State<MyEventsPage> {
           debugNow: widget.debugNow,
           load: () async => _debug
               ? past
-              : (await EventService.instance.list(scope: 'going')).where((e) => e.isOver).toList(),
+              : (await EventService.instance.list(scope: 'going'))
+                    .where((e) => e.isOver || e.isCancelled)
+                    .toList(),
         ),
       ),
     );
@@ -158,7 +160,8 @@ class _MyEventsPageState extends State<MyEventsPage> {
     } else {
       bool ahead(StudioEvent e) => !e.isOver && !e.isCancelled;
       final upcoming = going.where(ahead).toList()..sort((a, b) => a.startsAt.compareTo(b.startsAt));
-      final past = going.where((e) => e.isOver).toList();
+      // A cancelled event moves to Past with a Cancelled label (`EvCancelled`).
+      final past = going.where((e) => e.isOver || e.isCancelled).toList();
       final goingIds = {for (final e in going) e.id};
       // Saved: bookmarked but not going; gone once it ends.
       final saved = _saved.where((e) => ahead(e) && !goingIds.contains(e.id)).toList()

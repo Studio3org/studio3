@@ -84,6 +84,7 @@ app can ship before the backend.
 | [x] | B55 | Event page fixes: an expired token is a 401 on open routes too; refresh keeps the session, sends the account only, hashes with SHA-256, one commit; the detail's bill and ticket types read once; a script to prune leaked sessions (2026-12-19; branch `fix/event-page`, `7124268`…`9514b40`) | `EvDetail`, `EvTab`, every signed-in screen | none |
 | [x] | B56 | Medium, style and materials lists on the server: one medium, up to 3 styles, any materials (names only, no brands); "Can't find it? Let us know." and own materials go to the team by email (lists doc; 2026-12-26, branch `feature/piece-term-lists` in both repos) | `PostMedium`, Style, `PostMaterials`, `EditProfile` Mediums | none |
 | [x] | B57 | Home feed and Explore ranked Instagram-style, different each visit; every upcoming event in the home feed after every fifth post; the feed opens on a piece or a Scene (2026-12-28, branch `feature/ranked-feed` in both repos, not committed) | `Main` (home feed), Explore | none (Redis only) |
+| [x] | B58 | A cancelled event, for the guest: `viewerCancellation` (`refundCents`, `free`) on the event for anyone who had a ticket or a spot, and `scope=going` keeps those cancelled events so they move to Past (`EvCancelled`; 2026-12-30, branch `feature/ranked-feed` in both repos) | `EvCancelled`, Your events Past | none |
 | [ ] | — | [Server bugs found while building auctions](#server-bugs-found-while-building-auctions) (6 besides B16) | Bidding | — |
 
 The server has to be redeployed for B3–B5 to be live.
@@ -1118,6 +1119,31 @@ stored on the server.
 **Deploy.** Migration `050_scene_extras`.
 
 ---
+
+## B58. A cancelled event tells the guest about their refund — Done 2026-12-30 (branch `feature/ranked-feed`)
+
+**Why.** The `EvCancelled` board (marked NEW in the Discover handoff) shows a guest of a
+cancelled event a red notice: "Your $74.12 refund is on its way. It can take 5 to 10 days."
+(or that their free spot was cancelled), and the event stays in Your events under Past. The
+event payload had no way to say what the viewer is getting back, and `scope=going` dropped
+cancelled events. This reads totals only; it moves no money (the refund itself is still the
+background `refund_for_cancelled_event` from Phase 4.5).
+
+- [x] API: `GET /api/events/<id>` (and every list that uses `event_to_dict`) adds
+      `viewerCancellation: {refundCents, free}` when the event is cancelled and the signed-in
+      viewer bought an order that the cancel voided or the host refunded
+      (`event_changes.viewer_cancellation`). `refundCents` sums the host-role refunds already
+      made and, for orders still waiting on the background refund, what is left of the order.
+      A buyer's own earlier refund is not counted. Nobody else gets the field.
+- [x] API: `GET /api/events?scope=going` also returns cancelled events where the viewer holds a
+      void ticket or has a host refund on their order (`events_dao.list_going`).
+- [x] Tests: `tests/unit/test_viewer_cancellation.py` (pending and finished refunds, a free
+      spot, someone who held nothing, no queries for live events);
+      `tests/api/test_ticketing_phase4.py` (paid cancel: the buyer's amount, no field for the
+      waitlist, host or signed-out; free cancel: `{0, free}` and the event in the guest's
+      going list).
+
+**Until live.** The app shows "This event was cancelled" with Browse events and no refund line.
 
 ## B57. Home feed and Explore ranked, every event in the feed — Done 2026-12-28 (branch `feature/ranked-feed`, not committed)
 

@@ -9,17 +9,20 @@ class MainNavService {
   VoidCallback? _goSaved;
   VoidCallback? _goExplore;
   VoidCallback? _goProfile;
+  VoidCallback? _goEvents;
 
   void register({
     required VoidCallback goHome,
     required VoidCallback goSaved,
     VoidCallback? goExplore,
     VoidCallback? goProfile,
+    VoidCallback? goEvents,
   }) {
     _goHome = goHome;
     _goSaved = goSaved;
     _goExplore = goExplore;
     _goProfile = goProfile;
+    _goEvents = goEvents;
   }
 
   void unregister() {
@@ -27,6 +30,7 @@ class MainNavService {
     _goSaved = null;
     _goExplore = null;
     _goProfile = null;
+    _goEvents = null;
   }
 
   /// Returns true if a mounted `MainShell` switched to Home.
@@ -56,6 +60,15 @@ class MainNavService {
   /// Returns true if a mounted `MainShell` switched to Explore.
   bool goExplore() {
     final handler = _goExplore;
+    if (handler == null) return false;
+    handler();
+    return true;
+  }
+
+  /// Returns true if a mounted `MainShell` switched to the Events tab (a cancelled event's
+  /// Browse events).
+  bool goEvents() {
+    final handler = _goEvents;
     if (handler == null) return false;
     handler();
     return true;

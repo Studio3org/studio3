@@ -14,13 +14,23 @@ import 'event_ticket_page.dart';
 import 'my_events_page.dart';
 
 /// `GA · VIP`: each type's initials when it has several words, else its name.
-String eventTicketTypesLine(EventTicketChoice choice) => [
-  for (final e in choice.counts.entries)
-    if (e.value > 0)
-      e.key.name.trim().contains(' ')
-          ? e.key.name.trim().split(RegExp(r'\s+')).map((w) => w[0].toUpperCase()).join()
-          : e.key.name.trim(),
-].join(' · ');
+///
+/// Free (`EvRSVPDone`): the stub reads FREE, after the type's name when there is one
+/// (`GENERAL ADMISSION · FREE`), after the initials when there are several.
+String eventTicketTypesLine(EventTicketChoice choice) {
+  final types = [for (final e in choice.counts.entries) if (e.value > 0 && e.key.name.trim().isNotEmpty) e.key];
+  if (choice.isFree) {
+    if (types.isEmpty) return 'FREE';
+    if (types.length == 1) return '${types.single.name.trim().toUpperCase()} · FREE';
+  }
+  final line = [
+    for (final t in types)
+      t.name.trim().contains(' ')
+          ? t.name.trim().split(RegExp(r'\s+')).map((w) => w[0].toUpperCase()).join()
+          : t.name.trim(),
+  ].join(' · ');
+  return choice.isFree ? '$line · FREE' : line;
+}
 
 /// `SAT NOV 21 · 8:00 PM`.
 String eventTicketWhen(StudioEvent e) => eventStartLabel(e).replaceAll(',', '').toUpperCase();
@@ -199,6 +209,10 @@ class _EventConfirmedPageState extends State<EventConfirmedPage> with SingleTick
     final note = widget.pending
         ? 'Your tickets will appear shortly'
               '${email == null ? '.' : ". We'll also email them to $email."}'
+        // `EvRSVPDone`: free spots are real tickets too, emailed like paid ones.
+        : hasTickets && choice.isFree
+        ? 'Free. Your $count ${count == 1 ? 'spot is' : 'spots are'} saved here and emailed to '
+              '${email ?? 'you'}.'
         : hasTickets
         ? 'Your $count ${count == 1 ? 'ticket is' : 'tickets are'} saved here'
               '${email == null ? '.' : ' and emailed to $email.'}'

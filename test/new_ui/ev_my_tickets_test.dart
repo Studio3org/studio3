@@ -159,6 +159,22 @@ void main() {
     expect(find.text('Summer Salon'), findsOneWidget);
   });
 
+  // `EvCancelled`: a cancelled event you had a spot at moves to Past and says so in red.
+  testWidgets('a cancelled event leaves Upcoming for Past, marked Cancelled', (tester) async {
+    setBoardViewport(tester, height: 1500);
+    final going = [..._going, _e('x', 'Called Off', DateTime(2037, 11, 25, 19), status: 'cancelled')];
+    await tester.pumpWidget(_app(going: going));
+    await tester.pump();
+    expect(find.text('Called Off'), findsNothing);
+    await tester.tap(find.text('Past events'));
+    await tester.pumpAndSettle();
+    expect(find.text('Called Off'), findsOneWidget);
+    final cancelled = find.byWidgetPredicate(
+      (w) => w is RichText && w.text.toPlainText().endsWith(' · Cancelled'),
+    );
+    expect(cancelled, findsOneWidget);
+  });
+
   // "Events you host" until testing fix #6 (2 Dec 2026).
   testWidgets('a host gets My events: drafts, headcounts, co-hosted ones, and Delete', (tester) async {
     setBoardViewport(tester, height: 1500);

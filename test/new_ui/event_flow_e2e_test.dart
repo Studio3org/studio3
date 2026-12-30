@@ -742,11 +742,11 @@ void main() {
     expect(find.text('1/2 checked in'), findsOneWidget);
     await _tap(tester, find.text('Guest list'), rounds: 8);
     expect(find.byType(HostGuestListPage), findsOneWidget);
-    expect(find.text('1 of 2 checked in'), findsOneWidget);
+    expect(find.text('1 OF 2 CHECKED IN'), findsOneWidget);
     expect(find.text('Jordan Lee'), findsOneWidget);
     await _tap(tester, find.byKey(const ValueKey('check-in-tk2')), rounds: 8);
     expect(_server.requests.any((r) => r.path == '/api/events/new1/tickets/tk2/check-in'), isTrue);
-    expect(find.text('2 of 2 checked in'), findsOneWidget);
+    expect(find.text('2 OF 2 CHECKED IN'), findsOneWidget);
     await tester.pump(const Duration(seconds: 4));
     await tester.pageBack();
     await _settle(tester);

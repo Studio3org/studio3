@@ -23,12 +23,14 @@ StudioEvent _event({
   bool going = false,
   bool host = false,
   bool cancelled = false,
+  String? reason,
 }) => StudioEvent(
   id: id,
   title: 'Inside the Mind of an Artist',
   startsAt: ended ? DateTime(2020, 11, 21, 20) : DateTime(2037, 11, 21, 20),
   endsAt: ended ? DateTime(2020, 11, 21, 22) : DateTime(2037, 11, 21, 22),
   status: cancelled ? 'cancelled' : 'published',
+  cancellationReason: reason,
   category: 'gallery_walk',
   venueName: 'Dec on Dragon',
   address: '1414 Dragon St, Dallas, TX 75201',
@@ -162,9 +164,9 @@ void main() {
       expect(find.text('This event has ended.'), findsOneWidget);
       expect(find.text('Work from the show'), findsNothing);
 
-      await tester.pumpWidget(_app(_event(cancelled: true)));
+      await tester.pumpWidget(_app(_event(cancelled: true, reason: 'The space flooded.')));
       await tester.pump();
-      expect(find.text('This event was cancelled.'), findsOneWidget);
+      expect(find.text('From the host: The space flooded.'), findsOneWidget);
       expect(find.byType(EventEndedNote), findsOneWidget);
     });
 

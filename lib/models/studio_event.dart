@@ -73,6 +73,7 @@ class StudioEvent {
     this.visibility,
     this.rescheduledAt,
     this.rescheduleMessage,
+    this.viewerCancellation,
     this.auctionEndsAt,
     this.invites = const [],
     this.viewerInvite,
@@ -191,6 +192,10 @@ class StudioEvent {
 
   /// The host's note about the move, when there is one.
   final String? rescheduleMessage;
+
+  /// A cancelled event the viewer held tickets or a free spot for (`EvCancelled`): what
+  /// comes back to them. Null for everyone else, and on an older server.
+  final EventCancellation? viewerCancellation;
 
   /// When bidding on the event's auctions ends, when the host set it (Phase 5).
   final DateTime? auctionEndsAt;
@@ -465,6 +470,7 @@ class StudioEvent {
         visibility: visibility,
         rescheduledAt: rescheduledAt ?? this.rescheduledAt,
         rescheduleMessage: rescheduleMessage ?? this.rescheduleMessage,
+        viewerCancellation: viewerCancellation,
         auctionEndsAt: auctionEndsAt,
         invites: invites ?? this.invites,
         viewerInvite: viewerInvite ?? this.viewerInvite,
@@ -505,6 +511,7 @@ class StudioEvent {
         if (refundableUntil != null) 'refundableUntil': refundableUntil!.toUtc().toIso8601String(),
         if (rescheduledAt != null) 'rescheduledAt': rescheduledAt!.toUtc().toIso8601String(),
         if (rescheduleMessage != null) 'rescheduleMessage': rescheduleMessage,
+        if (viewerCancellation != null) 'viewerCancellation': viewerCancellation!.toJson(),
         if (auctionEndsAt != null) 'auctionEndsAt': auctionEndsAt!.toUtc().toIso8601String(),
         if (invites.isNotEmpty) 'invites': [for (final i in invites) i.toJson()],
         if (viewerInvite != null) 'viewerInvite': viewerInvite!.toJson(),
@@ -579,6 +586,9 @@ class StudioEvent {
       visibility: json['visibility'] as String?,
       rescheduledAt: _date(json['rescheduledAt']),
       rescheduleMessage: json['rescheduleMessage'] as String?,
+      viewerCancellation: json['viewerCancellation'] is Map<String, dynamic>
+          ? EventCancellation.fromJson(json['viewerCancellation'] as Map<String, dynamic>)
+          : null,
       auctionEndsAt: _date(json['auctionEndsAt']),
       invites: (json['invites'] as List?)
               ?.whereType<Map<String, dynamic>>()
@@ -1170,4 +1180,22 @@ class EventWaitlist {
         heldUntil: DateTime.tryParse((json['held'] as Map<String, dynamic>?)?['until'] as String? ?? '')?.toLocal(),
         waitingCount: (json['waitingCount'] as num?)?.toInt(),
       );
+}
+
+/// What a cancelled event gives back to someone who held tickets for it (`EvCancelled`):
+/// the refund on its way, or, for a free event, just their spot.
+class EventCancellation {
+  const EventCancellation({required this.refundCents, required this.free});
+
+  final int refundCents;
+
+  /// Every ticket they held was free: "Your spot was cancelled".
+  final bool free;
+
+  factory EventCancellation.fromJson(Map<String, dynamic> json) => EventCancellation(
+    refundCents: (json['refundCents'] as num?)?.toInt() ?? 0,
+    free: json['free'] as bool? ?? false,
+  );
+
+  Map<String, dynamic> toJson() => {'refundCents': refundCents, 'free': free};
 }

@@ -531,8 +531,17 @@ class EventListRow extends StatelessWidget {
                       style: StudioType.label13(color: c.textSecondary),
                     ),
                     const SizedBox(height: 4),
-                    Text(
-                      eventCardWhen(event, now),
+                    // `EvCancelled`: Past events marks one that was called off.
+                    Text.rich(
+                      TextSpan(
+                        text: eventCardWhen(event, now),
+                        children: [
+                          if (event.isCancelled) ...[
+                            const TextSpan(text: ' · '),
+                            TextSpan(text: 'Cancelled', style: TextStyle(color: c.alert)),
+                          ],
+                        ],
+                      ),
                       style: StudioType.mono(11, color: c.textPrimary),
                     ),
                   ],

@@ -200,7 +200,20 @@ class EventHero extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(event.kicker, style: StudioType.mono(11, color: white).copyWith(letterSpacing: 0.5)),
+                // `EvCancelled`: CANCELLED in red beside the category.
+                Text.rich(
+                  TextSpan(
+                    text: event.kicker,
+                    children: [
+                      if (event.isCancelled) ...[
+                        const TextSpan(text: ' · '),
+                        TextSpan(text: 'CANCELLED', style: TextStyle(color: context.studio.alert)),
+                      ],
+                    ],
+                  ),
+                  key: const ValueKey('event-kicker'),
+                  style: StudioType.mono(11, color: white).copyWith(letterSpacing: 0.5),
+                ),
                 const SizedBox(height: 4),
                 Text(
                   event.title,
@@ -219,7 +232,17 @@ class EventHero extends StatelessWidget {
                   Text(event.venue, style: StudioType.sans(14, color: white)),
                 ],
                 const SizedBox(height: 4),
-                Text(event.scheduleLine, style: StudioType.mono(12, color: white)),
+                // A cancelled event's date is crossed out, in grey.
+                Text(
+                  event.scheduleLine,
+                  key: const ValueKey('event-schedule'),
+                  style: event.isCancelled
+                      ? StudioType.mono(12, color: const Color(0xFF8E8E8E)).copyWith(
+                          decoration: TextDecoration.lineThrough,
+                          decorationColor: const Color(0xFF8E8E8E),
+                        )
+                      : StudioType.mono(12, color: white),
+                ),
               ],
             ),
           ),
@@ -673,6 +696,92 @@ class EventShowWorkRow extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// What the bottom bar becomes on a cancelled event (`EvCancelled`): a red notice, the "!" in
+/// a 22 circle (1.5 alert) beside "This event was cancelled" 15/500 alert and, for someone who
+/// held tickets, the refund on its way (13 Graphite, 1.45), "Your spot was cancelled." for a
+/// free event; then Browse events, outlined, 52 tall. On the page background with a Line on
+/// top, 16 20 30 padding.
+class EventCancelledBar extends StatelessWidget {
+  const EventCancelledBar({super.key, required this.event, required this.onBrowse});
+
+  final StudioEvent event;
+  final VoidCallback onBrowse;
+
+  /// The line under the title, or null for someone who held nothing.
+  static String? detailFor(StudioEvent event) {
+    final c = event.viewerCancellation;
+    if (c == null) return null;
+    if (c.free) return 'Your spot was cancelled.';
+    if (c.refundCents <= 0) return null;
+    return 'Your ${formatMoney(c.refundCents)} refund is on its way. It can take 5 to 10 days.';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.studio;
+    final detail = detailFor(event);
+    final safe = MediaQuery.viewPaddingOf(context).bottom;
+    return Container(
+      key: const ValueKey('event-cancelled-bar'),
+      padding: EdgeInsets.fromLTRB(20, 16, 20, safe > 0 ? safe : 30),
+      decoration: BoxDecoration(
+        color: c.background,
+        border: Border(top: BorderSide(color: c.line)),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Semantics(
+            container: true,
+            liveRegion: true,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 22,
+                  height: 22,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(color: c.alert, width: 1.5),
+                  ),
+                  child: ExcludeSemantics(
+                    child: Text('!', style: StudioType.sans(12, weight: FontWeight.w600, color: c.alert)),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'This event was cancelled',
+                        style: StudioType.sans(15, weight: StudioType.medium, color: c.alert),
+                      ),
+                      if (detail != null) ...[
+                        const SizedBox(height: 3),
+                        Text(detail, style: StudioType.sans(13, height: 1.45, color: c.textSecondary)),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
+          StudioButton(
+            label: 'Browse events',
+            variant: StudioButtonVariant.outline,
+            height: 52,
+            onPressed: onBrowse,
+          ),
+        ],
+      ),
     );
   }
 }
