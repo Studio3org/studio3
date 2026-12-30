@@ -90,8 +90,14 @@ class NotificationService {
     await CacheService.instance.invalidate('notifications.unreadCount');
   }
 
-  Future<void> markAllRead() async {
-    await _api.post('/api/notifications/read-all', auth: true);
+  /// Marks Activity read. With [before] (the newest row on screen), only what was created by
+  /// then, so one that lands meanwhile stays unread (an older server marks everything).
+  Future<void> markAllRead({DateTime? before}) async {
+    await _api.post(
+      '/api/notifications/read-all',
+      body: before == null ? null : {'before': before.toUtc().toIso8601String()},
+      auth: true,
+    );
     await CacheService.instance.invalidate('notifications.list');
     await CacheService.instance.invalidate('notifications.unreadCount');
   }

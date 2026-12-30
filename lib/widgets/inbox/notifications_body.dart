@@ -41,11 +41,21 @@ import 'follow_requests_row.dart';
 /// green), the time in Mono, and for a like, save or comment the piece on the right.
 /// Tapping a row marks it read and opens the piece, Scene, profile or order.
 ///
+/// Unread rows sit on a faint shade (Surface: a touch darker than the page in light, lighter
+/// in dark), as on Instagram. Opening Activity marks what is on screen seen on the server but
+/// leaves the shade until the next refresh, so you can still tell what is new.
+///
 /// Above everything, when people are waiting to follow a private account, the Follow requests
 /// row (as on Instagram; the user's call, 2026-11-08): the newest requester's photo with a count
 /// bubble, opening the list. There is no Requests tab.
 class NotificationsBody extends StatefulWidget {
-  const NotificationsBody({super.key, this.onLiveNotification, this.debugItems, this.debugRequests});
+  const NotificationsBody({
+    super.key,
+    this.onLiveNotification,
+    this.debugItems,
+    this.debugRequests,
+    this.debugMarkSeen,
+  });
 
   /// Fired when a live `notification:new` arrives (so parent can bump badge).
   final VoidCallback? onLiveNotification;
@@ -57,6 +67,10 @@ class NotificationsBody extends StatefulWidget {
   /// Follow requests to show instead of loading them, for tests.
   @visibleForTesting
   final List<FollowRequest>? debugRequests;
+
+  /// Stands in for marking Activity seen on the server, for tests.
+  @visibleForTesting
+  final Future<void> Function(DateTime before)? debugMarkSeen;
 
   @override
   State<NotificationsBody> createState() => NotificationsBodyState();
@@ -88,6 +102,7 @@ class NotificationsBodyState extends State<NotificationsBody> {
       _items.addAll(debug);
       _requests = _newestFirst(widget.debugRequests ?? const []);
       _loading = false;
+      _markSeen();
       return;
     }
     ConnectivityService.instance.addReconnectHook(_onReconnected);
@@ -217,6 +232,7 @@ class NotificationsBodyState extends State<NotificationsBody> {
         _loadingMore = false;
         _showOfflineState = _items.isEmpty && !ConnectivityService.instance.isOnline;
       });
+      if (!append) _markSeen();
     } catch (_) {
       if (!mounted) return;
       setState(() {
@@ -226,6 +242,21 @@ class NotificationsBodyState extends State<NotificationsBody> {
         _showOfflineState = _items.isEmpty && !ConnectivityService.instance.isOnline;
       });
     }
+  }
+
+  /// Instagram's way: what is on screen counts as seen once Activity shows it. The server marks
+  /// it read (up to the newest row, so one that lands meanwhile stays unread) and the inbox
+  /// badge clears, but the rows keep their shade until the next refresh.
+  void _markSeen() {
+    // Rows given by a test reach the server only through its stand-in.
+    if (widget.debugItems != null && widget.debugMarkSeen == null) return;
+    final unread = _items.where((n) => !n.read);
+    if (unread.isEmpty) return;
+    final newest = unread.map((n) => n.createdAt).reduce((a, b) => a.isAfter(b) ? a : b);
+    final mark = widget.debugMarkSeen ?? (before) => NotificationService.instance.markAllRead(before: before);
+    mark(newest).catchError((_) {
+      // Next time, then.
+    });
   }
 
   void _onScroll() {
@@ -307,13 +338,14 @@ class NotificationsBodyState extends State<NotificationsBody> {
       child: ListView(
         controller: _scrollController,
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+        // Rows run edge to edge so an unread one's shade does; everything else sits 20 in.
+        padding: const EdgeInsets.only(bottom: 24),
         children: [
-          ?requestsRow,
+          if (requestsRow != null) Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: requestsRow),
           for (final entry in groups.entries)
             if (entry.value.isNotEmpty) ...[
               Padding(
-                padding: const EdgeInsets.only(top: 18, bottom: 2),
+                padding: const EdgeInsets.fromLTRB(20, 18, 20, 2),
                 child: Text(
                   entry.key.toUpperCase(),
                   style: StudioType.mono(
@@ -614,7 +646,8 @@ abstract final class ActivityThumbs {
   }
 }
 
-/// One Activity row: 12 vertical padding, 12 gap, 1 px Line under.
+/// One Activity row: 12 vertical padding, 12 gap, 1 px Line under, 20 in from the edges.
+/// Unread, the whole width sits on Surface.
 class ActivityRow extends StatelessWidget {
   const ActivityRow({super.key, required this.item, required this.now, required this.onTap});
 
@@ -639,53 +672,54 @@ class ActivityRow extends StatelessWidget {
       child: GestureDetector(
         onTap: onTap,
         behavior: HitTestBehavior.opaque,
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          decoration: BoxDecoration(border: Border(bottom: BorderSide(color: c.line))),
-          child: Row(
-            children: [
-              if (look.lead == _Lead.piece)
-                _PieceThumb(item: item, width: 40, height: 53)
-              else if (look.lead == _Lead.people)
-                _AvatarStack(item: item)
-              else
-                StudioAvatar(url: item.actorAvatarUrl, size: 40),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (status != null) ...[
-                      Text(
-                        status,
-                        style: StudioType.caption12(
-                          color: status == 'Now listed' ? c.positive : c.alert,
-                        ).copyWith(fontWeight: StudioType.medium),
+        child: ColoredBox(
+          key: unread ? const ValueKey('activity-unread') : null,
+          color: unread ? c.surface : Colors.transparent,
+          child: Container(
+            margin: const EdgeInsets.symmetric(horizontal: 20),
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            decoration: BoxDecoration(
+              border: Border(bottom: BorderSide(color: c.line)),
+            ),
+            child: Row(
+              children: [
+                if (look.lead == _Lead.piece)
+                  _PieceThumb(item: item, width: 40, height: 53)
+                else if (look.lead == _Lead.people)
+                  _AvatarStack(item: item)
+                else
+                  StudioAvatar(url: item.actorAvatarUrl, size: 40),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (status != null) ...[
+                        Text(
+                          status,
+                          style: StudioType.caption12(
+                            color: status == 'Now listed' ? c.positive : c.alert,
+                          ).copyWith(fontWeight: StudioType.medium),
+                        ),
+                        const SizedBox(height: 3),
+                      ],
+                      Text.rich(
+                        TextSpan(
+                          children: [
+                            for (final (text, strong) in activityLine(item))
+                              TextSpan(text: text, style: strong ? bold : null),
+                          ],
+                        ),
+                        style: base,
                       ),
                       const SizedBox(height: 3),
+                      Text(activityTime(item.createdAt, now), style: StudioType.mono11(color: c.textTertiary)),
                     ],
-                    Text.rich(
-                      TextSpan(
-                        children: [
-                          for (final (text, strong) in activityLine(item))
-                            TextSpan(text: text, style: strong ? bold : null),
-                        ],
-                      ),
-                      style: base,
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      activityTime(item.createdAt, now),
-                      style: StudioType.mono11(color: c.textTertiary),
-                    ),
-                  ],
+                  ),
                 ),
-              ),
-              if (look.trailingPiece) ...[
-                const SizedBox(width: 12),
-                _PieceThumb(item: item, width: 34, height: 45),
+                if (look.trailingPiece) ...[const SizedBox(width: 12), _PieceThumb(item: item, width: 34, height: 45)],
               ],
-            ],
+            ),
           ),
         ),
       ),

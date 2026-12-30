@@ -447,6 +447,61 @@ void main() {
     expect(find.text('0'), findsNothing);
   });
 
+  // Instagram's look and rule (the user's call, 30 Dec 2026): unread rows sit on a faint shade
+  // across the whole width; opening Activity marks them seen, and the shade goes on refresh.
+  for (final dark in [false, true]) {
+    final c = dark ? StudioColors.dark : StudioColors.light;
+    testWidgets('unread rows on Surface edge to edge, read ones on the page (${dark ? 'dark' : 'light'})', (tester) async {
+      setBoardViewport(tester);
+      final seen = <DateTime>[];
+      final items = [
+        _n('follow', actor: 'Amara Osei', targetType: 'user', ago: const Duration(minutes: 5)),
+        _n('like', actor: 'Kai', targetType: 'piece', targetId: 'p1', ago: const Duration(minutes: 30)),
+        _n('save', actor: 'Daisy', targetType: 'piece', targetId: 'p2', ago: const Duration(hours: 3), read: true),
+      ];
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: dark ? AppTheme.dark : AppTheme.light,
+          home: Scaffold(
+            body: NotificationsBody(
+              debugItems: items,
+              debugMarkSeen: (before) async => seen.add(before),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      final shaded = find.byKey(const ValueKey('activity-unread'));
+      expect(shaded, findsNWidgets(2));
+      for (final box in tester.widgetList<ColoredBox>(shaded)) {
+        expect(box.color, c.surface);
+      }
+      expect(tester.getSize(shaded.first).width, tester.getSize(find.byType(NotificationsBody)).width);
+      // Seen up to the newest unread row, once; the shade stays until the next refresh.
+      expect(seen, [items.first.createdAt]);
+      await tester.pump(const Duration(seconds: 1));
+      expect(shaded, findsNWidgets(2));
+    });
+  }
+
+  testWidgets('nothing unread: nothing to mark seen', (tester) async {
+    final seen = <DateTime>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: Scaffold(
+          body: NotificationsBody(
+            debugItems: [_n('follow', actor: 'Amara Osei', targetType: 'user', read: true)],
+            debugMarkSeen: (before) async => seen.add(before),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(seen, isEmpty);
+    expect(find.byKey(const ValueKey('activity-unread')), findsNothing);
+  });
+
   testWidgets('golden: NotifActivity', (tester) async {
     setBoardViewport(tester);
     await tester.pumpWidget(
