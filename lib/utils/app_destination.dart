@@ -1,21 +1,28 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../models/feed_preview_item.dart';
 import '../screens/inbox_page.dart' show InboxTab;
 import '../screens/event_detail_page.dart';
 import '../screens/order_detail_page.dart';
+import '../screens/reels_page.dart';
 import '../screens/seller/seller_setup_flow.dart';
 import '../models/feed_item.dart';
 import '../screens/series_view_page.dart';
 import '../screens/auction_flow.dart' show openAuctionOutcome;
 import '../screens/conversation_thread_page.dart';
+import '../screens/follow_list_page.dart';
+import '../screens/follow_requests_page.dart';
 import '../services/auth_session.dart';
 import '../services/chat_service.dart';
 import '../widgets/inbox/notifications_body.dart' show kAuctionOutcomeTypes;
 import '../services/piece_service.dart';
 import '../services/post_service.dart';
+import '../widgets/piece_detail/piece_comment_sheet.dart';
 import '../widgets/piece_detail/shipping_quote_ready.dart';
 import 'explore_detail_route.dart';
+import 'piece_page_route.dart';
 import 'profile_navigation.dart';
 import 'reels_route.dart';
 
@@ -31,7 +38,24 @@ import 'reels_route.dart';
 /// They share a resolver so a destination added for one is reachable from all three. The QR
 /// codes in the event flow arrive as deep links and land here too, which is the reason this
 /// is keyed on a type and an id rather than on a URL: a notification has no URL to give.
-enum AppDestinationType { piece, scene, series, order, event, profile, conversation, payoutSetup, activity, unknown }
+enum AppDestinationType {
+  piece,
+  scene,
+  series,
+  order,
+  event,
+  profile,
+  conversation,
+  payoutSetup,
+  activity,
+
+  /// Follow requests (Instagram's: a request opens the list to approve it, not the person).
+  followRequests,
+
+  /// The followers of [AppDestination.id] (a username): a bundled "… and 4 others followed you".
+  followers,
+  unknown,
+}
 
 class AppDestination {
   const AppDestination(this.type, [this.id, this.asSeller = false]);
@@ -45,7 +69,10 @@ class AppDestination {
 
   bool get isKnown => type != AppDestinationType.unknown && (id != null || !_needsId);
 
-  bool get _needsId => type != AppDestinationType.payoutSetup && type != AppDestinationType.activity;
+  bool get _needsId =>
+      type != AppDestinationType.payoutSetup &&
+      type != AppDestinationType.activity &&
+      type != AppDestinationType.followRequests;
 
   /// `shipping_quote_ready` (FRONTEND_HANDOFF 8.3): the quote to reopen checkout on; the piece
   /// is [id]. Null for everything else.
@@ -54,6 +81,9 @@ class AppDestination {
   /// An auction result push (`auction_won`, `auction_payment_failed`, …): opens the result
   /// screen, as the inbox row does, rather than the bare piece. Null for everything else.
   String? get auctionOutcomeType => null;
+
+  /// A comment on a piece or Scene: open it with the comments over it, as Instagram does.
+  bool get openComments => false;
 
   /// From a notification's `targetType` / `targetId`, as the server sends them.
   ///
@@ -82,6 +112,12 @@ class AppDestination {
     }
     if (type != null && kAuctionOutcomeTypes.contains(type) && targetType == 'piece' && (targetId ?? '').isNotEmpty) {
       return AuctionOutcomeDestination(targetId!, type);
+    }
+    if (type == 'follow_request') return const AppDestination(AppDestinationType.followRequests);
+    if (type == 'comment' && (targetId ?? '').isNotEmpty) {
+      if (targetType == 'piece') return CommentsDestination(AppDestinationType.piece, targetId!);
+      if (targetType == 'post' || targetType == 'scene')
+        return CommentsDestination(AppDestinationType.scene, targetId!);
     }
     if (targetType == 'user') {
       final handle = actorUsername?.trim();
@@ -146,6 +182,14 @@ class ShippingQuoteDestination extends AppDestination {
   String get quoteId => _quoteId;
 }
 
+/// A comment notification: the piece or Scene, then its comments.
+class CommentsDestination extends AppDestination {
+  const CommentsDestination(super.type, String super.id);
+
+  @override
+  bool get openComments => true;
+}
+
 class AuctionOutcomeDestination extends AppDestination {
   const AuctionOutcomeDestination(String pieceId, this._type) : super(AppDestinationType.piece, pieceId);
 
@@ -167,9 +211,9 @@ Future<void> openDestination(BuildContext context, AppDestination destination) a
     case AppDestinationType.piece when destination.auctionOutcomeType != null:
       await openAuctionOutcome(context, pieceId: destination.id!, type: destination.auctionOutcomeType!);
     case AppDestinationType.piece:
-      await _openPiece(context, destination.id!);
+      await _openPiece(context, destination.id!, comments: destination.openComments);
     case AppDestinationType.scene:
-      await _openScene(context, destination.id!);
+      await _openScene(context, destination.id!, comments: destination.openComments);
     case AppDestinationType.series:
       Navigator.push<void>(context, MaterialPageRoute<void>(builder: (_) => SeriesViewPage(seriesId: destination.id!)));
     case AppDestinationType.order:
@@ -188,30 +232,102 @@ Future<void> openDestination(BuildContext context, AppDestination destination) a
     case AppDestinationType.activity:
       // The daily saves-and-follows summary (BACKEND_CHANGES B7): the Activity list.
       Navigator.pushNamed(context, '/inbox', arguments: InboxTab.notifications);
+    case AppDestinationType.followRequests:
+      await Navigator.push<void>(context, MaterialPageRoute<void>(builder: (_) => const FollowRequestsPage()));
+    case AppDestinationType.followers:
+      await Navigator.push<void>(
+        context,
+        MaterialPageRoute<void>(builder: (_) => FollowListPage(username: destination.id!)),
+      );
     case AppDestinationType.unknown:
       break;
   }
 }
 
-Future<void> _openPiece(BuildContext context, String id) async {
+Future<void> _openPiece(BuildContext context, String id, {bool comments = false}) async {
   try {
     final piece = await PieceService.instance.getById(id);
     if (!context.mounted) return;
-    await openPieceDetailPreview(context, FeedPreviewItem.fromPieceSummary(piece));
+    final preview = FeedPreviewItem.fromPieceSummary(piece);
+    if (!comments) return await openPieceDetailPreview(context, preview);
+    await _pushWithComments(
+      context,
+      PiecePageRoute<void>(page: pieceDetailPageFor(preview)),
+      contentId: id,
+      isScene: false,
+      commentCount: piece.commentCount,
+      artistUsername: piece.authorUsername,
+    );
   } catch (_) {
     // Deleted, delisted, or unreachable. Ignore rather than crash navigation from a stale
     // link or a notification about a piece that has since gone.
   }
 }
 
-Future<void> _openScene(BuildContext context, String id) async {
+Future<void> _openScene(BuildContext context, String id, {bool comments = false}) async {
   try {
     final post = await PostService.instance.getById(id);
     if (!context.mounted) return;
-    await openScenes(context, FeedItem.post(post));
+    if (!comments) return await openScenes(context, FeedItem.post(post));
+    // Just this Scene, as Instagram opens the one post a comment is on.
+    await _pushWithComments(
+      context,
+      MaterialPageRoute<void>(builder: (_) => ReelsPage(initialIndex: 0, initialItems: [FeedItem.post(post)])),
+      contentId: id,
+      isScene: true,
+      commentCount: post.commentCount,
+      artistUsername: post.authorUsername,
+      commentsOff: post.commentsOff,
+    );
   } catch (_) {
     // Deleted or unreachable: stay put, as for a piece.
   }
+}
+
+/// Pushes [route] and, once it has slid in, the comments sheet over it (a comment
+/// notification). Done when the page is closed.
+Future<void> _pushWithComments(
+  BuildContext context,
+  ModalRoute<void> route, {
+  required String contentId,
+  required bool isScene,
+  int? commentCount,
+  String? artistUsername,
+  bool commentsOff = false,
+}) async {
+  final closed = Navigator.of(context).push(route);
+  await _shown(route);
+  final over = route.subtreeContext;
+  if (route.isCurrent && over != null && over.mounted) {
+    unawaited(
+      PieceCommentSheet.show(
+        over,
+        contentId: contentId,
+        isScene: isScene,
+        commentCount: commentCount,
+        artistUsername: artistUsername,
+        commentsOff: commentsOff,
+        overMedia: isScene,
+      ),
+    );
+  }
+  await closed;
+}
+
+/// When [route]'s entrance animation has finished (or it was taken away first).
+Future<void> _shown(ModalRoute<void> route) {
+  final animation = route.animation;
+  if (animation == null || animation.status == AnimationStatus.completed) return Future.value();
+  final done = Completer<void>();
+  void listen(AnimationStatus status) {
+    if (status == AnimationStatus.completed || status == AnimationStatus.dismissed) {
+      animation.removeStatusListener(listen);
+      if (!done.isCompleted) done.complete();
+    }
+  }
+
+  animation.addStatusListener(listen);
+  return done.future;
 }
 
 /// A chat push carries only the conversation id: load the thread for the other person's

@@ -142,4 +142,26 @@ void main() {
       );
     });
   });
+
+  // Instagram's routing for social pushes (the user's call, 30 Dec 2026).
+  group('social pushes', () {
+    test('a follow request opens Follow requests, not the person', () {
+      final d = PushRouterService.destinationFor({'type': 'follow_request', 'targetType': 'user', 'targetId': 'u1', 'actorUsername': 'kai'});
+      expect((d.type, d.isKnown), (AppDestinationType.followRequests, true));
+    });
+
+    test('a follow opens the person', () {
+      final d = PushRouterService.destinationFor({'type': 'follow', 'targetType': 'user', 'targetId': 'u1', 'actorUsername': 'kai'});
+      expect((d.type, d.id), (AppDestinationType.profile, 'kai'));
+    });
+
+    test('a comment opens the piece or Scene with its comments; a like, without', () {
+      final piece = PushRouterService.destinationFor({'type': 'comment', 'targetType': 'piece', 'targetId': 'p1'});
+      expect((piece.type, piece.id, piece.openComments), (AppDestinationType.piece, 'p1', true));
+      final scene = PushRouterService.destinationFor({'type': 'comment', 'targetType': 'post', 'targetId': 's1'});
+      expect((scene.type, scene.id, scene.openComments), (AppDestinationType.scene, 's1', true));
+      final like = PushRouterService.destinationFor({'type': 'like', 'targetType': 'post', 'targetId': 's1'});
+      expect((like.type, like.openComments), (AppDestinationType.scene, false));
+    });
+  });
 }

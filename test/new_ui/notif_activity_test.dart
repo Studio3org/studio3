@@ -8,6 +8,7 @@ import 'package:studio3/models/notification_item.dart';
 import 'package:studio3/screens/follow_requests_page.dart';
 import 'package:studio3/theme/app_theme.dart';
 import 'package:studio3/theme/studio_colors.dart';
+import 'package:studio3/utils/app_destination.dart';
 import 'package:studio3/widgets/inbox/notifications_body.dart';
 import 'package:studio3/widgets/studio/studio_avatar.dart';
 import 'package:studio3/widgets/studio/studio_tab_bar.dart';
@@ -500,6 +501,43 @@ void main() {
     await tester.pump();
     expect(seen, isEmpty);
     expect(find.byKey(const ValueKey('activity-unread')), findsNothing);
+  });
+
+  // Where a tap goes, as on Instagram (the user's call, 30 Dec 2026).
+  test('a follow opens the person; several followers, your followers; a request, Follow requests', () {
+    final one = notificationDestination(_n('follow', actor: 'Amara Osei', targetType: 'user', targetId: 'u1'), myUsername: 'me');
+    expect((one.type, one.id), (AppDestinationType.profile, 'amaraosei'));
+    final accepted = notificationDestination(
+      _n('follow', actor: 'Kai', targetType: 'user', payload: {'accepted': true, 'count': 3}),
+      myUsername: 'me',
+    );
+    expect((accepted.type, accepted.id), (AppDestinationType.profile, 'kai'));
+    final many = notificationDestination(
+      _n('follow', actor: 'Cedric Okafor', targetType: 'user', payload: {'count': 5}),
+      myUsername: 'me',
+    );
+    expect((many.type, many.id), (AppDestinationType.followers, 'me'));
+    final request = notificationDestination(_n('follow_request', actor: 'Kai', targetType: 'user'), myUsername: 'me');
+    expect((request.type, request.isKnown), (AppDestinationType.followRequests, true));
+    // An old follow with no target still opens the person.
+    final bare = notificationDestination(_n('follow', actor: 'Kai'), myUsername: 'me');
+    expect((bare.type, bare.id), (AppDestinationType.profile, 'kai'));
+  });
+
+  test('a like or save opens the piece or Scene; a comment opens it with the comments', () {
+    AppDestination d(NotificationItem n) => notificationDestination(n, myUsername: 'me');
+    final like = d(_n('like', actor: 'Kai', targetType: 'piece', targetId: 'p1'));
+    expect((like.type, like.id, like.openComments), (AppDestinationType.piece, 'p1', false));
+    final save = d(_n('save', actor: 'Kai', targetType: 'post', targetId: 's1'));
+    expect((save.type, save.id, save.openComments), (AppDestinationType.scene, 's1', false));
+    final onPiece = d(_n('comment', actor: 'Kai', targetType: 'piece', targetId: 'p1'));
+    expect((onPiece.type, onPiece.id, onPiece.openComments), (AppDestinationType.piece, 'p1', true));
+    final onScene = d(_n('comment', actor: 'Kai', targetType: 'post', targetId: 's1'));
+    expect((onScene.type, onScene.id, onScene.openComments), (AppDestinationType.scene, 's1', true));
+    final event = d(_n('event_reminder', targetType: 'event', targetId: 'e1'));
+    expect((event.type, event.id), (AppDestinationType.event, 'e1'));
+    final sale = d(_n('sale', actor: 'Jordan Lee', targetType: 'order', targetId: 'o1'));
+    expect((sale.type, sale.id, sale.asSeller), (AppDestinationType.order, 'o1', true));
   });
 
   testWidgets('golden: NotifActivity', (tester) async {

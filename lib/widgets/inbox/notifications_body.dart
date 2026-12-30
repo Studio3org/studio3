@@ -1,14 +1,11 @@
 import 'package:flutter/material.dart';
 
-import '../../models/feed_item.dart';
-import '../../models/feed_preview_item.dart';
 import '../../models/follow_request.dart';
 import '../../models/notification_item.dart';
 import '../../models/studio_event.dart';
-import '../../screens/auction_flow.dart';
 import '../../screens/event_invites_page.dart';
 import '../../screens/follow_requests_page.dart';
-import '../../screens/order_detail_page.dart';
+import '../../services/auth_session.dart';
 import '../../services/chat_socket_service.dart';
 import '../../services/connectivity_service.dart';
 import '../../services/event_service.dart';
@@ -21,16 +18,13 @@ import '../../services/social_service.dart';
 import '../../theme/studio_colors.dart';
 import '../../theme/studio_type.dart';
 import '../../utils/app_destination.dart';
-import '../../utils/explore_detail_route.dart';
 import '../../utils/money_format.dart';
-import '../../utils/profile_navigation.dart';
 import '../feed_skeleton.dart';
 import '../home_feed/home_feed_widgets.dart';
 import '../offline_state.dart';
 import '../studio/studio_avatar.dart';
 import '../studio/studio_empty_state.dart';
 import '../../utils/app_clock.dart';
-import '../piece_detail/shipping_quote_ready.dart';
 import 'follow_requests_row.dart';
 
 /// The Inbox's Activity tab (`NotifActivity`, with the in-app looks of `NotifCatalog`).
@@ -39,7 +33,7 @@ import 'follow_requests_row.dart';
 /// person (40 round), the line (unread 500 Ink; read 400 grey with names and titles 500
 /// Ink), a status word where the catalog gives one (Outbid / Ending soon red, Now listed
 /// green), the time in Mono, and for a like, save or comment the piece on the right.
-/// Tapping a row marks it read and opens the piece, Scene, profile or order.
+/// Tapping a row marks it read and opens what it is about ([notificationDestination]).
 ///
 /// Unread rows sit on a faint shade (Surface: a touch darker than the page in light, lighter
 /// in dark), as on Instagram. Opening Activity marks what is on screen seen on the server but
@@ -563,48 +557,38 @@ bool isSellerOrderNotice(NotificationItem n) =>
     (n.message ?? '').contains('your sale') ||
     n.payload.containsKey('reason');
 
+/// Where an Activity row goes, as Instagram routes them: a follow opens the person (several
+/// new followers, your followers list); a follow request, Follow requests; a like or save, the
+/// piece or Scene; a comment, the piece or Scene with its comments open; an order, an event or
+/// a series, that page. Push taps go the same way ([AppDestination.fromTarget]).
+AppDestination notificationDestination(NotificationItem n, {String? myUsername}) {
+  final me = myUsername ?? AuthSession.instance.user?.username;
+  if (n.type == 'follow' && n.count > 1 && n.payload['accepted'] != true && me != null && me.isNotEmpty) {
+    return AppDestination(AppDestinationType.followers, me);
+  }
+  final destination = AppDestination.fromTarget(
+    n.targetType,
+    n.targetId,
+    actorUsername: n.actorUsername,
+    asSeller: isSellerOrderNotice(n),
+    type: n.type,
+    quoteId: n.payload['quoteId'] as String?,
+  );
+  if (!destination.isKnown && n.type == 'follow') {
+    return AppDestination.fromTarget('user', null, actorUsername: n.actorUsername);
+  }
+  return destination;
+}
+
 Future<void> openNotificationTarget(BuildContext context, NotificationItem n) async {
-  final id = n.targetId;
   try {
-    switch (n.targetType) {
-      case 'piece' when id != null && kAuctionOutcomeTypes.contains(n.type):
-        await openAuctionOutcome(context, pieceId: id, type: n.type);
-      // A hand-priced shipping quote is ready (FRONTEND_HANDOFF 8.3): checkout on it.
-      case 'piece' when id != null && n.type == 'shipping_quote_ready' && n.payload['quoteId'] is String:
-        await openShippingQuoteReady(context, pieceId: id, quoteId: n.payload['quoteId'] as String);
-      case 'piece':
-        if (id == null) return;
-        final piece = await PieceService.instance.getByIdCached(id);
-        if (!context.mounted) return;
-        await openPieceDetailPreview(context, FeedPreviewItem.fromPieceSummary(piece));
-      case 'post':
-        if (id == null) return;
-        final post = await PostService.instance.getById(id);
-        if (!context.mounted) return;
-        await openExploreDetail(context, FeedItem.post(post));
-      // The order itself, as its side sees it (FRONTEND_HANDOFF 2.2); the list without an id.
-      case 'order' when id != null:
-        await Navigator.of(context).push<void>(
-          MaterialPageRoute<void>(builder: (_) => OrderDetailPage(orderId: id, isSeller: isSellerOrderNotice(n))),
-        );
-      case 'order':
-        await Navigator.of(context).pushNamed(isSellerOrderNotice(n) ? '/sales' : '/orders');
-      case 'user':
-        openUserProfile(context, n.actorUsername);
-      // Events and series open through the shared destination router (restored from
-      // before commit 76f4ef9), as push notifications do.
-      case 'event' || 'series':
-        final destination = AppDestination.fromTarget(
-          n.targetType,
-          id,
-          actorUsername: n.actorUsername,
-        );
-        if (destination.isKnown) await openDestination(context, destination);
-      default:
-        if (n.actorUsername != null && (n.type == 'follow' || n.type == 'follow_request')) {
-          openUserProfile(context, n.actorUsername);
-        }
+    // An order notice without an order: the list, as its side sees it.
+    if (n.targetType == 'order' && (n.targetId ?? '').isEmpty) {
+      await Navigator.of(context).pushNamed(isSellerOrderNotice(n) ? '/sales' : '/orders');
+      return;
     }
+    final destination = notificationDestination(n);
+    if (destination.isKnown) await openDestination(context, destination);
   } catch (_) {
     // The piece or Scene may be gone; the row stays read.
   }
