@@ -448,11 +448,77 @@ void main() {
       ),
     );
     await tester.pump();
-    expect(find.text('0 of 2 checked in'), findsOneWidget);
+    expect(find.text('0 OF 2 CHECKED IN'), findsOneWidget);
     await tester.enterText(find.byType(TextField), 'jo');
     await tester.pump();
     expect(find.text('Jo Park'), findsOneWidget);
     expect(find.text('Max'), findsNothing);
+  });
+
+  testWidgets('Guest list: one row per guest, their tickets, chips and Who is here', (tester) async {
+    setBoardViewport(tester);
+    final inAt = DateTime(2037, 11, 21, 20, 14);
+    await tester.pumpWidget(
+      _app(
+        HostGuestListPage(
+          event: _event(),
+          debugGuests: EventGuestList(
+            guests: [
+              const CheckInTicket(id: 'a1', holderUsername: 'daisy', holderName: 'Daisy Smith', ticketTypeName: 'VIP'),
+              const CheckInTicket(id: 'a2', holderUsername: 'daisy', holderName: 'Daisy Smith', ticketTypeName: 'VIP'),
+              CheckInTicket(id: 'b1', holderUsername: 'leo', holderName: 'Leo Hart', ticketTypeName: 'General Admission', status: 'checked_in', checkedInAt: inAt),
+              CheckInTicket(id: 'c1', holderUsername: 'ana', holderName: 'Ana Ruiz', ticketTypeName: 'VIP', status: 'checked_in', checkedInAt: inAt),
+              const CheckInTicket(id: 'c2', holderUsername: 'ana', holderName: 'Ana Ruiz', ticketTypeName: 'VIP'),
+            ],
+            checkedIn: 2,
+            total: 5,
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('2 OF 5 CHECKED IN'), findsOneWidget);
+    expect(find.text('All 5'), findsOneWidget);
+    expect(find.text('Search by name'), findsOneWidget);
+    // Rows group a guest's tickets; no avatars.
+    expect(find.text('Daisy Smith'), findsOneWidget);
+    expect(find.text('VIP · 2 tickets'), findsOneWidget);
+    expect(find.text('General Admission'), findsOneWidget);
+    expect(find.text('VIP · 1 of 2 here'), findsOneWidget);
+    expect(find.byType(StudioAvatar), findsNothing);
+    // Everyone in: the time they came; otherwise Check in for the first ticket still out.
+    expect(find.text('8:14 PM'), findsOneWidget);
+    expect(find.byKey(const ValueKey('check-in-a1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('check-in-c2')), findsOneWidget);
+    expect(find.byKey(const ValueKey('check-in-b1')), findsNothing);
+
+    await tester.tap(find.text('Not here'));
+    await tester.pump();
+    expect(find.text('Leo Hart'), findsNothing);
+    expect(find.text('Daisy Smith'), findsOneWidget);
+    expect(find.text('Ana Ruiz'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('guest-filter-checkedIn')));
+    await tester.pump();
+    expect(find.text('Daisy Smith'), findsNothing);
+    expect(find.text('Leo Hart'), findsOneWidget);
+    expect(find.text('Ana Ruiz'), findsOneWidget);
+    await tester.tap(find.text('All 5'));
+    await tester.pump();
+
+    // Two tickets out: the sheet asks which came, both ticked to start.
+    await tester.tap(find.byKey(const ValueKey('check-in-a1')));
+    await tester.pumpAndSettle();
+    expect(find.text('Who is here?'), findsOneWidget);
+    expect(_button('Check in 2'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('who-a2')));
+    await tester.pump();
+    expect(_button('Check in 1'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('who-a1')));
+    await tester.pump();
+    expect(
+      tester.widget<StudioButton>(find.descendant(of: find.byType(StudioSheet), matching: _button('Check in'))).onPressed,
+      isNull,
+    );
   });
 
   testWidgets('Your event is live: frame, headline, details, Share and Manage', (tester) async {
