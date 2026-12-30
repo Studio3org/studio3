@@ -85,6 +85,7 @@ app can ship before the backend.
 | [x] | B56 | Medium, style and materials lists on the server: one medium, up to 3 styles, any materials (names only, no brands); "Can't find it? Let us know." and own materials go to the team by email (lists doc; 2026-12-26, branch `feature/piece-term-lists` in both repos) | `PostMedium`, Style, `PostMaterials`, `EditProfile` Mediums | none |
 | [x] | B57 | Home feed and Explore ranked Instagram-style, different each visit; every upcoming event in the home feed after every fifth post; the feed opens on a piece or a Scene (2026-12-28, branch `feature/ranked-feed` in both repos, not committed) | `Main` (home feed), Explore | none (Redis only) |
 | [x] | B58 | A cancelled event, for the guest: `viewerCancellation` (`refundCents`, `free`) on the event for anyone who had a ticket or a spot, and `scope=going` keeps those cancelled events so they move to Past (`EvCancelled`; 2026-12-30, branch `feature/ranked-feed` in both repos) | `EvCancelled`, Your events Past | none |
+| [x] | B59 | Activity marks read what was on screen: `POST /api/notifications/read-all` takes `{"before": <ISO time>}` and leaves anything newer unread (Instagram's seen-on-open; 2026-12-30, branch `feature/ranked-feed` in both repos) | `NotifActivity` | none |
 | [ ] | — | [Server bugs found while building auctions](#server-bugs-found-while-building-auctions) (6 besides B16) | Bidding | — |
 
 The server has to be redeployed for B3–B5 to be live.
@@ -1119,6 +1120,22 @@ stored on the server.
 **Deploy.** Migration `050_scene_extras`.
 
 ---
+
+## B59. Activity marks read what was on screen — Done 2026-12-30 (branch `feature/ranked-feed`)
+
+**Why.** The user's call (30 Dec 2026): Activity should work like Instagram's. Unread rows sit
+on a faint shade; opening Activity counts them as seen (the badge clears), and the shade goes
+on the next refresh. Marking everything read when Activity opens would also mark one that
+lands between loading the list and the mark, which nobody has seen.
+
+- [x] API: `POST /api/notifications/read-all` takes an optional JSON body `{"before": <ISO
+      time>}` and then marks only notifications created by then (the app sends the newest
+      unread row's `createdAt`). No body marks everything, as before; a value that is not a
+      time is a 400 (`notifications_controller._before_param`, `notifications_dao.mark_all_read`).
+- [x] Tests: `tests/unit/test_mark_all_read_before.py` (the WHERE with and without `before`,
+      the body's forms, a bad value).
+
+**Until live.** An older server ignores the body and marks everything read when Activity opens.
 
 ## B58. A cancelled event tells the guest about their refund — Done 2026-12-30 (branch `feature/ranked-feed`)
 
