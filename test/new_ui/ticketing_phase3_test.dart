@@ -470,7 +470,7 @@ void main() {
         _app(EventConfirmedPage(event: rsvp, choice: EventTicketChoice({rsvp.ticketOptions.single: 1}))),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Your 1 ticket is saved here.'), findsOneWidget);
+      expect(find.text('Free. Your 1 spot is saved here and emailed to you.'), findsOneWidget);
       expect(_button('View tickets'), findsOneWidget);
     });
 
