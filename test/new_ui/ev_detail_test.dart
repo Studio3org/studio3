@@ -24,12 +24,16 @@ StudioEvent _event({
   bool ended = false,
   bool cancelled = false,
   bool bare = false,
+  String? reason,
+  EventCancellation? cancellation,
 }) => StudioEvent(
   id: 'ev1',
   title: 'Inside the Mind of an Artist',
   startsAt: ended ? DateTime(2020, 11, 21, 20) : DateTime(2037, 11, 21, 20),
   endsAt: ended ? DateTime(2020, 11, 21, 22) : DateTime(2037, 11, 21, 22),
   status: cancelled ? 'cancelled' : 'published',
+  cancellationReason: reason,
+  viewerCancellation: cancellation,
   category: 'gallery_walk',
   venueName: 'Dec on Dragon',
   address: '1414 Dragon St, Dallas, TX 75201',
@@ -203,12 +207,50 @@ void main() {
     expect(find.text('Work from the show'), findsOneWidget);
   });
 
-  testWidgets('cancelled: the reason line and a disabled bar', (tester) async {
-    setBoardViewport(tester, height: 2340);
-    await tester.pumpWidget(_app(_event(cancelled: true)));
-    await tester.pump();
-    expect(find.text('This event was cancelled.'), findsOneWidget);
-    expect(tester.widget<StudioButton>(_button('Event cancelled')).onPressed, isNull);
+  // `EvCancelled`: the guest's view of a cancelled event.
+  group('cancelled', () {
+    testWidgets('CANCELLED in red after the kicker, the date struck through, the red bar', (tester) async {
+      setBoardViewport(tester, height: 2340);
+      await tester.pumpWidget(_app(_event(cancelled: true)));
+      await tester.pump();
+      final kicker = tester.widget<Text>(find.byKey(const ValueKey('event-kicker')));
+      expect(kicker.textSpan!.toPlainText(), endsWith(' · CANCELLED'));
+      final schedule = tester.widget<Text>(find.byKey(const ValueKey('event-schedule')));
+      expect(schedule.style?.decoration, TextDecoration.lineThrough);
+      expect(find.byType(EventCancelledBar), findsOneWidget);
+      expect(find.text('This event was cancelled'), findsOneWidget);
+      expect(tester.widget<StudioButton>(_button('Browse events')).onPressed, isNotNull);
+      // No reason from the host, no box; no ticket, no refund line.
+      expect(find.byType(EventEndedNote), findsNothing);
+      expect(find.textContaining('refund'), findsNothing);
+      expect(_button('Event cancelled'), findsNothing);
+    });
+
+    testWidgets('a paid ticket: the refund on its way; the host\'s reason in the box', (tester) async {
+      setBoardViewport(tester, height: 2340);
+      final e = _event(
+        cancelled: true,
+        reason: 'The space flooded.',
+        cancellation: const EventCancellation(refundCents: 7412, free: false),
+      );
+      await tester.pumpWidget(_app(e));
+      await tester.pump();
+      expect(find.text('Your \$74.12 refund is on its way. It can take 5 to 10 days.'), findsOneWidget);
+      expect(find.text('From the host: The space flooded.'), findsOneWidget);
+    });
+
+    testWidgets('a free spot: the spot was cancelled; the server\'s stand-in reason is not shown', (tester) async {
+      setBoardViewport(tester, height: 2340);
+      final e = _event(
+        cancelled: true,
+        reason: 'Event cancelled',
+        cancellation: const EventCancellation(refundCents: 0, free: true),
+      );
+      await tester.pumpWidget(_app(e));
+      await tester.pump();
+      expect(find.text('Your spot was cancelled.'), findsOneWidget);
+      expect(find.byType(EventEndedNote), findsNothing);
+    });
   });
 
   testWidgets('sections with nothing in them are left out', (tester) async {

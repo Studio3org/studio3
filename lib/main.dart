@@ -502,6 +502,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       goSaved: _goSaved,
       goExplore: _goExplore,
       goProfile: _goProfile,
+      goEvents: _goEvents,
     );
     _loadProfilePhoto();
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -596,6 +597,11 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   void _goProfile() {
     Navigator.of(context).popUntil((route) => route.isFirst);
     _onNavTap(BottomNavIndex.profile);
+  }
+
+  void _goEvents() {
+    Navigator.of(context).popUntil((route) => route.isFirst);
+    _onNavTap(BottomNavIndex.events);
   }
 
   void _goSaved() {

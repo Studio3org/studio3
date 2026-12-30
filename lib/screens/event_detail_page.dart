@@ -8,6 +8,7 @@ import '../models/studio_event.dart';
 import '../services/api_exception.dart';
 import '../services/auth_session.dart';
 import '../services/event_service.dart';
+import '../services/main_nav_service.dart';
 import '../services/saved_content_store.dart';
 import '../services/user_service.dart';
 import '../utils/app_destination.dart';
@@ -715,6 +716,13 @@ class _EventDetailPageState extends State<EventDetailPage>
 
   Future<void> _openDirections() => openEventDirections(context, _event);
 
+  /// The host's reason for cancelling, unless it's the server's stand-in ("Event cancelled").
+  static String? _cancelReason(StudioEvent e) {
+    final reason = e.cancellationReason?.trim() ?? '';
+    if (reason.isEmpty || reason.toLowerCase() == 'event cancelled') return null;
+    return reason;
+  }
+
   Widget? _bottomBar(StudioEvent e) {
     if (e.isOver && !e.isCancelled) return null;
     final when = StudioBottomBarInfo(label: 'When', value: eventDayLabel(e), mono: true);
@@ -726,8 +734,14 @@ class _EventDetailPageState extends State<EventDetailPage>
       value: e.ticketTypes.isEmpty && !e.isFree ? e.priceLabel : eventTicketRange(options),
     );
     final soldOut = e.isFull || options.every((t) => t.isSoldOut);
+    // `EvCancelled`: a red notice with the refund on its way, and Browse events.
     if (e.isCancelled) {
-      return const StudioBottomBar(button: StudioButton(label: 'Event cancelled', onPressed: null));
+      return EventCancelledBar(
+        event: e,
+        onBrowse: () {
+          if (!MainNavService.instance.goEvents()) Navigator.of(context).maybePop();
+        },
+      );
     }
     // Phase 5.1: asked onto the bill and not answered yet.
     if (e.hasPendingInvite) {
@@ -904,15 +918,14 @@ class _EventDetailPageState extends State<EventDetailPage>
                 ),
                 // `EvPast`: the ended note, and the work from the show right under it so people
                 // can still buy it. A cancelled event says so in the same box.
-                if (e.isCancelled || e.isOver)
+                // The bottom bar says it was cancelled; the box only carries the host's reason.
+                if (e.isOver && !e.isCancelled || e.isCancelled && _cancelReason(e) != null)
                   padded(
                     Padding(
                       padding: const EdgeInsets.only(top: 20),
                       child: EventEndedNote(
                         e.isCancelled
-                            ? (e.cancellationReason?.trim().isNotEmpty == true
-                                  ? 'This event was cancelled. ${e.cancellationReason!.trim()}'
-                                  : 'This event was cancelled.')
+                            ? 'From the host: ${_cancelReason(e)}'
                             : pieces.isEmpty
                             ? 'This event has ended.'
                             : 'This event has ended. The pieces shown here are still on Studio 3.',
