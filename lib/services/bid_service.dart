@@ -5,6 +5,7 @@ import 'package:flutter_stripe/flutter_stripe.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/auction.dart';
+import '../models/collect_checkout.dart';
 import '../models/order.dart';
 import 'api_client.dart';
 import 'api_exception.dart';
@@ -89,6 +90,61 @@ class BidService {
     }
     // The SetupIntent names the card just saved; the list adds its brand and last four.
     final intent = await Stripe.instance.retrieveSetupIntent(secret);
+    final id = intent.paymentMethodId;
+    if (id.isEmpty) throw ApiException("The card couldn't be saved. Try again.");
+    try {
+      final saved = await cards();
+      final match = saved.where((c) => c.id == id).firstOrNull;
+      if (match != null) return match;
+    } catch (_) {}
+    return SavedCard(id: id, brand: '', last4: '');
+  }
+
+  /// `BidVerify`'s wallet button: saves the card the buyer picks in Apple Pay or Google Pay on a
+  /// SetupIntent (nothing is charged; the sheet shows no amount due), for the auction to charge
+  /// if they win. Returns the saved card, or null when they closed the sheet.
+  Future<SavedCard?> saveWalletCard(CollectPaymentMethod wallet) async {
+    if (!StripeSetup.ready) {
+      throw ApiException('Card payments are not set up in this build yet.');
+    }
+    final json = await _api.post('/api/payments/setup-intent', auth: true);
+    final data = _api.extractData(json) as Map<String, dynamic>;
+    final secret = data['clientSecret'] as String?;
+    if (secret == null || secret.isEmpty) throw ApiException('Could not start saving the card.');
+    final SetupIntent intent;
+    try {
+      intent = await Stripe.instance.confirmPlatformPaySetupIntent(
+        clientSecret: secret,
+        confirmParams: wallet == CollectPaymentMethod.applePay
+            ? PlatformPayConfirmParams.applePay(
+                applePay: ApplePayParams(
+                  merchantCountryCode: StripeSetup.merchantCountryCode,
+                  currencyCode: StripeSetup.currencyCode,
+                  // Nothing is due now: the card is charged only if they win.
+                  cartItems: const [
+                    ApplePayCartSummaryItem.immediate(
+                      label: '${StripeSetup.merchantName}, charged only if you win',
+                      amount: '0.00',
+                      isPending: true,
+                    ),
+                  ],
+                ),
+              )
+            : PlatformPayConfirmParams.googlePay(
+                googlePay: GooglePayParams(
+                  testEnv: StripeSetup.googlePayTestEnv,
+                  merchantName: StripeSetup.merchantName,
+                  merchantCountryCode: StripeSetup.merchantCountryCode,
+                  currencyCode: StripeSetup.currencyCode,
+                  amount: 0,
+                  label: 'Charged only if you win',
+                ),
+              ),
+      );
+    } on StripeException catch (e) {
+      if (e.error.code == FailureCode.Canceled) return null;
+      rethrow;
+    }
     final id = intent.paymentMethodId;
     if (id.isEmpty) throw ApiException("The card couldn't be saved. Try again.");
     try {

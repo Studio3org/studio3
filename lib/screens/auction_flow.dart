@@ -483,10 +483,10 @@ class _BackToExplore extends StatelessWidget {
 }
 
 /// "Your card didn't go through" (`BidPaymentFailed`): the 48 ring with "!" and the 28/500
-/// title in red (#B3261E), "[Title] is still yours…", Time left in Mono 22 (ticking each
-/// minute), "We'll try again at …" (the server's next automatic retry), "[Card] · declined" in
-/// Mono 11; Use another card (a new card, then the server tries again) and "Try the same card
-/// again". Once it goes through, the piece is read again and shown as it now is.
+/// title in red (#B3261E), "Still yours. Update your card within 12 hours…", Time left in
+/// Mono 22 (ticking each minute), "We'll try again at …" (the server's next automatic retry),
+/// "[Card] · declined" in Mono 11; Update card (a new card, then the server tries again) and
+/// "Try the same card again". Once it goes through, the piece is read again and shown as it now is.
 class BidPaymentFailedPage extends StatefulWidget {
   const BidPaymentFailedPage({
     super.key,
@@ -623,7 +623,7 @@ class _BidPaymentFailedPageState extends State<BidPaymentFailedPage> {
                   ),
                   const SizedBox(height: 14),
                   Text(
-                    'Still yours. Update your card in time or it goes to the next bidder.',
+                    'Still yours. Update your card within 12 hours or it goes to the next bidder.',
                     textAlign: TextAlign.center,
                     style: StudioType.body15(height: 1.5, color: c.textSecondary),
                   ),
@@ -661,7 +661,7 @@ class _BidPaymentFailedPageState extends State<BidPaymentFailedPage> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 StudioButton(
-                  label: 'Use another card',
+                  label: 'Update card',
                   height: StudioSize.buttonPrimaryTall,
                   loading: _busy,
                   onPressed: _busy ? null : _updateCard,

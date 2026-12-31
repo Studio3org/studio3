@@ -1,15 +1,20 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_stripe/flutter_stripe.dart' show StripeException;
+import 'package:flutter_stripe/flutter_stripe.dart' show PlatformButtonType, StripeException;
 
 import '../../models/address.dart';
 import '../../models/auction.dart';
+import '../../models/collect_checkout.dart';
+import '../../models/shipping_quote.dart';
 import '../../services/address_service.dart';
 import '../../services/api_exception.dart';
 import '../../services/bid_service.dart';
+import '../../services/checkout_payment.dart';
+import '../../services/order_service.dart';
 import '../../services/stripe_setup.dart';
 import '../create_flow/post_availability_step.dart'
     show PostAvailabilityStep, PriceInputFormatter, formatUsd;
+import '../checkout_pay_button.dart';
 import '../piece_detail/collect_shipping_sheet.dart';
 import '../studio/studio.dart';
 
@@ -269,7 +274,9 @@ class _BidStatus extends StatelessWidget {
 /// What `BidVerify` returns: the saved card and the Ship to address (null without Ship to).
 typedef BidVerifyResult = ({String paymentMethodId, String? addressId});
 
-/// "Before you bid" (`BidVerify`): first bid only. A Card row in a boxed field: it opens
+/// "Before you bid" (`BidVerify`): first bid only. On a phone with a wallet, its own button
+/// first ("Pay", Apple Pay or Google Pay: the card is saved on a SetupIntent, nothing due),
+/// then "or add a card" over a Card row in a boxed field: it opens
 /// Stripe's PaymentSheet on a SetupIntent (Apple Pay and Google Pay when configured), where
 /// the bank checks the card once; nothing is held (FRONTEND_HANDOFF 7a.1). Then Ship to: a
 /// saved address (the default, or the first), which opens the address picker. Save and
@@ -284,6 +291,8 @@ class BidVerifySheet extends StatefulWidget {
     this.saveCard,
     this.debugAddresses,
     this.pickAddress,
+    this.saveWalletCard,
+    this.debugWallet,
   });
 
   final bool shipTo;
@@ -291,6 +300,12 @@ class BidVerifySheet extends StatefulWidget {
   /// For tests: saving a card (Stripe's PaymentSheet is native). Null when they backed out.
   @visibleForTesting
   final Future<SavedCard?> Function()? saveCard;
+
+  /// For tests: saving the wallet's card, and the wallet this phone has.
+  @visibleForTesting
+  final Future<SavedCard?> Function(CollectPaymentMethod wallet)? saveWalletCard;
+  @visibleForTesting
+  final WalletOffer? debugWallet;
 
   /// For tests: the saved addresses, and the picker Ship to opens.
   @visibleForTesting
@@ -319,9 +334,17 @@ class _BidVerifySheetState extends State<BidVerifySheet> {
   String? _error;
   Address? _address;
 
+  /// The wallet button, when this phone has Apple Pay or Google Pay with a card in it.
+  late WalletOffer? _wallet = widget.debugWallet;
+
   @override
   void initState() {
     super.initState();
+    if (_wallet == null && widget.saveCard == null) {
+      CheckoutPayment.instance.walletOffer().then((offer) {
+        if (mounted && offer != null && offer.ready) setState(() => _wallet = offer);
+      }, onError: (Object _) {});
+    }
     if (!widget.shipTo) return;
     loadBidShipTo(widget.debugAddresses, (a) {
       if (mounted && _address == null) setState(() => _address = a);
@@ -344,13 +367,15 @@ class _BidVerifySheetState extends State<BidVerifySheet> {
     if (picked != null && mounted) setState(() => _address = picked);
   }
 
-  Future<void> _addCard() async {
+  Future<void> _addCard({CollectPaymentMethod? wallet}) async {
     setState(() {
       _addingCard = true;
       _error = null;
     });
     try {
-      final card = await (widget.saveCard ?? BidService.instance.saveCard)();
+      final card = wallet != null
+          ? await (widget.saveWalletCard ?? BidService.instance.saveWalletCard)(wallet)
+          : await (widget.saveCard ?? BidService.instance.saveCard)();
       if (!mounted) return;
       setState(() {
         _addingCard = false;
@@ -409,6 +434,21 @@ class _BidVerifySheetState extends State<BidVerifySheet> {
             ),
           ],
         ),
+        // The wallet's own button first (`BidVerify`), then "or add a card".
+        if (_wallet != null && card == null) ...[
+          CheckoutPayButton(
+            label: _wallet!.method.label,
+            method: _wallet!.method,
+            walletType: PlatformButtonType.plain,
+            loading: _addingCard,
+            onPressed: _addingCard || _saving ? null : () => _addCard(wallet: _wallet!.method),
+          ),
+          Text(
+            'or add a card',
+            textAlign: TextAlign.center,
+            style: StudioType.caption12(color: c.textSecondary),
+          ),
+        ],
         // The card in a 10 radius box (`BidVerify`), white on the sheet: tap to add one in
         // Stripe's sheet.
         Semantics(
@@ -593,7 +633,12 @@ class BidSheet extends StatefulWidget {
     this.now,
     this.debugAddresses,
     this.pickAddress,
+    this.estimate,
   });
+
+  /// For tests: the shipping estimate to the Ship to address (null: none picked).
+  @visibleForTesting
+  final Future<ShippingEstimate> Function(Address? to)? estimate;
 
   final String pieceId;
   final AuctionSummary auction;
@@ -649,13 +694,52 @@ class _BidSheetState extends State<BidSheet> {
   String? _error;
   Address? _address;
 
+  /// "Estimated shipping to Dallas, TX" (`BidSheet`): the piece page's estimate (8.2) to
+  /// where the win would ship; never for a piece collected at the event.
+  ShippingEstimate? _estimate;
+  Address? _estimateTo;
+
   @override
   void initState() {
     super.initState();
-    if (!widget.shipTo) return;
-    loadBidShipTo(widget.debugAddresses, (a) {
-      if (mounted && _address == null) setState(() => _address = a);
-    });
+    if (widget.shipTo) {
+      loadBidShipTo(widget.debugAddresses, (a) {
+        if (mounted && _address == null) {
+          setState(() => _address = a);
+          _loadEstimate(a);
+        }
+      });
+    } else {
+      _loadSavedShipTo();
+    }
+  }
+
+  /// A returning bidder's Ship to (the address their first bid named), for the estimate.
+  void _loadSavedShipTo() {
+    final id = widget.addressId;
+    if (id == null || widget.debugAddresses != null) {
+      _loadEstimate(widget.debugAddresses?.where((a) => a.id == id).firstOrNull);
+      return;
+    }
+    AddressService.instance.getAddresses().then(
+      (list) => _loadEstimate(list.where((a) => a.id == id).firstOrNull),
+      onError: (Object _) => _loadEstimate(null),
+    );
+  }
+
+  Future<void> _loadEstimate(Address? to) async {
+    if (_auction.deliveryMode == 'pickup') return;
+    try {
+      final estimate = await (widget.estimate ??
+          (to) => OrderService.instance.getShippingEstimate(widget.pieceId, zip: to?.zip, state: to?.state))(to);
+      if (!mounted) return;
+      setState(() {
+        _estimate = estimate;
+        _estimateTo = to;
+      });
+    } catch (_) {
+      // No estimate: the line stays off.
+    }
   }
 
   @override
@@ -667,7 +751,10 @@ class _BidSheetState extends State<BidSheet> {
   Future<void> _pickAddress() async {
     final picked = await (widget.pickAddress ??
         (current) => CollectShippingSheet.show(context, initial: current))(_address);
-    if (picked != null && mounted) setState(() => _address = picked);
+    if (picked != null && mounted) {
+      setState(() => _address = picked);
+      _loadEstimate(picked);
+    }
   }
 
   int? get _cents => PostAvailabilityStep.parseCents(_amount.text);
@@ -703,6 +790,38 @@ class _BidSheetState extends State<BidSheet> {
         _error = "That bid didn't go through. Try again.";
       });
     }
+  }
+
+  /// "Estimated shipping to Dallas, TX" with "about $180 to $260" (or the server's message
+  /// when it's priced by hand), in 13 Graphite; null without an estimate.
+  Widget? _estimateLine() {
+    final estimate = _estimate;
+    if (estimate == null || !estimate.available) return null;
+    final value = estimate.amountPhrase ?? estimate.message;
+    if (value == null || value.trim().isEmpty) return null;
+    final c = context.studio;
+    final to = _estimateTo;
+    final place = to == null ? '' : [to.city, to.state].where((p) => p.trim().isNotEmpty).join(', ');
+    return Row(
+      key: const Key('bid-shipping-estimate'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: Text(
+            place.isEmpty ? 'Estimated shipping' : 'Estimated shipping to $place',
+            style: StudioType.label13(color: c.textSecondary),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Flexible(
+          child: Text(
+            value,
+            textAlign: TextAlign.right,
+            style: StudioType.label13(color: c.textPrimary),
+          ),
+        ),
+      ],
+    );
   }
 
   @override
@@ -801,6 +920,7 @@ class _BidSheetState extends State<BidSheet> {
           ],
         ),
         if (a.hasReserve) _ReserveLine(met: a.reserveMet),
+        ?_estimateLine(),
         if (widget.shipTo)
           BidShipToRow(
             key: const Key('bid-sheet-ship-to'),
@@ -817,15 +937,15 @@ class _BidSheetState extends State<BidSheet> {
           TextSpan(
             children: [
               const TextSpan(
-                text: "Bids can't be taken back. The card ending ",
+                text: "Bids can't be taken back. If you win, the card ending ",
               ),
               TextSpan(
                 text: widget.card.last4,
                 style: StudioType.mono(12, color: c.textSecondary),
               ),
               const TextSpan(
-                text: ' is charged only if you win, and shipping, insurance and tax follow on '
-                    'it automatically where we can. All sales are final.',
+                text: ' is charged when the auction ends, plus shipping, insurance and tax. '
+                    'All sales are final.',
               ),
             ],
           ),

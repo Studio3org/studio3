@@ -10,14 +10,17 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:studio3/models/address.dart';
 import 'package:studio3/models/auction.dart';
+import 'package:studio3/models/collect_checkout.dart';
 import 'package:studio3/models/feed_preview_item.dart';
 import 'package:studio3/models/piece_summary.dart';
+import 'package:studio3/models/shipping_quote.dart';
 import 'package:studio3/screens/auction_flow.dart';
 import 'package:studio3/screens/available_piece_detail_page.dart';
 import 'package:studio3/services/api_client.dart';
 import 'package:studio3/services/api_exception.dart';
 import 'package:studio3/services/auth_session.dart';
 import 'package:studio3/services/bid_service.dart';
+import 'package:studio3/services/checkout_payment.dart';
 import 'package:studio3/theme/app_theme.dart';
 import 'package:studio3/theme/studio_colors.dart';
 import 'package:studio3/widgets/auction/artist_auction.dart' show winnerDeadlinePhrase;
@@ -74,6 +77,7 @@ AuctionSummary _auction({
   DateTime? retryAt,
   SecondChanceOffer? offer,
   AutoCheckout? autoCheckout,
+  String? deliveryMode,
 }) => AuctionSummary(
   auctionId: 'a1',
   status: status,
@@ -93,6 +97,7 @@ AuctionSummary _auction({
   paymentRetryAt: retryAt,
   secondChanceOffer: offer,
   autoCheckout: autoCheckout,
+  deliveryMode: deliveryMode,
 );
 
 Widget _app(Widget home, {bool dark = false}) => MaterialApp(
@@ -479,6 +484,55 @@ void main() {
       expect(tester.widget<StudioButton>(find.widgetWithText(StudioButton, 'Save and continue')).onPressed, isNull);
     });
 
+    // `BidVerify` on a phone with a wallet: its button first, then "or add a card".
+    testWidgets('the wallet first: its card saved on a SetupIntent, then Save and continue', (tester) async {
+      Object? result;
+      final wallets = <CollectPaymentMethod>[];
+      await tester.pumpWidget(
+        _sheetHost(
+          (_) => BidVerifySheet(
+            debugAddresses: const [_studio],
+            saveCard: _fakeSheet,
+            debugWallet: const WalletOffer(CollectPaymentMethod.applePay, ready: true),
+            saveWalletCard: (wallet) async {
+              wallets.add(wallet);
+              return const SavedCard(id: 'pm_wallet', brand: 'visa', last4: '1881');
+            },
+          ),
+          (r) => result = r,
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      final wallet = find.widgetWithText(StudioButton, 'Apple Pay');
+      final orCard = find.text('or add a card');
+      expect(wallet, findsOneWidget);
+      expect(orCard, findsOneWidget);
+      // The button, then the line, then the Card box.
+      expect(tester.getTopLeft(wallet).dy, lessThan(tester.getTopLeft(orCard).dy));
+      expect(tester.getTopLeft(orCard).dy, lessThan(tester.getTopLeft(find.byKey(const Key('bid-verify-card'))).dy));
+      await tester.tap(wallet);
+      await tester.pumpAndSettle();
+      expect(wallets, [CollectPaymentMethod.applePay]);
+      expect(find.text('Visa ending 1881'), findsOneWidget);
+      // Saved: the wallet button and its line make way for the card.
+      expect(find.widgetWithText(StudioButton, 'Apple Pay'), findsNothing);
+      expect(find.text('or add a card'), findsNothing);
+      await tester.tap(find.text('Save and continue'));
+      await tester.pumpAndSettle();
+      expect(result, (paymentMethodId: 'pm_wallet', addressId: 'a1'));
+    });
+
+    testWidgets('no wallet on the phone: just the Card box', (tester) async {
+      await tester.pumpWidget(
+        _sheetHost((_) => BidVerifySheet(debugAddresses: const [_studio], saveCard: _fakeSheet), (_) {}),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      expect(find.text('or add a card'), findsNothing);
+      expect(find.byKey(const Key('bid-verify-card')), findsOneWidget);
+    });
+
     testWidgets('updating the card after a decline: just the card, no Ship to', (tester) async {
       Object? result;
       await tester.pumpWidget(
@@ -663,7 +717,7 @@ void main() {
       expect(find.text(r'$3,200'), findsOneWidget);
     });
 
-    testWidgets('payment failed: time left, the card, Use another card and try again', (tester) async {
+    testWidgets('payment failed: time left, the card, Update card and try again', (tester) async {
       setBoardViewport(tester);
       final retried = <String>[];
       await tester.pumpWidget(
@@ -690,14 +744,14 @@ void main() {
       expect(tester.widget<Text>(find.text("Your card didn't go through")).style!.color, StudioColors.light.alert);
       expect(tester.widget<Text>(find.text('!')).style!.color, StudioColors.light.alert);
       expect(
-        find.text('Still yours. Update your card in time or it goes to the next bidder.'),
+        find.text('Still yours. Update your card within 12 hours or it goes to the next bidder.'),
         findsOneWidget,
       );
       expect(find.text('23h 41m'), findsOneWidget);
       expect(find.text('Visa ending 4242 · declined'), findsOneWidget);
       await tester.tap(find.text('Try the same card again'));
       await tester.pump();
-      await tester.tap(find.text('Use another card'));
+      await tester.tap(find.text('Update card'));
       await tester.pump();
       await tester.pump(const Duration(seconds: 3));
       expect(retried, ['pm_1', 'pm_2']);
@@ -825,20 +879,87 @@ void main() {
       }
     });
 
-    testWidgets('fine print: charged only if they win; shipping follows automatically', (tester) async {
+    testWidgets('fine print: the card charged at the close if they win, plus shipping, insurance and tax', (
+      tester,
+    ) async {
       await tester.pumpWidget(
         _sheetHost((_) => BidSheet(pieceId: 'p1', auction: _auction(), card: _card, now: _now), (_) {}),
       );
       await tester.tap(find.text('open'));
       await tester.pumpAndSettle();
       final print = find.byWidgetPredicate(
-        (w) => w is RichText && w.text.toPlainText().contains('card ending 4242 is charged only if you win'),
+        (w) => w is RichText && w.text.toPlainText().contains("Bids can't be taken back."),
       );
       expect(print, findsOneWidget);
       expect(
         tester.widget<RichText>(print).text.toPlainText(),
-        contains('shipping, insurance and tax follow on it automatically'),
+        "Bids can't be taken back. If you win, the card ending 4242 is charged when the auction ends, "
+        'plus shipping, insurance and tax. All sales are final.',
       );
+    });
+
+    // `BidSheet`: the shipping estimate to the Ship to address (FRONTEND_HANDOFF 8.3).
+    testWidgets('the estimate to the Ship to address; picking another prices that one', (tester) async {
+      final asked = <String?>[];
+      await tester.pumpWidget(
+        _sheetHost(
+          (_) => BidSheet(
+            pieceId: 'p1',
+            auction: _auction(),
+            card: _card,
+            now: _now,
+            shipTo: true,
+            debugAddresses: const [_studio, _home],
+            pickAddress: (current) async => _home,
+            estimate: (to) async {
+              asked.add(to?.zip);
+              return to?.zip == '78701'
+                  ? const ShippingEstimate(available: true, source: 'on_request', message: 'Priced at checkout')
+                  : const ShippingEstimate(available: true, lowCents: 18000, highCents: 26000, source: 'table');
+            },
+          ),
+          (_) {},
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      expect(find.text('Estimated shipping to Dallas, TX'), findsOneWidget);
+      expect(find.text(r'about $180 to $260'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('bid-sheet-ship-to')));
+      await tester.pumpAndSettle();
+      expect(find.text('Estimated shipping to Austin, TX'), findsOneWidget);
+      expect(find.text('Priced at checkout'), findsOneWidget);
+      expect(asked, ['75225', '78701']);
+    });
+
+    testWidgets('no estimate, or pickup at the event: no line', (tester) async {
+      Future<void> open(AuctionSummary auction, {bool fails = false}) async {
+        await tester.pumpWidget(
+          _sheetHost(
+            (_) => BidSheet(
+              pieceId: 'p1',
+              auction: auction,
+              card: _card,
+              now: _now,
+              shipTo: true,
+              debugAddresses: const [_studio],
+              estimate: (_) async => fails
+                  ? throw ApiException('down')
+                  : const ShippingEstimate(available: true, lowCents: 18000, highCents: 18000, source: 'convelio'),
+            ),
+            (_) {},
+          ),
+        );
+        await tester.tap(find.text('open'));
+        await tester.pumpAndSettle();
+      }
+
+      await open(_auction(), fails: true);
+      expect(find.byKey(const Key('bid-shipping-estimate')), findsNothing);
+      await open(_auction(deliveryMode: 'pickup'));
+      expect(find.byKey(const Key('bid-shipping-estimate')), findsNothing);
+      await open(_auction());
+      expect(find.text(r'about $180'), findsOneWidget);
     });
 
     group('the bid call', () {
@@ -908,7 +1029,7 @@ void main() {
       expect(find.text('Ship to'), findsNothing);
     });
 
-    testWidgets("payment failed: when it tries again; Use another card; then the piece as it now is", (
+    testWidgets("payment failed: when it tries again; Update card; then the piece as it now is", (
       tester,
     ) async {
       setBoardViewport(tester);
@@ -948,8 +1069,9 @@ void main() {
         find.textContaining("We'll try again at ${winnerDeadlinePhrase(retryAt, DateTime.now()).split(' ').first}"),
         findsOneWidget,
       );
-      expect(find.text('Update card'), findsNothing);
-      await tester.tap(find.text('Use another card'));
+      // One way to fix it: the board's Update card, not a second button.
+      expect(find.text('Use another card'), findsNothing);
+      await tester.tap(find.text('Update card'));
       await tester.pumpAndSettle();
       expect(retried, ['pm_2']);
       expect(find.text('AUCTION WON'), findsOneWidget);
