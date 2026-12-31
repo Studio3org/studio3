@@ -471,11 +471,11 @@ void main() {
       _server.then('PUT /api/user/me/pickup-address', {'pickupAddress': _addressJson()});
       await tester.pumpWidget(_app(const SellingSettingsPage(debugSellerTerms: SellerTerms())));
       await _settle(tester);
-      expect(find.text('Pickup address'), findsOneWidget);
+      expect(find.text('Studio address'), findsOneWidget);
       expect(find.text('Add'), findsOneWidget);
 
-      await _tap(tester, find.text('Pickup address'));
-      expect(find.text('Pickup address'), findsWidgets);
+      await _tap(tester, find.text('Studio address'));
+      expect(find.text('Studio address'), findsWidgets);
       await _tap(tester, _button('Save and continue'));
       expect(_server.to('PUT', '/api/user/me/pickup-address').first.body, {'addressId': 'a1'});
       expect(
@@ -485,9 +485,10 @@ void main() {
       expect(find.text('Add'), findsOneWidget);
       await tester.pump(const Duration(seconds: 6));
 
-      await _tap(tester, find.text('Pickup address'));
+      await _tap(tester, find.text('Studio address'));
       await _tap(tester, _button('Save and continue'));
-      expect(find.text('Dallas'), findsOneWidget);
+      expect(find.textContaining('Dallas. Only you see it.'), findsOneWidget);
+      expect(find.text('Add'), findsNothing);
       await tester.pump(const Duration(seconds: 6));
     });
 
@@ -496,7 +497,7 @@ void main() {
       _server.on('GET /api/user/me/pickup-address', {'success': false, 'message': 'Not found'}, status: 404);
       await tester.pumpWidget(_app(const SellingSettingsPage(debugSellerTerms: SellerTerms())));
       await _settle(tester);
-      expect(find.text('Pickup address'), findsNothing);
+      expect(find.text('Studio address'), findsNothing);
     });
   });
 

@@ -12,11 +12,11 @@ import '../widgets/studio/studio.dart';
 /// Selling (`SettingsSelling`, Flow 12), for seller profiles: a green dot and "Seller profile is
 /// on"; Studio: Seller terms (the account's own rates from `/api/user/me/seller-terms`, e.g.
 /// "15% on art · 8% on tickets", or "Includes fees" until they load; the seller terms page);
-/// then Turn off seller profile ("Your listings and auctions without bids will come down."),
+/// then Turn off seller profile ("Your listings come down. Pieces stay on your profile."),
 /// which asks first. Pops true once selling is off.
 ///
-/// Pickup address (FRONTEND_HANDOFF 8.1, B31): the private address the courier collects sold
-/// pieces from, its city or "Add", opening the saved-address picker; shown once the server
+/// Studio address (FRONTEND_HANDOFF 8.1, B31): the private address the courier collects sold
+/// pieces from, "line1, city. Only you see it." or "Add", opening the saved-address picker; shown once the server
 /// answers `GET /api/user/me/pickup-address`. Turning off takes listings and auctions without bids down (B34); the server
 /// refuses (409) while an auction has bids or a sale is going through, and its message is shown.
 class SellingSettingsPage extends StatefulWidget {
@@ -69,6 +69,16 @@ class _SellingSettingsPageState extends State<SellingSettingsPage> {
     } catch (_) {
       // No row.
     }
+  }
+
+  bool get _pickupSet => _pickup != null && _pickup!.city.trim().isNotEmpty;
+
+  /// "12 Mill St, Hudson. Only you see it." once set; the board's line before.
+  String _studioAddressLine() {
+    if (!_pickupSet) return 'Where your sold pieces ship from. Only you see it.';
+    final p = _pickup!;
+    final parts = [p.line1.trim(), p.city.trim()].where((s) => s.isNotEmpty);
+    return '${parts.join(', ')}. Only you see it.';
   }
 
   Future<void> _choosePickup() async {
@@ -144,15 +154,15 @@ class _SellingSettingsPageState extends State<SellingSettingsPage> {
           ),
           if (_pickupKnown)
             SettingsRow(
-              label: 'Pickup address',
-              subtitle: 'Where the courier collects sold pieces. Only you see it.',
-              value: _pickup == null || _pickup!.city.trim().isEmpty ? 'Add' : _pickup!.city,
+              label: 'Studio address',
+              subtitle: _studioAddressLine(),
+              value: _pickupSet ? null : 'Add',
               onTap: _choosePickup,
             ),
           const SizedBox(height: 24),
           SettingsRow(
             label: 'Turn off seller profile',
-            subtitle: 'Your listings and auctions without bids will come down.',
+            subtitle: 'Your listings come down. Pieces stay on your profile.',
             chevron: false,
             onTap: _busy ? null : _turnOff,
           ),

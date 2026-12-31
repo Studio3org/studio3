@@ -251,6 +251,16 @@ class _PaymentShippingPageState extends State<PaymentShippingPage> {
                     onTap: () => _addressActions(address),
                   ),
                 SettingsRow(label: 'Add address', onTap: () => _openAddressForm()),
+                // `SettingsPayment`'s footnote. The board says "your default card"; the server
+                // charges the card each bid was placed with (FRONTEND_HANDOFF 7a.2), so this
+                // says that.
+                Padding(
+                  padding: const EdgeInsets.only(top: 18),
+                  child: Text(
+                    'If you win an auction, the card you bid with is charged.',
+                    style: StudioType.caption12(height: 1.5, color: c.textSecondary),
+                  ),
+                ),
               ],
             ),
     );

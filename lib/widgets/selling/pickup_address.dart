@@ -18,11 +18,11 @@ Future<Address?> choosePickupAddress(
 }) async {
   final picked = debugPick != null
       ? await debugPick(context)
-      : await CollectShippingSheet.show(context, initial: current, title: 'Pickup address');
+      : await CollectShippingSheet.show(context, initial: current, title: 'Studio address');
   if (picked == null || !context.mounted) return null;
   try {
     final saved = await AddressService.instance.setPickupAddress(picked.id);
-    if (context.mounted) showStudioToast(context, 'Pickup address saved');
+    if (context.mounted) showStudioToast(context, 'Studio address saved');
     return saved ?? picked;
   } on ApiException catch (e) {
     if (context.mounted) showStudioToast(context, e.message, icon: null, duration: const Duration(seconds: 5));

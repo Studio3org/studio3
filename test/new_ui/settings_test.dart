@@ -337,7 +337,7 @@ void main() {
         final rows = tester.widgetList<SettingsRow>(find.byType(SettingsRow)).toList();
         expect(rows.map((r) => (r.label, r.subtitle, r.chevron)), [
           ('Seller terms', 'Includes fees', true),
-          ('Turn off seller profile', 'Your listings and auctions without bids will come down.', false),
+          ('Turn off seller profile', 'Your listings come down. Pieces stay on your profile.', false),
         ]);
         // The pickup address waits on B31 (on hold).
         expect(find.text('Studio address'), findsNothing);
@@ -548,9 +548,10 @@ void main() {
         expect(rows[2].value, 'Default');
         expect(rows[3].subtitle, '12 Elm St, Unit 4, Austin, TX 78701');
         expect(rows[3].value, isNull);
-        // The default card waits on the payment hold.
+        // No "default card": the server charges the card each bid was placed with (7a.2).
         expect(rows[0].value, isNull);
-        expect(find.textContaining('auction wins'), findsNothing);
+        expect(find.text('If you win an auction, the card you bid with is charged.'), findsOneWidget);
+        expect(find.textContaining('default card'), findsNothing);
       });
     }
 
