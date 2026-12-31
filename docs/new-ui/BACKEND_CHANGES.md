@@ -86,6 +86,8 @@ app can ship before the backend.
 | [x] | B57 | Home feed and Explore ranked Instagram-style, different each visit; every upcoming event in the home feed after every fifth post; the feed opens on a piece or a Scene (2026-12-28, branch `feature/ranked-feed` in both repos, not committed) | `Main` (home feed), Explore | none (Redis only) |
 | [x] | B58 | A cancelled event, for the guest: `viewerCancellation` (`refundCents`, `free`) on the event for anyone who had a ticket or a spot, and `scope=going` keeps those cancelled events so they move to Past (`EvCancelled`; 2026-12-30, branch `feature/ranked-feed` in both repos) | `EvCancelled`, Your events Past | none |
 | [x] | B59 | Activity marks read what was on screen: `POST /api/notifications/read-all` takes `{"before": <ISO time>}` and leaves anything newer unread (Instagram's seen-on-open; 2026-12-30, branch `feature/ranked-feed` in both repos) | `NotifActivity` | none |
+| [x] | B60 | Apple Pay sheet totals: `GET /api/pieces/:id/checkout-estimate?zip=&state=&city=` prices shipping and tax for the redacted address Apple Pay shares before payment (2026-12-31, branch `feature/ranked-feed` in both repos) | `BuyCheckoutEmpty` | none |
+| [x] | B61 | Auction Activity lines: the outbid notice carries `pieceTitle` and `minNextBidCents`; a new `auction_ending_soon` notice tells the top bidder an hour before the close (2026-12-31, branch `feature/ranked-feed`) | `NotifActivity` | none |
 | [ ] | — | [Server bugs found while building auctions](#server-bugs-found-while-building-auctions) (6 besides B16) | Bidding | — |
 
 The server has to be redeployed for B3–B5 to be live.
@@ -1120,6 +1122,57 @@ stored on the server.
 **Deploy.** Migration `050_scene_extras`.
 
 ---
+
+## B61. Auction lines in Activity: outbid with the next bid, and ending soon — Done 2026-12-31 (branch `feature/ranked-feed`)
+
+**Why.** `NotifActivity` (NEW in the Discover handoff) words them "Someone bid $3,700 on
+**Bodies in Color**. Bid $3,800 to take it back." and "**Tide** closes in 1 hour. You're the
+top bidder at $1,200." The outbid notice had only the amount, and nothing said an auction was
+about to close (the Auctions switch in Settings already promised "ending soon").
+
+- [x] `outbid` payload adds `pieceTitle` and `minNextBidCents` (the amount plus the increment
+      table's step: the bid that would lead again). Never who bid (`bid_controller._notify`).
+- [x] New type `auction_ending_soon`: a job every five minutes (`auctions.ending_soon`, beat
+      entry `auction-ending-soon`) tells the leader of each live auction closing between five
+      minutes and an hour from now, once. "Once" is checked against the notifications table
+      (same person, type and piece since the auction opened), so no migration. A soft close
+      that hands the lead to someone else tells the new leader. Payload `pieceTitle`,
+      `amountCents`, `closesAt`; target the piece (`src/modules/bids/ending_soon.py`).
+- [x] Tests: `tests/unit/test_ending_soon_b61.py` (message, once only, no bids, deleted leader,
+      a failed send, the window, the schedule, the outbid payload).
+- [ ] Deploy: the Celery beat process picks up the new schedule entry on restart.
+
+**App.** `activityLine` words both, the title bold; an older outbid without a title shows the
+server's message. `auction_ending_soon` sits under Auctions in Notification settings.
+`order_shipped` (buyer) reads "Your order **Tide** has shipped."; the board's "Arriving in 7 to
+10 days" is left out because the server has no arrival estimate (Convelio's shipment carries
+none). `event_reminder` reads the server's sentence with the event bold, then "Your ticket is
+in Events."
+
+## B60. Apple Pay sheet totals for the redacted address — Done 2026-12-31 (branch `feature/ranked-feed`)
+
+**Why.** `BuyCheckoutEmpty` (NEW) puts "Buy with Apple Pay" first, and Apple Pay collects the
+address. Before the buyer pays, Apple shares only city, state and ZIP, so the sheet can't be
+priced with the real quote, which needs the full address.
+
+- [x] API: `GET /api/pieces/:id/checkout-estimate?zip=&state=&city=` returns `{artworkCents,
+      shippingCents, shippingExact, shippingSource, message, insurance, insuranceCents: null,
+      taxCents, totalCents, currency, live}`. Shipping is the shipping-estimate's high figure
+      (exact only from Convelio); tax is `tax_service.compute` on that partial address;
+      insurance is never priced here (`insurance` says whether the quote will add it). 400 for
+      your own piece, no price, a non-US country or a piece not for sale
+      (`shipping_controller.checkout_estimate`).
+- [x] Tests: `tests/unit/test_checkout_estimate_b60.py`.
+
+**App.** The sheet shows shipping, insurance and tax as "Amount pending" until an address is
+picked, then the estimate. After payment the full address is saved, the real quote taken
+(regular speed, curbside, the server's insurance default) and the order made. When its total
+isn't exactly what the sheet showed, "Your total" asks before the wallet card is charged;
+Cancel frees the piece (`PATCH /api/orders/:id` cancelled). A quote priced by hand stops with
+nothing charged.
+
+**Until live.** The estimate call fails, so the sheet keeps shipping and tax pending, and every
+Apple Pay order goes through "Your total".
 
 ## B59. Activity marks read what was on screen — Done 2026-12-30 (branch `feature/ranked-feed`)
 
