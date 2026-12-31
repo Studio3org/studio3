@@ -25,7 +25,8 @@ class StudioTopBar extends StatelessWidget implements PreferredSizeWidget {
 
   final String title;
 
-  /// Defaults to popping the route. Pass this when the pop result matters.
+  /// Defaults to popping the route. Pass this when the pop result matters, or for a page that
+  /// isn't a route of its own (Saved over the shell's tabs): the chevron then shows anyway.
   final VoidCallback? onBack;
 
   /// In place of the back chevron, e.g. Cancel on `EditProfile`.
@@ -59,7 +60,7 @@ class StudioTopBar extends StatelessWidget implements PreferredSizeWidget {
   Widget build(BuildContext context) {
     final c = context.studio;
     final canPop = Navigator.maybeOf(context)?.canPop() ?? false;
-    final showBack = automaticallyImplyLeading && canPop;
+    final showBack = automaticallyImplyLeading && (canPop || onBack != null);
     final toolbar = _toolbarHeight;
     return AppBar(
       toolbarHeight: toolbar,

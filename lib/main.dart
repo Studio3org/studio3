@@ -402,18 +402,15 @@ class MainShell extends StatefulWidget {
 }
 
 class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
-  // Page indices for the single swipeable Home/Discover/Reels/Saved
-  // sequence. Home is one page (its "All"/"Available" tabs switch by
-  // tapping only, entirely within that page — see `HomePage`), so a
-  // left/right swipe flows continuously between these 4 top-level
-  // sections. Profile is deliberately NOT one of these pages — it's shown
-  // as a tap-only overlay (see `_showProfile`) so it can never be swiped
-  // into or out of.
+  // Page indices for the swipeable sequence, in the bottom bar's order (the user's call,
+  // 31 Dec 2026): Home, Explore, Events, then Profile for a signed-in account. Home is one page
+  // (its "All"/"Available" tabs switch by tapping only, see `HomePage`). Reels and Saved are not
+  // in the sequence: they open over it (`_overlay`) from a video or the Saved button, and a
+  // swipe never lands on them.
   static const _kHomePage = 0;
   static const _kDiscoverPage = 1;
-  static const _kReelsPage = 2;
-  static const _kSavedPage = 3;
-  static const _kEventPage = 4;
+  static const _kEventPage = 2;
+  static const _kProfilePage = 3;
 
   // How long after a nav-icon tap a second tap on the same (already active)
   // icon still counts as a double-tap → scroll-to-top-and-refresh.
@@ -428,7 +425,15 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   final ValueNotifier<int> _selectedNavIndex =
       ValueNotifier(BottomNavIndex.home);
   late final ValueNotifier<bool> _reelsActive = ValueNotifier(false);
+
+  /// Profile is the page on screen (and nothing over it): it fetches as it comes into view.
   final ValueNotifier<bool> _showProfile = ValueNotifier(false);
+
+  /// Reels or Saved, open over the tabs; the tab under them stays where it was.
+  final ValueNotifier<_ShellOverlay> _overlay = ValueNotifier(_ShellOverlay.none);
+
+  /// Saved is built the first time it's opened, then kept (as the tabs are).
+  bool _savedOpened = false;
 
   /// Home is the tab on screen, so only it refreshes when a page over the shell closes.
   final ValueNotifier<bool> _homeVisible = ValueNotifier(true);
@@ -446,9 +451,6 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   /// _onPageChanged ignores them, so Reels never starts playing and the nav highlight
   /// doesn't flicker through tabs the user didn't pick.
   int? _navTarget;
-
-  /// Where the Reels page's back arrow returns to.
-  int _pageBeforeReels = _kHomePage;
 
   int? _lastNavTapIndex;
   DateTime? _lastNavTapAt;
@@ -473,22 +475,15 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   // Each tab loads the first time it's opened, not before (the PageView only builds the page
   // on screen), and then stays as it was (KeepAliveTab), as on Instagram: coming back shows
   // it at once instead of rebuilding it and loading it again, which flashed the old content
-  // away. Reels isn't kept: its video player is let go when you leave it.
+  // away. Guests have no own profile (tapping the avatar asks them to log in instead), and
+  // signing in or out replaces this whole shell, so the list is decided once.
   late final List<Widget> _pages = [
     KeepAliveTab(child: HomePage(key: _homeKey, store: _homeFeedStore, visible: _homeVisible)),
     KeepAliveTab(child: ExplorePage(key: _exploreKey)),
-    ReelsPage(
-      key: _reelsKey,
-      activeListenable: _reelsActive,
-      jumpRequests: _reelsJumpRequest,
-      onBack: _leaveReels,
-    ),
-    KeepAliveTab(child: SavedPage(key: _savedKey)),
     KeepAliveTab(child: EventPage(key: _eventKey)),
+    if (AuthSession.instance.isLoggedIn)
+      KeepAliveTab(child: ProfilePage(key: _profileKey, visible: _showProfile)),
   ];
-
-  /// Profile is built the first time it's opened, then kept (see `_showProfile`).
-  bool _profileOpened = false;
 
   @override
   void initState() {
@@ -551,6 +546,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     _selectedNavIndex.dispose();
     _reelsActive.dispose();
     _showProfile.dispose();
+    _overlay.dispose();
     _homeVisible.dispose();
     _reelsJumpRequest.dispose();
     _pageController.dispose();
@@ -568,20 +564,29 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     _showReelsPage();
   }
 
-  void _showReelsPage() {
-    if (_currentPage != _kReelsPage) _pageBeforeReels = _currentPage;
-    _showProfile.value = false;
-    _currentPage = _kReelsPage;
-    _reelsActive.value = true;
+  void _showReelsPage() => _openOverlay(_ShellOverlay.reels);
+
+  /// Reels' back arrow: the tab it opened over.
+  void _leaveReels() => _closeOverlay();
+
+  /// Reels or Saved over the tabs; no tab is highlighted while it shows.
+  void _openOverlay(_ShellOverlay overlay) {
+    FocusManager.instance.primaryFocus?.unfocus();
+    _back.reset();
+    if (overlay == _ShellOverlay.saved) _savedOpened = true;
+    _overlay.value = overlay;
+    _reelsActive.value = overlay == _ShellOverlay.reels;
     _selectedNavIndex.value = BottomNavIndex.none;
-    if (_pageController.hasClients) {
-      _pageController.jumpToPage(_kReelsPage);
-    }
   }
 
-  void _leaveReels() {
-    final navIndex = _navIndexForPage(_pageBeforeReels);
-    _onNavTap(navIndex == BottomNavIndex.none ? BottomNavIndex.home : navIndex);
+  /// Back to the tab under Reels or Saved, as it was.
+  void _closeOverlay() {
+    if (_overlay.value == _ShellOverlay.none) return;
+    _overlay.value = _ShellOverlay.none;
+    _reelsActive.value = false;
+    final navIndex = _navIndexForPage(_currentPage);
+    _selectedNavIndex.value = navIndex;
+    AppStateStore.instance.saveNavIndex(navIndex);
   }
 
   void _goHome() {
@@ -606,13 +611,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
 
   void _goSaved() {
     Navigator.of(context).popUntil((route) => route.isFirst);
-    _showProfile.value = false;
-    _currentPage = _kSavedPage;
-    _reelsActive.value = false;
-    _selectedNavIndex.value = BottomNavIndex.none;
-    if (_pageController.hasClients) {
-      _pageController.jumpToPage(_kSavedPage);
-    }
+    _openOverlay(_ShellOverlay.saved);
   }
 
   @override
@@ -631,10 +630,10 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   }
 
   void _onNavIndexChanged() {
-    _homeVisible.value = _selectedNavIndex.value == BottomNavIndex.home;
-    _reelsActive.value = _currentPage == _kReelsPage &&
-        !_showProfile.value &&
-        _selectedNavIndex.value == BottomNavIndex.none;
+    final nav = _selectedNavIndex.value;
+    _homeVisible.value = nav == BottomNavIndex.home;
+    _showProfile.value = nav == BottomNavIndex.profile;
+    _reelsActive.value = _overlay.value == _ShellOverlay.reels;
   }
 
   void _onSessionChanged() {
@@ -666,6 +665,8 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
         return BottomNavIndex.explore;
       case _kEventPage:
         return BottomNavIndex.events;
+      case _kProfilePage:
+        return BottomNavIndex.profile;
       default:
         return BottomNavIndex.none;
     }
@@ -673,7 +674,12 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
 
   /// The phone's back with only the tabs showing (`ShellBack`).
   void _onSystemBack() {
-    final onHome = !_showProfile.value && _currentPage == _kHomePage;
+    // Reels or Saved: back to the tab under it.
+    if (_overlay.value != _ShellOverlay.none) {
+      _closeOverlay();
+      return;
+    }
+    final onHome = _currentPage == _kHomePage;
     final home = _homeKey.currentState as ScrollsToTopOnDoubleTap?;
     switch (_back.onBack(onHome: onHome, homeAtTop: home?.isScrolledToTop ?? true)) {
       case ShellBackAction.goHome:
@@ -690,7 +696,6 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     // Covers swipe-to-switch too, not just bottom-nav taps (see _onNavTap).
     FocusManager.instance.primaryFocus?.unfocus();
     if (page != _kHomePage) _back.reset();
-    if (page == _kReelsPage && _currentPage != _kReelsPage) _pageBeforeReels = _currentPage;
     final shown = page != _currentPage;
     _currentPage = page;
     if (shown) {
@@ -698,11 +703,12 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
         _kHomePage => _homeKey,
         _kDiscoverPage => _exploreKey,
         _kEventPage => _eventKey,
+        _kProfilePage => _profileKey,
         _ => null,
       };
-      (key?.currentState as ScrollsToTopOnDoubleTap?)?.onTabShown();
+      final state = key?.currentState;
+      if (state is ScrollsToTopOnDoubleTap) state.onTabShown();
     }
-    _reelsActive.value = page == _kReelsPage;
     final navIndex = _navIndexForPage(page);
     _selectedNavIndex.value = navIndex;
     AppStateStore.instance.saveNavIndex(navIndex);
@@ -738,6 +744,11 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     _lastNavTapIndex = navIndex;
     _lastNavTapAt = now;
     if (navIndex != BottomNavIndex.home) _back.reset();
+    // A tab tap closes Reels or Saved over the tabs.
+    if (navIndex != BottomNavIndex.post) {
+      _overlay.value = _ShellOverlay.none;
+      _reelsActive.value = false;
+    }
 
     if (isDoubleTap) {
       _lastNavTapAt = null; // avoid a third tap re-triggering immediately
@@ -750,28 +761,21 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       return;
     }
 
-    if (navIndex == BottomNavIndex.profile) {
-      if (!AuthSession.instance.isLoggedIn) {
-        requireLogin(
-          context,
-          title: 'Sign in to set up your profile',
-          message: 'Enter your email to join. Log in if you already have an account.',
-        );
-        return;
-      }
-      _profileOpened = true;
-      _showProfile.value = true;
-      _selectedNavIndex.value = BottomNavIndex.profile;
-      AppStateStore.instance.saveNavIndex(navIndex);
-      // The Profile tab fetches its own profile as it comes into view (which also updates
-      // the session's photo for the avatar), so no extra request here.
+    if (navIndex == BottomNavIndex.profile && !AuthSession.instance.isLoggedIn) {
+      requireLogin(
+        context,
+        title: 'Sign in to set up your profile',
+        message: 'Enter your email to join. Log in if you already have an account.',
+      );
       return;
     }
-    _showProfile.value = false;
+    // The Profile tab fetches its own profile as it comes into view (which also updates the
+    // session's photo for the avatar), so no extra request here.
     final targetPage = switch (navIndex) {
       BottomNavIndex.home => _kHomePage,
       BottomNavIndex.explore => _kDiscoverPage,
       BottomNavIndex.events => _kEventPage,
+      BottomNavIndex.profile => _kProfilePage,
       _ => _currentPage,
     };
     _selectedNavIndex.value = navIndex;
@@ -779,10 +783,10 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     if (targetPage != _currentPage) _slideTo(targetPage);
   }
 
-  /// A tab next door (Home and Explore) slides in. A tab further away (Home to Events is four
-  /// pages: Explore, Reels, Saved, Events) opens at once, as on Instagram: sliding through the
-  /// pages between meant building and drawing each one mid-slide (Reels even started its
-  /// video), which stuttered, and showing the neighbour first looked like the wrong page loading.
+  /// A tab next door (Home and Explore) slides in. A tab further away (Home to Events passes
+  /// Explore) opens at once, as on Instagram: sliding through the pages between meant building
+  /// and drawing each one mid-slide, which stuttered, and showing the neighbour first looked
+  /// like the wrong page loading.
   void _slideTo(int targetPage) {
     final from = _currentPage;
     _navTarget = targetPage;
@@ -839,20 +843,36 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
             onPageChanged: _onPageChanged,
             children: _pages,
           ),
-          // Built on the first visit (not at launch, so it doesn't load alongside Home),
-          // then kept in an Offstage so its data and scroll position survive being hidden.
-          // Guests have no own profile (tapping the avatar asks them to log in instead), and
-          // signing in replaces this whole shell, so it's safe to decide this once per build.
-          if (AuthSession.instance.isLoggedIn)
-            Positioned.fill(
-              child: ValueListenableBuilder<bool>(
-                valueListenable: _showProfile,
-                builder: (context, show, child) => !_profileOpened
-                    ? const SizedBox.shrink()
-                    : Offstage(offstage: !show, child: child),
-                child: ProfilePage(key: _profileKey, visible: _showProfile),
+          // Reels and Saved over the tabs. Saved is built on its first visit, then kept in an
+          // Offstage so its data and scroll position survive; Reels is built only while it
+          // shows, so its video player is let go when you leave it.
+          Positioned.fill(
+            child: ValueListenableBuilder<_ShellOverlay>(
+              valueListenable: _overlay,
+              builder: (context, overlay, _) => Stack(
+                fit: StackFit.expand,
+                children: [
+                  if (_savedOpened)
+                    Offstage(
+                      offstage: overlay != _ShellOverlay.saved,
+                      child: SavedPage(key: _savedKey, onBack: _closeOverlay),
+                    ),
+                  if (overlay == _ShellOverlay.reels)
+                    ReelsPage(
+                      key: _reelsKey,
+                      // The video it was opened on (later ones arrive as jump requests).
+                      initialItems: _reelsJumpRequest.value?.items,
+                      initialIndex: _reelsJumpRequest.value == null || _reelsJumpRequest.value!.items.isEmpty
+                          ? 0
+                          : _reelsJumpRequest.value!.index.clamp(0, _reelsJumpRequest.value!.items.length - 1),
+                      activeListenable: _reelsActive,
+                      jumpRequests: _reelsJumpRequest,
+                      onBack: _leaveReels,
+                    ),
+                ],
               ),
             ),
+          ),
           ValueListenableBuilder<int>(
             valueListenable: _selectedNavIndex,
             builder: (context, index, _) => BottomNav(
@@ -866,3 +886,6 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     );
   }
 }
+
+/// What is open over the shell's tabs.
+enum _ShellOverlay { none, reels, saved }

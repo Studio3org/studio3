@@ -32,7 +32,10 @@ import '../utils/require_login.dart';
 import '../utils/scrolls_to_top_on_double_tap.dart';
 
 class SavedPage extends StatefulWidget {
-  const SavedPage({super.key});
+  const SavedPage({super.key, this.onBack});
+
+  /// The back chevron, when Saved is open over the shell's tabs: back to the tab under it.
+  final VoidCallback? onBack;
 
   @override
   State<SavedPage> createState() => _SavedPageState();
@@ -271,7 +274,8 @@ class _SavedPageState extends State<SavedPage>
       appBar: StudioTopBar(
         context: context,
         title: 'Saved',
-        automaticallyImplyLeading: false,
+        onBack: widget.onBack,
+        automaticallyImplyLeading: widget.onBack != null,
         actions: [SavedNewFolderButton(onPressed: _createCollection)],
       ),
       body: empty

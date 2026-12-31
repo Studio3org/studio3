@@ -294,7 +294,7 @@ class HomeFeedStore extends ChangeNotifier {
 /// `Scaffold`, whose "All"/"Available" tabs switch by *tapping* only (no
 /// swipe): both are just two views over the same [HomeFeedStore], toggled
 /// with local state, rather than separate pages in the shell's outer
-/// Home/Discover/Reels/Saved swipe sequence (`MainShell`, `lib/main.dart`).
+/// Home/Explore/Events/Profile swipe sequence (`MainShell`, `lib/main.dart`).
 class HomePage extends StatefulWidget {
   const HomePage({super.key, required this.store, this.debugFeedEvent, this.visible});
 

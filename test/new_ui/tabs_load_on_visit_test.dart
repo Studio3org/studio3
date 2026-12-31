@@ -14,6 +14,7 @@ import 'package:studio3/screens/explore_page.dart';
 import 'package:studio3/screens/home_feed_page.dart';
 import 'package:studio3/screens/post_page.dart';
 import 'package:studio3/screens/profile_page.dart';
+import 'package:studio3/screens/reels_page.dart';
 import 'package:studio3/screens/saved_page.dart';
 import 'package:studio3/services/api_client.dart';
 import 'package:studio3/services/auth_session.dart';
@@ -196,6 +197,56 @@ void main() {
       await tester.pump(const Duration(seconds: 11));
     });
   }
+
+  // The user's call (31 Dec 2026): a swipe goes through the bottom bar's tabs in its order;
+  // Reels and Saved are not in the way (they open over the tabs from a video or the Saved
+  // button).
+  testWidgets('swiping follows the bottom bar: Home, Explore, Events, Profile; never Reels or Saved', (
+    tester,
+  ) async {
+    await launch(tester);
+    final width = tester.getSize(find.byType(MainShell)).width;
+    final pager = find.byType(PageView).first;
+    Type onScreen() {
+      for (final type in [HomePage, ExplorePage, EventPage, ProfilePage, ReelsPage, SavedPage]) {
+        final page = find.byType(type);
+        if (page.evaluate().isNotEmpty && tester.getRect(page.first).left.abs() < 1) return type;
+      }
+      return Null;
+    }
+
+    final seen = [onScreen()];
+    for (var i = 0; i < 4; i++) {
+      await tester.fling(pager, Offset(-width * 0.6, 0), 2000);
+      await settle(tester);
+      seen.add(onScreen());
+    }
+    expect(seen, [HomePage, ExplorePage, EventPage, ProfilePage, ProfilePage], reason: 'Profile is the last page');
+    for (final type in [ReelsPage, SavedPage]) {
+      expect(built(type), findsNothing, reason: '$type was passed on the way');
+    }
+
+    // And back the same way.
+    for (var i = 0; i < 3; i++) {
+      await tester.fling(pager, Offset(width * 0.6, 0), 2000);
+      await settle(tester);
+    }
+    expect(onScreen(), HomePage);
+    await tester.pump(const Duration(seconds: 11));
+  });
+
+  testWidgets("Saved opens over Home from its button; its back arrow returns to Home", (tester) async {
+    await launch(tester);
+    await tester.tap(find.bySemanticsLabel('Saved').first);
+    await settle(tester);
+    expect(find.byType(SavedPage), findsOneWidget);
+    await tester.tap(find.byTooltip('Back'));
+    await settle(tester);
+    expect(find.byType(SavedPage), findsNothing, reason: 'hidden');
+    expect(built(SavedPage), findsOneWidget, reason: 'but kept');
+    expect(tester.getRect(find.byType(HomePage)).left, 0, reason: 'Home, where it was');
+    await tester.pump(const Duration(seconds: 11));
+  });
 
   testWidgets('Profile loads on its first visit and is kept after', (tester) async {
     await launch(tester);
