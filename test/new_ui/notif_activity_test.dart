@@ -42,10 +42,12 @@ NotificationItem _n(
 );
 
 final _board = [
+  // What the server sends since B61: the title and the bid that would lead again.
   _n(
     'outbid',
     targetType: 'piece',
-    message: 'Someone bid \$3,700 on Bodies in Color. Bid \$3,800 to take it back.',
+    payload: {'pieceTitle': 'Bodies in Color', 'amountCents': 370000, 'minNextBidCents': 380000},
+    message: 'Someone bid higher on "Bodies in Color". Raise your bid to get back in front.',
   ),
   // The seller's copy of an order (BACKEND_CHANGES B14).
   _n(
@@ -186,6 +188,54 @@ void main() {
     expect(isSellerOrderNotice(order('order_delivered', {'side': 'buyer'})), isFalse);
     expect(order('sale').isSale && before.isSale, isTrue);
     expect(order('purchase').isSale, isFalse);
+  });
+
+  // `NotifActivity`'s auction, shipping and event lines (BACKEND_CHANGES B61).
+  test('outbid, ending soon, shipped and an event reminder: the board\'s words, titles bold', () {
+    String line(NotificationItem n) => activityLine(n).map((s) => s.$1).join();
+    Iterable<String> bold(NotificationItem n) => activityLine(n).where((s) => s.$2).map((s) => s.$1);
+
+    expect(line(_board[0]), 'Someone bid \$3,700 on Bodies in Color. Bid \$3,800 to take it back.');
+    expect(bold(_board[0]), ['Bodies in Color']);
+    // Without the next bid, the first sentence; an older notice without a title, its message.
+    expect(
+      line(_n('outbid', payload: {'pieceTitle': 'Tide', 'amountCents': 120000})),
+      'Someone bid \$1,200 on Tide.',
+    );
+    expect(line(_n('outbid', payload: {'amountCents': 120000}, message: 'Someone bid higher.')), 'Someone bid higher.');
+
+    final ending = _n(
+      'auction_ending_soon',
+      targetType: 'piece',
+      payload: {'pieceTitle': 'Tide', 'amountCents': 120000},
+      message: "Tide closes in 1 hour. You're the top bidder at \$1,200.",
+    );
+    expect(line(ending), "Tide closes in 1 hour. You're the top bidder at \$1,200.");
+    expect(bold(ending), ['Tide']);
+
+    final shipped = _n(
+      'order_shipped',
+      targetType: 'order',
+      payload: {'pieceTitle': 'Tide', 'side': 'buyer', 'courier': 'UPS'},
+      message: 'Your order is on its way via UPS',
+    );
+    expect(line(shipped), 'Your order Tide has shipped.');
+    expect(bold(shipped), ['Tide']);
+    // The artist's copy stays the server's own words.
+    expect(
+      line(_n('order_shipped', payload: {'pieceTitle': 'Tide', 'side': 'seller'},
+          message: 'The artwork was collected by UPS')),
+      'The artwork was collected by UPS',
+    );
+
+    final reminder = _n(
+      'event_reminder',
+      targetType: 'event',
+      payload: {'eventTitle': 'Night Market'},
+      message: 'Night Market is tomorrow at 7 PM at Cedars Union.',
+    );
+    expect(line(reminder), 'Night Market is tomorrow at 7 PM at Cedars Union. Your ticket is in Events.');
+    expect(bold(reminder), ['Night Market']);
   });
 
   // BACKEND_CHANGES B7: saves and follows come bundled, one row per piece (or for follows) per day.

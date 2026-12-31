@@ -501,9 +501,39 @@ List<(String, bool)> activityLine(NotificationItem n) {
       return title == null
           ? [('Your order is confirmed.', false)]
           : [('Your order ', false), (title, true), (' is confirmed.', false)];
+    // "Someone bid $1,200 on Tide. Bid $1,300 to take it back." (`NotifActivity`, B61): never
+    // who, bidders don't see each other.
+    case 'outbid':
+      final amount = (n.payload['amountCents'] as num?)?.toInt();
+      final next = (n.payload['minNextBidCents'] as num?)?.toInt();
+      if (title == null || amount == null) return _messageLine(n);
+      return [
+        ('Someone bid ${formatMoney(amount)} on ', false),
+        (title, true),
+        (next == null ? '.' : '. Bid ${formatMoney(next)} to take it back.', false),
+      ];
+    // "Tide closes in 1 hour. You're the top bidder at $1,200." (B61)
+    case 'auction_ending_soon':
+      return _ledBy(title, n) ?? _messageLine(n);
+    // The buyer's: "Your order Tide has shipped." The server knows no arrival date to add.
+    case 'order_shipped':
+      if (n.payload['side'] == 'seller' || title == null) return _messageLine(n);
+      return [('Your order ', false), (title, true), (' has shipped.', false)];
+    // "Night Market is tomorrow at 7 PM at Cedars Union. Your ticket is in Events."
+    case 'event_reminder':
+      final line = _ledBy(n.payload['eventTitle'] as String?, n);
+      return line == null ? _messageLine(n) : [...line, (' Your ticket is in Events.', false)];
     default:
       return _messageLine(n);
   }
+}
+
+/// The server's message with [lead] (a title it starts with) in bold; null when it doesn't.
+List<(String, bool)>? _ledBy(String? lead, NotificationItem n) {
+  final text = n.message?.trim();
+  final title = lead?.trim();
+  if (text == null || title == null || title.isEmpty || !text.startsWith(title)) return null;
+  return [(title, true), (text.substring(title.length), false)];
 }
 
 List<(String, bool)> _messageLine(NotificationItem n) {

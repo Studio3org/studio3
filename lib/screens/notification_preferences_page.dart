@@ -36,6 +36,7 @@ const notificationSections = [
   NotificationSection('Collecting', [
     NotificationSwitch('Auctions', 'Outbid, ending soon, won, lost, payment reminders.', [
       'outbid',
+      'auction_ending_soon',
       'auction_extended',
       'auction_won',
       'auction_lost',
