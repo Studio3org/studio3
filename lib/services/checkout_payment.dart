@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_stripe/flutter_stripe.dart';
 
@@ -74,6 +76,67 @@ class CheckoutPayment {
     }
   }
 
+  /// Checkout's wallet-first button (`BuyCheckoutEmpty`): Apple Pay on an iPhone, Google Pay
+  /// on Android. [WalletOffer.ready] is false on an iPhone with no card in Wallet: the button is
+  /// then Apple's "Set up Apple Pay" (never hidden). Null when the build or phone has no wallet
+  /// (an Android phone without Google Pay), so checkout opens on Pay another way.
+  Future<WalletOffer?> walletOffer() async {
+    if (!available) return null;
+    final wallet = switch (_platform) {
+      TargetPlatform.iOS when debugDriver != null || StripeSetup.applePayConfigured =>
+        CollectPaymentMethod.applePay,
+      TargetPlatform.android when debugDriver != null || StripeSetup.googlePayConfigured =>
+        CollectPaymentMethod.gpay,
+      _ => null,
+    };
+    if (wallet == null) return null;
+    bool supported;
+    try {
+      supported = await _driver.walletSupported(wallet);
+    } catch (_) {
+      supported = false;
+    }
+    if (supported) return WalletOffer(wallet, ready: true);
+    return wallet == CollectPaymentMethod.applePay ? const WalletOffer(CollectPaymentMethod.applePay, ready: false) : null;
+  }
+
+  /// Opens the wallet's own sheet to pick a card and a delivery address, and returns the
+  /// payment method Stripe made from it with the full address, or null if the buyer closed it.
+  /// Nothing is charged here: checkout prices the order for that address, then [payWith].
+  /// [lines] is the sheet's first summary (Apple Pay); [amountCents] what Google Pay shows.
+  /// While the Apple Pay sheet is open, every address the buyer picks comes to the wallet
+  /// button's `onShippingContactSelected` (in tests: [onShippingContact]), which answers with
+  /// [updateWalletSheet].
+  Future<WalletPaymentMethod?> walletPaymentMethod({
+    required CollectPaymentMethod wallet,
+    required List<WalletLine> lines,
+    required int amountCents,
+    FutureOr<void> Function(PlatformPayShippingContact contact)? onShippingContact,
+  }) async {
+    try {
+      return await _driver.walletPaymentMethod(
+        wallet: wallet,
+        lines: lines,
+        amountCents: amountCents,
+        onShippingContact: onShippingContact,
+      );
+    } on StripeException catch (e) {
+      if (isCanceled(e)) return null;
+      rethrow;
+    }
+  }
+
+  /// The Apple Pay sheet's new summary for the address just picked, or why it can't ship there.
+  Future<void> updateWalletSheet(List<WalletLine> lines, {String? cannotShip}) =>
+      _driver.updateWalletSheet(lines, cannotShip: cannotShip);
+
+  /// Pays the server's PaymentIntent with the wallet's payment method.
+  Future<void> payWith({required String clientSecret, required String paymentMethodId}) =>
+      _driver.payWith(clientSecret: clientSecret, paymentMethodId: paymentMethodId);
+
+  /// "Set up Apple Pay": Wallet's add-a-card screen.
+  Future<void> openWalletSetup() => _driver.openWalletSetup();
+
   /// The buyer closed the sheet: nothing was charged.
   static bool isCanceled(StripeException e) => e.error.code == FailureCode.Canceled;
 
@@ -85,6 +148,32 @@ class CheckoutPayment {
   }
 }
 
+/// Checkout's wallet button: which wallet, and whether it can pay now or needs a card added.
+class WalletOffer {
+  const WalletOffer(this.method, {required this.ready});
+
+  final CollectPaymentMethod method;
+  final bool ready;
+}
+
+/// A line on the Apple Pay sheet: [pending] shows "Amount pending" for a figure only the
+/// quote after payment can give (insurance, or shipping without an estimate).
+class WalletLine {
+  const WalletLine(this.label, this.cents, {this.pending = false});
+
+  final String label;
+  final int cents;
+  final bool pending;
+}
+
+/// What the wallet's sheet gave back: Stripe's payment method and the delivery contact.
+class WalletPaymentMethod {
+  const WalletPaymentMethod({required this.id, this.contact});
+
+  final String id;
+  final PlatformPayShippingContact? contact;
+}
+
 /// The Stripe calls [CheckoutPayment] makes, so tests can stand in for them.
 abstract class PaymentDriver {
   const PaymentDriver();
@@ -93,6 +182,15 @@ abstract class PaymentDriver {
   Future<void> applePay({required String clientSecret, required int amountCents});
   Future<void> googlePay({required String clientSecret});
   Future<void> card({required String clientSecret});
+  Future<WalletPaymentMethod> walletPaymentMethod({
+    required CollectPaymentMethod wallet,
+    required List<WalletLine> lines,
+    required int amountCents,
+    FutureOr<void> Function(PlatformPayShippingContact contact)? onShippingContact,
+  });
+  Future<void> updateWalletSheet(List<WalletLine> lines, {String? cannotShip});
+  Future<void> payWith({required String clientSecret, required String paymentMethodId});
+  Future<void> openWalletSetup();
 }
 
 /// The real thing: flutter_stripe.
@@ -154,6 +252,101 @@ class StripePaymentDriver extends PaymentDriver {
       ),
     );
     await Stripe.instance.presentPaymentSheet();
+  }
+
+  @override
+  Future<WalletPaymentMethod> walletPaymentMethod({
+    required CollectPaymentMethod wallet,
+    required List<WalletLine> lines,
+    required int amountCents,
+    FutureOr<void> Function(PlatformPayShippingContact contact)? onShippingContact,
+  }) async {
+    // [onShippingContact] is for tests: on a phone the Apple Pay button delivers each address.
+    final PlatformPayPaymentMethod result;
+    if (wallet == CollectPaymentMethod.applePay) {
+      result = await Stripe.instance.createPlatformPayPaymentMethod(
+        params: PlatformPayPaymentMethodParams.applePay(
+          applePayParams: ApplePayParams(
+            merchantCountryCode: StripeSetup.merchantCountryCode,
+            currencyCode: StripeSetup.currencyCode,
+            cartItems: _items(lines),
+            requiredShippingAddressFields: const [
+              ApplePayContactFieldsType.postalAddress,
+              ApplePayContactFieldsType.name,
+              ApplePayContactFieldsType.phoneNumber,
+              ApplePayContactFieldsType.emailAddress,
+            ],
+            shippingType: ApplePayShippingType.shipping,
+          ),
+        ),
+      );
+    } else {
+      result = await Stripe.instance.createPlatformPayPaymentMethod(
+        params: PlatformPayPaymentMethodParams.googlePay(
+          googlePayParams: GooglePayParams(
+            testEnv: StripeSetup.googlePayTestEnv,
+            merchantName: StripeSetup.merchantName,
+            merchantCountryCode: StripeSetup.merchantCountryCode,
+            currencyCode: StripeSetup.currencyCode,
+            isEmailRequired: true,
+          ),
+          googlePayPaymentMethodParams: GooglePayPaymentMethodParams(
+            amount: amountCents,
+            shippingAddressConfig: const GooglePayShippingAddressConfig(
+              isRequired: true,
+              isPhoneNumberRequired: true,
+              allowedCountryCodes: ['US'],
+            ),
+          ),
+        ),
+      );
+    }
+    return WalletPaymentMethod(id: result.paymentMethod.id, contact: result.shippingContact);
+  }
+
+  @override
+  Future<void> updateWalletSheet(List<WalletLine> lines, {String? cannotShip}) {
+    return Stripe.instance.updatePlatformSheet(
+      params: PlatformPaySheetUpdateParams.applePay(
+        summaryItems: _items(lines),
+        shippingMethods: const [],
+        errors: cannotShip == null
+            ? null
+            : [ApplePaySheetError.unserviceableShippingAddress(message: cannotShip)],
+      ),
+    );
+  }
+
+  @override
+  Future<void> payWith({required String clientSecret, required String paymentMethodId}) async {
+    await Stripe.instance.confirmPayment(
+      paymentIntentClientSecret: clientSecret,
+      data: PaymentMethodParams.cardFromMethodId(
+        paymentMethodData: PaymentMethodDataCardFromMethod(paymentMethodId: paymentMethodId),
+      ),
+    );
+  }
+
+  @override
+  Future<void> openWalletSetup() => Stripe.instance.openApplePaySetup();
+
+  /// The sheet's lines, then the total against "Studio 3" (Apple wants the business last).
+  static List<ApplePayCartSummaryItem> _items(List<WalletLine> lines) {
+    final total = lines.fold<int>(0, (sum, line) => sum + line.cents);
+    final pending = lines.any((line) => line.pending);
+    return [
+      for (final line in lines)
+        ApplePayCartSummaryItem.immediate(
+          label: line.label,
+          amount: _decimal(line.cents),
+          isPending: line.pending,
+        ),
+      ApplePayCartSummaryItem.immediate(
+        label: StripeSetup.merchantName,
+        amount: _decimal(total),
+        isPending: pending,
+      ),
+    ];
   }
 
   /// 410875 → "4108.75", the form Apple Pay's cart wants.

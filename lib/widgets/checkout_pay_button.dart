@@ -19,6 +19,7 @@ class CheckoutPayButton extends StatelessWidget {
     required this.onPressed,
     this.loading = false,
     this.walletType = PlatformButtonType.buy,
+    this.onShippingContactSelected,
   });
 
   /// The studio button's label ("Confirm and pay $50.00").
@@ -27,8 +28,13 @@ class CheckoutPayButton extends StatelessWidget {
   final VoidCallback? onPressed;
   final bool loading;
 
-  /// "Buy with" (art) or "Book with" (tickets) on the wallet button.
+  /// "Buy with" (art) or "Book with" (tickets) on the wallet button; `setUp` for "Set up
+  /// Apple Pay" on an iPhone with no card in Wallet.
   final PlatformButtonType walletType;
+
+  /// Apple Pay only: each delivery address the buyer picks in the sheet (city, state and ZIP
+  /// until they pay), answered with `CheckoutPayment.updateWalletSheet`.
+  final OnDidSetShippingContact? onShippingContactSelected;
 
   /// Tests only: draws the wallet button (the native one can't render in a widget test).
   @visibleForTesting
@@ -59,7 +65,7 @@ class CheckoutPayButton extends StatelessWidget {
     if (builder != null) return builder(method, onPressed);
     if (_inWidgetTest) {
       return StudioButton(
-        label: method.label,
+        label: walletType == PlatformButtonType.setUp ? 'Set up ${method.label}' : method.label,
         height: StudioSize.buttonPrimaryTall,
         onPressed: onPressed,
       );
@@ -74,6 +80,7 @@ class CheckoutPayButton extends StatelessWidget {
         borderRadius: 12,
         constraints: const BoxConstraints.tightFor(height: StudioSize.buttonPrimaryTall),
         onPressed: onPressed,
+        onShippingContactSelected: onShippingContactSelected,
       ),
     );
   }

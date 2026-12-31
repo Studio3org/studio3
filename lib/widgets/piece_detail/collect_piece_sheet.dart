@@ -1,17 +1,25 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_stripe/flutter_stripe.dart' show StripeException;
+import 'package:flutter_stripe/flutter_stripe.dart'
+    show PlatformButtonType, PlatformPayShippingContact, StripeException;
 
+import '../../models/address.dart';
 import '../../models/auction.dart';
 import '../../models/collect_checkout.dart';
 import '../../models/feed_preview_item.dart';
 import '../../models/order.dart';
+import '../../models/shipping_quote.dart';
+import '../../services/address_service.dart';
 import '../../services/api_exception.dart';
+import '../../services/auth_session.dart';
 import '../../services/bid_service.dart';
 import '../../services/checkout_payment.dart';
 import '../../services/order_service.dart';
 import '../../utils/money_format.dart' show formatMoney, formatMoneyAmount;
+import '../../utils/wallet_address.dart';
 import '../../theme/studio_colors.dart';
 import '../../theme/studio_metrics.dart';
 import '../../theme/studio_type.dart';
@@ -24,10 +32,26 @@ import 'collect_order_confirmation_sheet.dart';
 import 'collect_payment_sheet.dart';
 import 'collect_shipping_method_sheet.dart';
 import 'collect_shipping_sheet.dart';
+import 'wallet_total_sheet.dart';
 
-/// Checkout (`BuyCheckoutEmpty` → `BuyCheckoutReady`), kept as a sheet: piece summary,
-/// Shipping and Payment rows, order summary with "–" until an address is set, "All sales
-/// are final. See terms" above "Collect this piece".
+/// Checkout (`BuyCheckoutEmpty` → `BuyCheckoutReady`), kept as a sheet.
+///
+/// **Apple Pay first** (`BuyCheckoutEmpty`, the 30 Dec board, after App Review couldn't find
+/// Apple Pay): on a phone with a wallet, checkout opens on the piece, the order summary with
+/// "–", and the wallet's own button, black, "Buy with", full width, always tappable: no
+/// address or card first. The wallet's sheet collects the delivery address; while it's open
+/// each address the buyer picks (city, state and ZIP only, until they pay) is priced from the
+/// server's estimate (B60) and the sheet's totals follow. Once they pay, the full address is
+/// saved, the real shipping quote taken and the order made; when its total is the figure the
+/// sheet showed it's charged straight away, otherwise "Your total" shows the order's lines
+/// first ([WalletTotalSheet]). An iPhone with no card in Wallet shows Apple's "Set up Apple
+/// Pay" instead, never nothing; Google Pay on Android the same way (no set-up button there).
+/// "Pay another way" (outlined) opens the rows below (`BuyCheckoutCard`), titled so, with
+/// Back to the wallet.
+///
+/// **Pay another way** (and every phone without a wallet): piece summary, Shipping and
+/// Payment rows, order summary with "–" until an address is set, "All sales are final. See
+/// terms" above "Collect this piece".
 ///
 /// For an auction winner ([auction]; `BidCheckout`): "[artist] · won at auction" and the
 /// winning bid, a "Time left to pay" box when there is a deadline, Payment shows the card
@@ -106,13 +130,43 @@ class _CollectPieceSheetState extends State<CollectPieceSheet> {
   bool _collecting = false;
   late SavedCard? _card = widget.debugCard;
 
+  /// The wallet-first button (`BuyCheckoutEmpty`), once this phone said it has a wallet.
+  WalletOffer? _wallet;
+
+  /// Checkout 1 (the wallet first) is showing; false on Pay another way.
+  late bool _walletStage = _walletEligible;
+
+  /// Still asking the phone whether it has a wallet.
+  late bool _walletChecking = _walletEligible;
+
+  /// On Pay another way, reached from the wallet: Back returns to it.
+  bool _cameFromWallet = false;
+
+  bool _walletBusy = false;
+
+  /// What's happening after the wallet sheet closed ("Getting your shipping price…").
+  String? _walletStatus;
+
+  /// The last estimate the Apple Pay sheet showed (B60), to tell whether the order's total is
+  /// the figure the buyer saw.
+  CheckoutEstimate? _sheetEstimate;
+
   FeedPreviewItem get item => widget.item;
   AuctionSummary? get _auction => widget.auction;
+
+  /// A fixed-price piece that ships, nothing chosen yet, in a build that takes payments.
+  bool get _walletEligible =>
+      widget.auction == null &&
+      widget.initialShipping == null &&
+      widget.initialPayment == null &&
+      widget.deliveryMode != 'pickup' &&
+      CheckoutPayment.instance.available;
 
   @override
   void initState() {
     super.initState();
     if (_auction == null) _loadMethods();
+    if (_walletEligible) _loadWallet();
     if (_auction != null && _card == null) {
       BidService.instance.cards().then((cards) {
         if (mounted && cards.isNotEmpty) setState(() => _card = cards.first);
@@ -183,9 +237,240 @@ class _CollectPieceSheetState extends State<CollectPieceSheet> {
   Future<void> _openPayment() async {
     final methods = _methods;
     if (methods == null || methods.isEmpty) return;
+    // Pay another way (`BuyCheckoutCard`): the card, entered in Stripe's form when paying.
+    if (_cameFromWallet) {
+      setState(() => _payment = CollectPaymentMethod.card);
+      return;
+    }
     final result = await CollectPaymentSheet.show(context, initial: _payment, methods: methods);
     if (!mounted || result == null) return;
     setState(() => _payment = result);
+  }
+
+  Future<void> _loadWallet() async {
+    final offer = await CheckoutPayment.instance.walletOffer();
+    if (!mounted) return;
+    setState(() {
+      _wallet = offer;
+      _walletChecking = false;
+      // No wallet on this phone: straight to Pay another way.
+      if (offer == null) _walletStage = false;
+    });
+  }
+
+  /// "Set up Apple Pay": Wallet's add-a-card screen, then ask again.
+  Future<void> _setUpWallet() async {
+    try {
+      await CheckoutPayment.instance.openWalletSetup();
+    } catch (_) {
+      // Wallet couldn't open: the button stays.
+    }
+    if (mounted) await _loadWallet();
+  }
+
+  void _payAnotherWay() {
+    setState(() {
+      _walletStage = false;
+      _cameFromWallet = true;
+      if (_payment != null && _payment!.isWallet) _payment = null;
+    });
+  }
+
+  void _backToWallet() => setState(() {
+    _walletStage = true;
+    _cameFromWallet = false;
+  });
+
+  /// The wallet sheet's lines: the artwork, then shipping, insurance and tax as the estimate
+  /// for the picked address gives them ("Amount pending" until it does, and always for
+  /// insurance, which only the quote prices).
+  List<WalletLine> _sheetLines(CheckoutEstimate? estimate) => [
+    WalletLine('Artwork', _artworkCents),
+    WalletLine('Shipping', estimate?.shippingCents ?? 0, pending: estimate?.shippingCents == null),
+    if (estimate != null && estimate.insurance) const WalletLine('Insurance', 0, pending: true),
+    WalletLine('Sales tax', estimate?.taxCents ?? 0, pending: estimate == null),
+  ];
+
+  /// An address picked in the Apple Pay sheet: price it and update the sheet, or say it can't
+  /// ship there. Never throws: the sheet must always get an answer.
+  Future<void> _onSheetContact(PlatformPayShippingContact contact) async {
+    final payments = CheckoutPayment.instance;
+    final postal = contact.postalAddress;
+    final country = (postal.isoCountryCode ?? 'US').trim().toUpperCase();
+    try {
+      if (country.isNotEmpty && country != 'US') {
+        _sheetEstimate = null;
+        await payments.updateWalletSheet(_sheetLines(null), cannotShip: 'Shipping is US only for now.');
+        return;
+      }
+      final estimate = await OrderService.instance.getCheckoutEstimate(
+        item.id,
+        zip: postal.postalCode,
+        state: usStateCode(postal.state),
+        city: postal.city,
+      );
+      _sheetEstimate = estimate;
+      await payments.updateWalletSheet(_sheetLines(estimate));
+    } on ApiException catch (e) {
+      _sheetEstimate = null;
+      try {
+        await payments.updateWalletSheet(
+          _sheetLines(null),
+          cannotShip: e.statusCode == 400 ? e.message : null,
+        );
+      } catch (_) {}
+    } catch (_) {
+      _sheetEstimate = null;
+      try {
+        await payments.updateWalletSheet(_sheetLines(null));
+      } catch (_) {}
+    }
+  }
+
+  /// How the wallet order ships to [address]: the live quote (regular speed, curbside, the
+  /// server's insurance default, as the board's defaults), or the cheapest flat tier on a
+  /// server without Convelio. Null when Convelio is pricing it by hand: nothing to charge yet,
+  /// and the buyer is told the quote is on its way.
+  Future<CollectShippingSelection?> _shipWalletOrder(Address address) async {
+    final options = await OrderService.instance.getShippingQuote(item.id);
+    if (options.live) {
+      final quote = await OrderService.instance
+          .createShippingQuote(
+            item.id,
+            addressId: address.id,
+            speed: 'regular_speed',
+            deliveryType: 'curbside',
+            insurance: options.insuranceDefault,
+          )
+          .timeout(const Duration(seconds: 45));
+      if (quote.pending) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                "Shipping for this piece is priced by hand. We'll notify you within a day, "
+                'then you can finish here. Nothing was charged.',
+              ),
+            ),
+          );
+        }
+        return null;
+      }
+      return CollectShippingSelection(address: address, quote: quote);
+    }
+    if (options.methods.isEmpty) throw ApiException("Shipping isn't available for this piece right now.");
+    final cheapest = options.methods.reduce((a, b) => a.cents <= b.cents ? a : b);
+    return CollectShippingSelection(address: address, method: CollectShippingMethod.fromQuote(cheapest));
+  }
+
+  /// `BuyCheckoutEmpty`: the wallet's sheet (card and delivery address), then the order for
+  /// that address, "Your total" when it isn't the figure the sheet showed, the charge with the
+  /// wallet's card, and the confirmation once Stripe's webhook marks it paid.
+  Future<void> _buyWithWallet() async {
+    final offer = _wallet;
+    if (offer == null || !offer.ready || _walletBusy) return;
+    final payments = CheckoutPayment.instance;
+    setState(() {
+      _walletBusy = true;
+      _walletStatus = null;
+    });
+    _sheetEstimate = null;
+    String? orderId;
+    var paid = false;
+    try {
+      final method = await payments.walletPaymentMethod(
+        wallet: offer.method,
+        lines: _sheetLines(null),
+        amountCents: _artworkCents,
+        onShippingContact: _onSheetContact,
+      );
+      if (method == null) {
+        if (mounted) setState(() => _walletBusy = false);
+        return;
+      }
+      final contact = method.contact;
+      if (contact == null) {
+        throw ApiException("${offer.method.label} didn't share a delivery address. Try again, or pay another way.");
+      }
+      if (mounted) setState(() => _walletStatus = 'Getting your shipping price…');
+      final address = await AddressService.instance.createAddress(
+        walletContactAddress(contact, fallbackName: AuthSession.instance.user?.name),
+      );
+      final shipping = await _shipWalletOrder(address);
+      if (shipping == null) {
+        if (mounted) setState(() => _walletBusy = false);
+        return;
+      }
+      if (mounted) setState(() => _shipping = shipping);
+      final fields = shipping.orderFields;
+      final order = await OrderService.instance.collect(
+        item.id,
+        addressId: address.id,
+        quoteId: fields['quoteId'] as String?,
+        shippingMethod: fields['shippingMethod'] as String?,
+      );
+      orderId = order.id;
+      final intent = await OrderService.instance.createPaymentIntent(order.id);
+      final shown = _sheetEstimate;
+      final asShown = offer.method == CollectPaymentMethod.applePay &&
+          shown != null &&
+          shown.exact &&
+          intent.amountCents <= shown.totalCents;
+      if (!asShown) {
+        if (!mounted) return;
+        setState(() => _walletStatus = null);
+        final pay = await WalletTotalSheet.show(context, order: order, wallet: offer.method, address: address);
+        if (!pay) {
+          _release(order.id);
+          if (mounted) setState(() => _walletBusy = false);
+          return;
+        }
+      }
+      if (mounted) setState(() => _walletStatus = 'Paying…');
+      await payments.payWith(clientSecret: intent.clientSecret, paymentMethodId: method.id);
+      paid = true;
+      // Stripe accepted the payment; the order turns paid when its webhook lands.
+      await OrderService.instance.waitForPayment(order.id);
+      final done = await OrderService.instance.getOrder(order.id);
+      if (!mounted) return;
+      Navigator.pop(context);
+      await CollectOrderConfirmationSheet.show(context, order: done, item: item);
+    } on StripeException catch (e) {
+      if (orderId != null && !paid) _release(orderId);
+      if (!mounted) return;
+      setState(() {
+        _walletBusy = false;
+        _walletStatus = null;
+      });
+      if (CheckoutPayment.isCanceled(e)) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(CheckoutPayment.failureMessage(e))));
+    } on ApiException catch (e) {
+      if (orderId != null && !paid) _release(orderId);
+      if (!mounted) return;
+      setState(() {
+        _walletBusy = false;
+        _walletStatus = null;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+    } catch (_) {
+      if (orderId != null && !paid) _release(orderId);
+      if (!mounted) return;
+      setState(() {
+        _walletBusy = false;
+        _walletStatus = null;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not complete checkout. Please try again.')),
+      );
+    }
+  }
+
+  /// An unpaid wallet order the buyer walked away from: free the piece for others now rather
+  /// than at the 15-minute sweep. Best effort.
+  void _release(String orderId) {
+    unawaited(
+      OrderService.instance.updateOrderStatus(orderId, 'cancelled').then<void>((_) {}, onError: (Object _) {}),
+    );
   }
 
   /// Closed the sheet: nothing was charged, they can try again. Declined: say why.
@@ -284,8 +569,95 @@ class _CollectPieceSheetState extends State<CollectPieceSheet> {
     }
   }
 
+  /// `BuyCheckoutEmpty`: the piece, the order summary, the wallet's own button and Pay
+  /// another way.
+  Widget _buildWalletStage(BuildContext context) {
+    final mq = MediaQuery.of(context);
+    final safeBottom = mq.viewPadding.bottom;
+    final c = context.studio;
+    final wallet = _wallet;
+    final shipping = _shipping;
+    return SizedBox(
+      height: mq.size.height * StudioSize.sheetMaxHeightFactor,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SizedBox(height: 10),
+          const Center(child: StudioSheetGrabber()),
+          _Header(title: 'Checkout', onClose: () => Navigator.pop(context)),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
+              children: [
+                _PieceSummary(
+                  imageUrl: _imageUrl,
+                  title: item.title,
+                  artistName: item.displayName,
+                  priceDisplay: item.priceCents == null ? null : formatMoney(item.priceCents!),
+                ),
+                const SizedBox(height: 18),
+                DecoratedBox(
+                  decoration: BoxDecoration(border: Border(top: BorderSide(color: c.line))),
+                  child: const SizedBox(width: double.infinity, height: 18),
+                ),
+                _OrderSummary(
+                  artwork: _cents(_artworkCents),
+                  shipping: shipping == null ? null : _cents(shipping.quote?.shippingCents ?? _shippingCents),
+                  insurance: shipping?.insuranceCents == null ? null : _cents(shipping!.insuranceCents!),
+                  tax: shipping == null ? null : _cents(_taxCents),
+                  total: shipping == null ? null : _cents(_totalCents),
+                  emptyNote: 'Shipping and tax are added once you choose an address.',
+                ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: EdgeInsets.fromLTRB(
+              24,
+              8,
+              24,
+              safeBottom > 0 ? safeBottom : StudioSize.noInsetBottomPadding,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const _SalesFinalLine(),
+                if (_walletStatus != null) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    _walletStatus!,
+                    key: const Key('wallet-status'),
+                    textAlign: TextAlign.center,
+                    style: StudioType.caption12(color: c.textSecondary),
+                  ),
+                ],
+                const SizedBox(height: 12),
+                CheckoutPayButton(
+                  label: 'Collect this piece',
+                  method: wallet?.method,
+                  walletType: wallet == null || wallet.ready ? PlatformButtonType.buy : PlatformButtonType.setUp,
+                  loading: _walletChecking || _walletBusy,
+                  onPressed: wallet == null ? null : (wallet.ready ? _buyWithWallet : _setUpWallet),
+                  onShippingContactSelected: _onSheetContact,
+                ),
+                const SizedBox(height: 10),
+                StudioButton(
+                  label: 'Pay another way',
+                  variant: StudioButtonVariant.outline,
+                  height: StudioSize.buttonPrimaryTall,
+                  onPressed: _walletBusy ? null : _payAnotherWay,
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (_walletStage) return _buildWalletStage(context);
     final c = context.studio;
     final mq = MediaQuery.of(context);
     final safeBottom = mq.viewPadding.bottom;
@@ -303,7 +675,11 @@ class _CollectPieceSheetState extends State<CollectPieceSheet> {
         children: [
           const SizedBox(height: 10),
           const Center(child: StudioSheetGrabber()),
-          _Header(onClose: () => Navigator.pop(context)),
+          _Header(
+            title: _cameFromWallet ? 'Pay another way' : 'Checkout',
+            onClose: () => Navigator.pop(context),
+            onBack: _cameFromWallet ? _backToWallet : null,
+          ),
           Expanded(
             child: ListView(
               padding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
@@ -349,7 +725,7 @@ class _CollectPieceSheetState extends State<CollectPieceSheet> {
                             : (_paymentsUnavailable ? null : _payment?.label),
                         placeholder: _paymentsUnavailable
                             ? "Payments aren't available in this version"
-                            : 'Add a payment method',
+                            : (_cameFromWallet ? 'Add a card' : 'Add a payment method'),
                         onTap: _auction != null || _paymentsUnavailable ? null : _openPayment,
                       ),
                     ],
@@ -405,11 +781,14 @@ class _CollectPieceSheetState extends State<CollectPieceSheet> {
   }
 }
 
-/// Close (22 px, 44 target) on the left, "Checkout" 16/500 centred (`BuyCheckoutEmpty`).
+/// Close (22 px, 44 target) on the left, "Checkout" 16/500 centred (`BuyCheckoutEmpty`); on
+/// Pay another way reached from the wallet (`BuyCheckoutCard`), Back instead of Close.
 class _Header extends StatelessWidget {
-  const _Header({required this.onClose});
+  const _Header({required this.title, required this.onClose, this.onBack});
 
+  final String title;
   final VoidCallback onClose;
+  final VoidCallback? onBack;
 
   @override
   Widget build(BuildContext context) {
@@ -422,22 +801,26 @@ class _Header extends StatelessWidget {
           children: [
             Semantics(
               button: true,
-              label: 'Close',
+              label: onBack != null ? 'Back' : 'Close',
               excludeSemantics: true,
               child: GestureDetector(
-                onTap: onClose,
+                onTap: onBack ?? onClose,
                 behavior: HitTestBehavior.opaque,
                 child: SizedBox.square(
                   dimension: 44,
                   child: Center(
-                    child: StudioIcon(StudioIcons.close, size: 24, color: c.textPrimary),
+                    child: StudioIcon(
+                      onBack != null ? StudioIcons.back : StudioIcons.close,
+                      size: 24,
+                      color: c.textPrimary,
+                    ),
                   ),
                 ),
               ),
             ),
             Expanded(
               child: Text(
-                'Checkout',
+                title,
                 textAlign: TextAlign.center,
                 style: StudioType.sans(16, weight: StudioType.medium, color: c.textPrimary),
               ),
@@ -574,8 +957,10 @@ class _OrderSummary extends StatelessWidget {
     this.insurance,
     required this.tax,
     required this.total,
+    this.emptyNote = 'Shipping and tax are added once you enter an address.',
   });
 
+  final String emptyNote;
   final String artworkLabel;
   final String artwork;
   final String? shipping;
@@ -633,10 +1018,7 @@ class _OrderSummary extends StatelessWidget {
         ),
         if (shipping == null) ...[
           const SizedBox(height: 8),
-          Text(
-            'Shipping and tax are added once you enter an address.',
-            style: StudioType.caption12(color: c.textSecondary),
-          ),
+          Text(emptyNote, style: StudioType.caption12(color: c.textSecondary)),
         ],
       ],
     );

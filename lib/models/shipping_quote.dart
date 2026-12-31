@@ -208,17 +208,78 @@ class ShippingQuote {
 /// The piece page's shipping range (`GET /api/pieces/:id/shipping-estimate`, 8.2); null
 /// prices when [available] is false.
 class ShippingEstimate {
-  const ShippingEstimate({required this.available, this.lowCents, this.highCents});
+  const ShippingEstimate({
+    required this.available,
+    this.lowCents,
+    this.highCents,
+    this.source,
+    this.message,
+  });
 
   final bool available;
   final int? lowCents;
   final int? highCents;
 
+  /// `convelio` (one figure), `table` (a range) or `on_request` (priced at checkout, with
+  /// [message]).
+  final String? source;
+  final String? message;
+
   bool get showable => available && lowCents != null && highCents != null;
+
+  /// "about $937", "about $120 to $220", or null without prices.
+  String? get amountPhrase {
+    if (!showable) return null;
+    String usd(int cents) => '\$${((cents + 50) ~/ 100).toString().replaceAllMapped(
+          RegExp(r'\B(?=(\d{3})+(?!\d))'),
+          (_) => ',',
+        )}';
+    return lowCents == highCents ? 'about ${usd(highCents!)}' : 'about ${usd(lowCents!)} to ${usd(highCents!)}';
+  }
 
   factory ShippingEstimate.fromJson(Map<String, dynamic> json) => ShippingEstimate(
         available: json['available'] as bool? ?? false,
         lowCents: (json['lowCents'] as num?)?.toInt(),
         highCents: (json['highCents'] as num?)?.toInt(),
+        source: json['source'] as String?,
+        message: json['message'] as String?,
+      );
+}
+
+/// What the Apple Pay sheet shows while the buyer picks an address in it
+/// (`GET /api/pieces/:id/checkout-estimate`, BACKEND_CHANGES B60). Apple Pay gives only the
+/// city, state and ZIP before payment, so this is an estimate: [shippingExact] when it's
+/// Convelio's own figure, otherwise shipping is left pending. Insurance is priced only by the
+/// quote after payment, so the sheet just says it will be added when [insurance] is on.
+class CheckoutEstimate {
+  const CheckoutEstimate({
+    required this.artworkCents,
+    this.shippingCents,
+    this.shippingExact = false,
+    this.insurance = false,
+    required this.taxCents,
+    required this.totalCents,
+    this.message,
+  });
+
+  final int artworkCents;
+  final int? shippingCents;
+  final bool shippingExact;
+  final bool insurance;
+  final int taxCents;
+  final int totalCents;
+  final String? message;
+
+  /// Every figure is known, so the sheet's total is the order's.
+  bool get exact => shippingCents != null && shippingExact && !insurance;
+
+  factory CheckoutEstimate.fromJson(Map<String, dynamic> json) => CheckoutEstimate(
+        artworkCents: (json['artworkCents'] as num?)?.toInt() ?? 0,
+        shippingCents: (json['shippingCents'] as num?)?.toInt(),
+        shippingExact: json['shippingExact'] as bool? ?? false,
+        insurance: json['insurance'] as bool? ?? false,
+        taxCents: (json['taxCents'] as num?)?.toInt() ?? 0,
+        totalCents: (json['totalCents'] as num?)?.toInt() ?? 0,
+        message: json['message'] as String?,
       );
 }

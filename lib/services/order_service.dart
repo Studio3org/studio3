@@ -64,6 +64,28 @@ class OrderService {
         : const ShippingEstimate(available: false);
   }
 
+  /// The Apple Pay sheet's totals for the city, state and ZIP it handed over (B60).
+  Future<CheckoutEstimate> getCheckoutEstimate(
+    String pieceId, {
+    String? zip,
+    String? state,
+    String? city,
+    String? country,
+  }) async {
+    final query = <String, String>{
+      if (zip != null && zip.isNotEmpty) 'zip': zip,
+      if (state != null && state.isNotEmpty) 'state': state,
+      if (city != null && city.isNotEmpty) 'city': city,
+      if (country != null && country.isNotEmpty) 'country': country,
+    };
+    final json = await _api.get(
+      '/api/pieces/$pieceId/checkout-estimate',
+      query: query.isEmpty ? null : query,
+      auth: true,
+    );
+    return CheckoutEstimate.fromJson(_api.extractData(json) as Map<String, dynamic>);
+  }
+
   /// Creates the order. With Convelio on, [quoteId] carries the price; [shippingMethod] is
   /// only for the flat tiers or `pickup` (FRONTEND_HANDOFF 8.3).
   Future<Order> collect(

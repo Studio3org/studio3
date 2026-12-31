@@ -254,21 +254,26 @@ void main() {
   for (final dark in [false, true]) {
     final theme = dark ? 'dark' : 'light';
 
-    testWidgets('collect ($theme): checkout, a new address, express shipping, Apple Pay through '
-        'Stripe, a refused collect, then the confirmation and Purchases', (tester) async {
+    testWidgets('collect ($theme): Apple Pay first, then Pay another way: a new address, express '
+        'shipping, the card through Stripe, a refused collect, then the confirmation and Purchases', (tester) async {
       setBoardViewport(tester, height: 1000);
       await tester.pumpWidget(_app(dark: dark));
       await _settle(tester);
 
-      // The piece page: Collect opens checkout, nothing chosen yet.
+      // The piece page: Collect opens checkout. This iPhone has Apple Pay: its button first
+      // (`BuyCheckoutEmpty`), the wallet collects the address (checkout_wallet_test.dart).
       await _tap(tester, _button('Collect'));
       expect(find.byType(CollectPieceSheet), findsOneWidget);
       expect(find.text('Checkout'), findsOneWidget);
-      expect(find.text('Add a delivery address'), findsOneWidget);
-      // This iPhone has Apple Pay: it's offered first.
-      expect(find.text('Apple Pay'), findsOneWidget);
+      expect(_buttonWidget(tester, 'Apple Pay').onPressed, isNotNull);
       expect(_summary(tester, 'Artwork'), r'$3,500.00');
       expect(_summary(tester, 'Total'), '–');
+      expect(find.text('Add a delivery address'), findsNothing);
+
+      // Pay another way (`BuyCheckoutCard`): the rows, nothing chosen yet.
+      await _tap(tester, _button('Pay another way'));
+      expect(find.text('Pay another way'), findsOneWidget);
+      expect(find.text('Add a delivery address'), findsOneWidget);
       expect(find.text('Shipping and tax are added once you enter an address.'), findsOneWidget);
       expect(_buttonWidget(tester, 'Collect this piece').onPressed, isNull);
 
@@ -319,36 +324,33 @@ void main() {
       expect(_summary(tester, 'Sales tax'), r'$288.75');
       expect(_summary(tester, 'Total'), r'$4,108.75');
 
-      // Payment: only what this iPhone can pay with, Apple Pay chosen.
-      await _tap(tester, find.text('Apple Pay').first);
-      expect(find.byType(CollectPaymentSheet), findsOneWidget);
-      final rows = tester.widgetList<StudioSelectRow>(find.byType(StudioSelectRow)).map((r) => r.title);
-      expect(rows, ['Apple Pay', 'Credit / Debit card']);
-      expect(find.text('Google Pay'), findsNothing);
-      await _tap(tester, _button('Save and next'));
-      // With Apple Pay chosen, the pay button is Apple Pay's own.
-      expect(_buttonWidget(tester, 'Apple Pay').onPressed, isNotNull);
+      // Payment: the card is the other way (Apple Pay has its own button before this).
+      await _tap(tester, find.text('Add a card'));
+      expect(find.byType(CollectPaymentSheet), findsNothing);
+      expect(find.text('Credit / Debit card'), findsOneWidget);
+      expect(_buttonWidget(tester, 'Collect this piece').onPressed, isNotNull);
 
       // A collect the server refuses says why and keeps checkout, ready to try again.
       _server.failCollect = 1;
-      await _tap(tester, _button('Apple Pay').last);
+      await _tap(tester, _button('Collect this piece'));
       expect(find.text('Someone is checking out this piece right now.'), findsOneWidget);
       expect(find.byType(CollectPieceSheet), findsOneWidget);
       expect(_stripe.payments, isEmpty);
       await tester.pump(const Duration(seconds: 5));
 
-      // Then it goes: the order, the server's PaymentIntent, Apple Pay, and checkout waits for
-      // the server to say paid. The app never marks it paid itself.
-      await _tap(tester, _button('Apple Pay').last);
+      // Then it goes: the order, the server's PaymentIntent, Stripe's card sheet, and checkout
+      // waits for the server to say paid. The app never marks it paid itself.
+      await _tap(tester, _button('Collect this piece'));
       final collects = _server.to('POST', '/api/pieces/p1/collect').toList();
       expect(collects, hasLength(2));
       expect(collects.last.body, {'addressId': 'a1', 'shippingMethod': 'express'});
       expect(collects.last.auth, 'Bearer token');
       expect(_server.to('POST', '/api/orders/o1/create-payment-intent'), hasLength(1));
       expect(_stripe.payments, hasLength(1));
-      expect(_stripe.payments.single.method, CollectPaymentMethod.applePay);
+      expect(_stripe.payments.single.method, CollectPaymentMethod.card);
       expect(_stripe.payments.single.clientSecret, 'pi_1_secret_x');
-      expect(_stripe.payments.single.amountCents, 410875, reason: "the server's amount");
+      // Stripe's card sheet takes the amount from the server's PaymentIntent, not from the app.
+      expect(_stripe.payments.single.amountCents, isNull);
       expect(_server.to('GET', '/api/orders/o1/payment-status'), isNotEmpty);
       expect(_server.to('POST', '/api/orders/o1/confirm'), isEmpty);
 
@@ -385,6 +387,7 @@ void main() {
     await tester.pumpWidget(_app(dark: false));
     await _settle(tester);
     await _tap(tester, _button('Collect'));
+    await _tap(tester, _button('Pay another way'));
     await _tap(tester, find.text('Add a delivery address'));
     expect(find.text('Studio'), findsOneWidget);
     expect(_buttonWidget(tester, 'Save and continue').onPressed, isNotNull);
